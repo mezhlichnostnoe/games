@@ -33,6 +33,18 @@ p { margin: 0 0 12px; }
 .lead .text { justify-content: center; padding: 28px 32px; }
 .lead h2 { font-size: 36px; font-weight: 800; letter-spacing: -.02em; margin-bottom: 10px; }
 .lead .acts { margin-top: 8px; }
+dialog { width: min(520px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: 14px; background: var(--card); color: var(--ink); }
+dialog::backdrop { background: rgb(22 37 43 / .6); }
+dialog h2 { margin-bottom: 2px; }
+dialog label { display: block; margin: 14px 0 6px; font-weight: 600; }
+dialog textarea { display: block; width: 100%; min-height: 130px; padding: 10px 12px; border: 1px solid #71848a; border-radius: 10px; background: #fff; color: inherit; font: inherit; resize: vertical; }
+dialog .hint { margin: 10px 0 16px; color: var(--soft); font-size: 15px; }
+.row { display: flex; flex-wrap: wrap; gap: 10px; }
+.row button { min-height: 48px; padding: 0 20px; border: 1px solid #71848a; border-radius: 10px; background: none; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.row button:hover { background: var(--bg); }
+.row .main { border-color: var(--go); background: var(--go); color: #fff; }
+.row .main:hover { border-color: var(--go2); background: var(--go2); }
+.row button[hidden] { display: none; }
 @media (max-width: 900px) {
   .list { grid-template-columns: 1fr 1fr; }
   .lead { display: flex; }
@@ -43,6 +55,10 @@ p { margin: 0 0 12px; }
   main { padding: 22px 16px 40px; }
   h1 { font-size: 28px; margin-bottom: 16px; }
   .list { grid-template-columns: 1fr; gap: 16px; }
+  dialog { padding: 20px; }
+  dialog textarea { min-height: 96px; }
+  .row button { flex: 1 1 auto; padding: 0 12px; }
+  #rShare { flex-basis: 100%; }
 }
 </style>
 </head>
@@ -56,7 +72,7 @@ p { margin: 0 0 12px; }
     <h2><a href="night-express/index.html?v=1">Ночной экспресс</a></h2>
     <p>Веди поезд через ночь: собирай уголь в брошенных городах, ставь пушки на крыши вагонов и отбивайся от погони до рассвета.</p>
     <p class="meta">Делаем сейчас<br>Версия 1 от 24 декабря</p>
-    <div class="acts"><a class="play" href="night-express/index.html?v=1" aria-label="Играть: Ночной экспресс">Играть</a><a href="night-express/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-saves="[&quot;night-express.&quot;]" hidden>Начать с нуля</button></div>
+    <div class="acts"><a class="play" href="night-express/index.html?v=1" aria-label="Играть: Ночной экспресс">Играть</a><a href="night-express/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Ночной экспресс, версия 1">Нашёл ошибку</button><button type="button" data-saves="[&quot;night-express.&quot;]" hidden>Начать с нуля</button></div>
   </div>
 </article>
 <article>
@@ -65,7 +81,7 @@ p { margin: 0 0 12px; }
     <h2><a href="anomaly-zoo/index.html?v=1">Зоопарк аномалий</a></h2>
     <p>Днём угадывай, что любят монстры, и показывай их гостям. Ночью лови с фонарём тех, кто сбежал.</p>
     <p class="meta">Готова, ждёт отзывов<br>Версия 1 от 24 декабря</p>
-    <div class="acts"><a class="play" href="anomaly-zoo/index.html?v=1" aria-label="Играть: Зоопарк аномалий">Играть</a><a href="anomaly-zoo/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-saves="[&quot;anomaly.v1&quot;]" hidden>Начать с нуля</button></div>
+    <div class="acts"><a class="play" href="anomaly-zoo/index.html?v=1" aria-label="Играть: Зоопарк аномалий">Играть</a><a href="anomaly-zoo/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Зоопарк аномалий, версия 1">Нашёл ошибку</button><button type="button" data-saves="[&quot;anomaly.v1&quot;]" hidden>Начать с нуля</button></div>
   </div>
 </article>
 <article>
@@ -74,7 +90,7 @@ p { margin: 0 0 12px; }
     <h2><a href="cyberclub/index.html?v=1">Киберклуб с нуля</a></h2>
     <p>Открой свой компьютерный клуб: сажай гостей, чини компьютеры и дорасти до студии стримера.</p>
     <p class="meta">Готова, черновик в GamePush<br>Версия 1 от 24 декабря</p>
-    <div class="acts"><a class="play" href="cyberclub/index.html?v=1" aria-label="Играть: Киберклуб с нуля">Играть</a><a href="cyberclub/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-saves="[&quot;club.v1&quot;]" hidden>Начать с нуля</button></div>
+    <div class="acts"><a class="play" href="cyberclub/index.html?v=1" aria-label="Играть: Киберклуб с нуля">Играть</a><a href="cyberclub/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Киберклуб с нуля, версия 1">Нашёл ошибку</button><button type="button" data-saves="[&quot;club.v1&quot;]" hidden>Начать с нуля</button></div>
   </div>
 </article>
 <article>
@@ -83,11 +99,19 @@ p { margin: 0 0 12px; }
     <h2><a href="magnet/index.html?v=1">Магнитная рыбалка</a></h2>
     <p>Опускай магнит на дно, поднимай клады и машины, улучшай катер и доплыви до открытого океана.</p>
     <p class="meta">На проверке в GamePush<br>Версия 1 от 24 декабря</p>
-    <div class="acts"><a class="play" href="magnet/index.html?v=1" aria-label="Играть: Магнитная рыбалка">Играть</a><a href="magnet/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-saves="[&quot;magnet.bay.v1&quot;]" hidden>Начать с нуля</button></div>
+    <div class="acts"><a class="play" href="magnet/index.html?v=1" aria-label="Играть: Магнитная рыбалка">Играть</a><a href="magnet/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Магнитная рыбалка, версия 1">Нашёл ошибку</button><button type="button" data-saves="[&quot;magnet.bay.v1&quot;]" hidden>Начать с нуля</button></div>
   </div>
 </article>
 </div>
 </main>
+<dialog id="report" aria-labelledby="rTitle">
+<h2 id="rTitle">Нашёл ошибку</h2>
+<p class="meta" id="rGame"></p>
+<label for="rText">Что случилось и что ты делал перед этим?</label>
+<textarea id="rText"></textarea>
+<p class="hint">Версию игры, экран и браузер добавим сами. Скриншот приложи в чате.</p>
+<div class="row"><button type="button" class="main" id="rShare">Отправить в чат</button><button type="button" id="rCopy">Скопировать</button><button type="button" id="rClose">Закрыть</button></div>
+</dialog>
 <script>
 // «Начать с нуля» видно, только если в этом браузере есть сохранение. Стирает со второго нажатия.
 const keys = b => { try { const p = JSON.parse(b.dataset.saves); return Object.keys(localStorage).filter(k => p.some(s => k.startsWith(s))); } catch { return []; } };
@@ -102,6 +126,28 @@ buttons.forEach(b => {
   b.onblur = () => { if (b.dataset.sure) refresh(); };
 });
 addEventListener('pageshow', refresh);
+
+// Отчёт об ошибке никуда сам не уходит: человек копирует его или отправляет через меню «Поделиться» телефона.
+const $ = id => document.getElementById(id), dlg = $('report'), drafts = {};
+let game = '';
+const browser = () => {
+  const a = navigator.userAgent, os = /Android/.test(a) ? 'Android' : /iPhone|iPad/.test(a) ? 'iPhone или iPad' : /Windows/.test(a) ? 'Windows' : /Mac/.test(a) ? 'Mac' : 'другая система';
+  const m = a.match(/(YaBrowser|EdgA?|OPR|SamsungBrowser|Firefox|CriOS|Chrome)\/(\d+)/g), last = m && (m.find(x => !/^Chrome/.test(x)) || m[0]);
+  return `${os}, ${last ? last.replace('/', ' ') : 'Safari'}`;
+};
+const report = () => `Ошибка: ${game}\n${$('rText').value.trim() || '(без описания)'}\n\nЭкран ${innerWidth}×${innerHeight}, ${browser()}`;
+const canShare = !!navigator.share && matchMedia('(pointer: coarse)').matches;
+$('rShare').hidden = !canShare; $('rCopy').classList.toggle('main', !canShare);
+document.querySelectorAll('[data-report]').forEach(b => b.onclick = () => {
+  game = b.dataset.report; $('rGame').textContent = game; $('rText').value = drafts[game] || ''; $('rCopy').textContent = 'Скопировать'; dlg.showModal(); $('rText').focus();
+});
+$('rText').oninput = () => { drafts[game] = $('rText').value; $('rCopy').textContent = 'Скопировать'; };
+$('rShare').onclick = () => navigator.share({ text: report() }).catch(() => {});
+$('rCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText(report()); $('rCopy').textContent = 'Скопировано, вставь в чат'; }
+  catch { $('rText').value = report(); $('rText').select(); $('rCopy').textContent = 'Скопируй выделенное вручную'; }
+};
+$('rClose').onclick = () => dlg.close();
 </script>
 </body>
 </html>
