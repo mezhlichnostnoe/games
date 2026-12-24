@@ -2,7 +2,8 @@
 window.Meta = (() => {
   'use strict';
   const $ = id => document.getElementById(id), query = new URLSearchParams(location.search);
-  const EN = (query.get('lang') || navigator.language || 'ru').slice(0, 2) !== 'ru', L = (ru, en) => (EN ? en : ru);
+  const EN = !/^(ru|be|kk|uk|uz)/i.test(query.get('lang') || window.LANG || navigator.language || 'ru'), // LANG: язык, который сообщила площадка
+    L = (ru, en) => (EN ? en : ru);
   document.documentElement.lang = EN ? 'en' : 'ru';
 
   // power: здоровье тварей, bossHp: здоровье босса, coin: множитель монет, special: доли особых тварей в волне.
@@ -14,9 +15,9 @@ window.Meta = (() => {
       boss: { name: L('Ледяной вожак', 'The Frost Alpha'), moves: ['ram', 'ice'], size: 1.06, tint: [0.6, 1.15, 1.7] }, foes: L('новые: ледяные плевуны, замораживают модули', 'new: frost spitters that freeze modules') },
     { name: L('Горелая линия', 'Scorched Line'), home: 'burn', locs: ['burn', 'snow', 'swamp'], power: 1.5, bossHp: 3200, coin: 2.1, special: { bomber: 0.16, spitter: 0.06 }, tint: [1.35, 0.9, 0.8],
       boss: { name: L('Пепельный вожак', 'The Ash Alpha'), moves: ['ram', 'call'], size: 1.12, tint: [1.8, 0.75, 0.5] }, foes: L('новые: подрывники, взрываются у вагонов', 'new: bombers that blow up at the wagons') },
-    { name: L('Гиблые топи', 'Drowned Marsh'), home: 'swamp', locs: ['swamp', 'burn', 'dead'], power: 1.9, bossHp: 4100, coin: 2.9, special: { flyer: 0.18, bomber: 0.07 }, tint: [0.85, 1.25, 0.9],
+    { name: L('Гиблые топи', 'Drowned Marsh'), home: 'swamp', locs: ['swamp', 'burn', 'dead'], power: 2.2, bossHp: 4300, coin: 2.9, special: { flyer: 0.18, bomber: 0.07 }, tint: [0.85, 1.25, 0.9],
       boss: { name: L('Болотник', 'The Mire Lord'), moves: ['ram', 'grab'], size: 1.18, tint: [0.6, 1.6, 0.75] }, foes: L('новые: летуны, садятся на модули', 'new: flyers that perch on modules') },
-    { name: L('Мёртвый край', 'Dead Lands'), home: 'dead', locs: ['dead', 'swamp', 'snow'], power: 2.1, bossHp: 4600, coin: 4, special: { shaman: 0.07, bomber: 0.07, flyer: 0.07, spitter: 0.06 }, tint: [1.15, 0.85, 1.4],
+    { name: L('Мёртвый край', 'Dead Lands'), home: 'dead', locs: ['dead', 'swamp', 'snow'], power: 2.1, bossHp: 4800, coin: 4, special: { shaman: 0.07, bomber: 0.07, flyer: 0.07, spitter: 0.06 }, tint: [1.15, 0.85, 1.4],
       boss: { name: L('Хозяин Мглы', 'Lord of the Dark'), moves: ['ram', 'ice', 'call', 'grab'], size: 1.28, tint: [1.5, 0.6, 1.8] }, foes: L('новые: шаманы, прикрывают стаю щитом', 'new: shamans that shield the pack') },
     { name: L('Бесконечный путь', 'Endless Track'), endless: true, home: 'forest', locs: ['forest', 'snow', 'burn', 'swamp', 'dead'], power: 2, bossHp: 3700, coin: 2.5, special: { shaman: 0.05, bomber: 0.06, flyer: 0.06, spitter: 0.06 }, tint: [1, 1, 1.1],
       boss: { name: L('Вожак', 'The Alpha'), moves: ['ram', 'ice', 'call', 'grab'], size: 1.1, tint: [1.2, 0.8, 1.3] }, foes: L('все твари, каждая ночь труднее прошлой', 'every beast, each night harder than the last') },
@@ -33,18 +34,22 @@ window.Meta = (() => {
     { id: 'hands', max: 4, base: 35, spot: 'hero', name: L('Ловкие руки', 'Quick Hands'), what: L('скорость обыска', 'search speed'), fx: n => `+${n * 15}%` },
   ];
   const KEY = 'night-express.save';
-  const price = u => { const n = lv(u.id); return n >= u.max ? 0 : Math.round(u.base * Math.pow(1.6, n) / 5) * 5; };
+  const cost = (u, n) => Math.round(u.base * Math.pow(1.6, n) / 5) * 5, spent = () => UPS.reduce((a, u) => { for (let n = 0; n < (save.up[u.id] || 0); n++) a += cost(u, n); return a; }, 0);
+  const price = u => { const n = lv(u.id); return n >= u.max ? 0 : cost(u, n); };
 
-  const save = { v: 1, coins: 0, up: {}, open: 1, level: 0, won: [], hard: [], best: [], home: {}, seen: {} }; // home: кто живёт в депо, seen: что уже объяснили
-  function store() { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* хранилище закрыто */ } }
-  function load() {
+  const save = { v: 1, sum: 0, at: 0, mute: 0, coins: 0, up: {}, open: 1, level: 0, won: [], hard: [], best: [], home: {}, seen: {} }; // home: кто живёт в депо, seen: что уже объяснили, sum: заработано за всё время
+  function store() { save.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) { /* хранилище закрыто */ } if (window.Host) window.Host.save({ ...save }); }
+  // first: хранилище браузера закрыто, но облако площадки ответило
+  function load(first) {
     try {
-      const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
+      let raw = null; try { raw = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { /* закрыто или повреждено */ }
+      if (!raw && first && window.Host) raw = window.Host.cloud;
       if (raw && raw.v === 1) {
         const int = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(+v) || 0));
         save.coins = int(raw.coins, 0, 1e9); save.open = int(raw.open, 1, LEVELS.length); save.level = int(raw.level, 0, save.open - 1);
         for (const u of UPS) save.up[u.id] = int(raw.up && raw.up[u.id], 0, u.max);
         for (const r of ['fixer', 'stoker', 'gunner']) save.home[r] = raw.home && raw.home[r] ? 1 : 0;
+        save.mute = raw.mute ? 1 : 0; save.at = int(raw.at, 0, 1e15); save.sum = Math.max(int(raw.sum, 0, 1e9), save.coins + spent());
         for (const k of ['plot']) save.seen[k] = raw.seen && raw.seen[k] ? 1 : 0;
         LEVELS.forEach((_, i) => { save.won[i] = !!(raw.won && raw.won[i]); save.hard[i] = !!(raw.hard && raw.hard[i]); save.best[i] = int(raw.best && raw.best[i], 0, 1e6); });
         return;
@@ -54,7 +59,7 @@ window.Meta = (() => {
       if (old > 1) { save.coins = [0, 0, 30, 60, 100, 250][old]; save.best[0] = Math.min(4, old); if (old > 4) { save.won[0] = true; save.open = 2; } store(); }
     } catch (e) { /* повреждённое сохранение: начинаем заново */ }
   }
-  load();
+  load(true);
   // Игра может быть открыта в двух вкладках: перед каждой записью берём свежий прогресс, выбранный рейс у каждой вкладки свой.
   function sync() { const level = save.level; load(); save.level = level; }
   const lv = id => save.up[id] || 0;
@@ -107,7 +112,8 @@ window.Meta = (() => {
   return {
     EN, L, LEVELS, UPS, save, lv, init, refresh, pick, buy, openDepot, affordable, coin, price,
     get level() { return LEVELS[save.level]; }, get index() { return save.level; }, get depot() { return depot; }, get focus() { return focus; },
-    earn(n) { sync(); save.coins += n; store(); },
+    earn(n) { sync(); save.coins += n; save.sum += n; store(); },
+    mute(off) { sync(); save.mute = off ? 1 : 0; store(); },
     // Спасённые поселились в депо. Ответ: только новые жильцы.
     settle(roles) { sync(); const list = roles.filter((r, i) => !save.home[r] && roles.indexOf(r) === i); for (const r of list) save.home[r] = 1; if (list.length) store(); return list; },
     // Объяснить один раз за всё время. true: ещё не объясняли.

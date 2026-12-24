@@ -11,7 +11,7 @@
     for (let i = 0; i < c.count; i++) { col.fromBufferAttribute(c, i); fn(col, Math.max(0, n.getY(i))); c.setXYZ(i, col.r, col.g, col.b); }
     return { solid: geo, glow: def.glow };
   }
-  const white = new window.THREE.Color('#e8f1ff'), soot = new window.THREE.Color('#2a2226');
+  const white = new window.THREE.Color('#e8f1ff'), soot = new window.THREE.Color('#2a2226'), moss = new window.THREE.Color('#5c8a4a'), haze = new window.THREE.Color('#5a4386');
 
   const own = {
     // Вожак: высота около 7, смотрит вдоль +x, поля как у foe()
@@ -102,6 +102,39 @@
       g.cone(0.17, 1.4, 4, '#c06aff', { x: -0.1, y: 4.7, rz: 0.08 }).cone(0.12, 0.9, 4, '#c06aff', { x: 1.2, y: 2.9, rz: -0.35 });
       return { tree: { solid: s.build(), glow: g.build() }, snag: recolor(dead, tint('#1d1430', 0.75)), rock: recolor(rock, tint('#3b2c56', 0.7)) };
     },
+  };
+  // Дом под погоду местности: сверху снег или мох, на гари всё в копоти
+  own.weather = (def, loc) => recolor(def, { snow: (c, up) => c.lerp(white, 0.08 + up * 0.8), burn: (c, up) => c.lerp(soot, 0.36 + up * 0.3), swamp: (c, up) => c.lerp(moss, 0.14 + up * 0.62), dead: (c, up) => c.lerp(haze, 0.3 + up * 0.22) }[loc]);
+  // Покупки из депо на поезде и машинисте. tier 1-3. Координаты: hull, tender, quiet как у loco(), stash как у wagon(0), rifle и hands как у hero().
+  own.gear = (id, tier) => {
+    const s = K(), g = K(), both = fn => { fn(1); fn(-1); };
+    if (id === 'hull') both(k => {
+      s.box(2.1, 0.8, 0.12, tier > 2 ? '#8fa0b8' : STEEL, { x: -5.8, y: 1.72, z: k * 1.38 }); for (const x of [-6.6, -5.8, -5]) for (const y of [1.46, 1.98]) s.box(0.12, 0.12, 0.08, COPPER, { x, y, z: k * 1.47 });
+      if (tier > 1) for (const x of [-4.1, -3, -1.9]) s.box(0.98, 0.95, 0.12, tier > 2 ? '#8fa0b8' : STEEL, { x, y: 2.72, z: k * 0.98, rx: -k * 0.55 });
+      if (tier > 2) { s.box(1.5, 0.85, 0.16, IRON, { x: 0.45, y: 0.85, z: k * 0.62, ry: k * 0.75 }); for (let i = 0; i < 3; i++) s.cone(0.13, 0.7, 5, COPPER, { x: 0.35 + i * 0.32, y: 0.85, z: k * (1.05 - i * 0.36), rz: -PI / 2, ry: k * 0.5 }); }
+    });
+    if (id === 'tender') both(k => { for (let i = 0; i < tier; i++) { const x = -4.05 + i * 1.08; s.box(0.95, 0.4, 0.42, WOOD, { x, y: 1.76, z: k * 1.28 }).box(1, 0.08, 0.47, COPPER, { x, y: 1.94, z: k * 1.28 }); for (let j = 0; j < 4; j++) s.rock(0.2, '#171c28', { x: x - 0.3 + j * 0.2, y: 2.04 + (j % 2) * 0.08, z: k * 1.28 }); } });
+    if (id === 'quiet') {
+      both(k => { for (const x of [-5.6, -3.95, -2.35].slice(0, tier + 1)) s.box(1.4, 0.36, 0.1, '#33485a', { x, y: 1.28, z: k * 1.36 }).box(1.4, 0.07, 0.14, '#7fe0c0', { x, y: 1.12, z: k * 1.37 }); });
+      if (tier > 1) s.cyl(0.62, 0.62, 0.62, 10, '#33485a', { x: -0.95, y: 3.72 }).cyl(0.66, 0.66, 0.08, 10, '#7fe0c0', { x: -0.95, y: 3.52 });
+      if (tier > 2) { s.cyl(0.66, 0.66, 0.08, 10, '#7fe0c0', { x: -0.95, y: 3.92 }); g.cyl(0.64, 0.64, 0.06, 10, '#7fffd8', { x: -0.95, y: 3.72 }); }
+    }
+    if (id === 'stash') { // между кругами модулей и по краям крыши
+      s.box(0.95, 0.5, 1.7, '#b98a4e', { y: 3.68 }); for (const z of [-0.5, 0.5]) s.box(1, 0.55, 0.12, '#6f4a3b', { y: 3.68, z });
+      if (tier > 1) for (const x of [-3.05, 3.05]) s.box(0.6, 0.42, 1.5, WOOD, { x, y: 3.63 }).box(0.66, 0.1, 1.56, COPPER, { x, y: 3.7 });
+      if (tier > 2) { s.box(0.7, 0.4, 0.8, '#c8653a', { y: 4.1, z: 0.3, ry: 0.2 }).cyl(0.34, 0.34, 0.12, 8, STEEL, { y: 4.05, z: -0.45, rx: 0.5 }); g.box(0.3, 0.12, 0.3, '#ffd070', { y: 4.34, z: 0.3 }); }
+    }
+    if (id === 'rifle') {
+      s.cyl(0.07, 0.07, 0.42, 8, DARK, { x: 0.62, y: 1.4, z: 0.335, rz: PI / 2 }); g.cyl(0.075, 0.075, 0.05, 8, '#7fe6ff', { x: 0.84, y: 1.4, z: 0.335, rz: PI / 2 });
+      if (tier > 1) s.cyl(0.085, 0.085, 0.62, 8, STEEL, { x: 1.55, y: 1.21, z: 0.335, rz: PI / 2 }).cyl(0.13, 0.13, 0.16, 8, COPPER, { x: 1.86, y: 1.21, z: 0.335, rz: PI / 2 });
+      if (tier > 2) for (const x of [1.05, 1.3, 1.55]) g.cyl(0.13, 0.13, 0.07, 8, '#7fffe0', { x, y: 1.21, z: 0.335, rz: PI / 2 });
+    }
+    if (id === 'hands') {
+      both(k => { s.rock(0.17, '#ffb02e', { x: 0.49, y: 1.11, z: k * 0.31 }); });
+      if (tier > 1) s.box(0.34, 0.36, 0.2, '#8a5f45', { x: -0.05, y: 0.82, z: 0.5 }).box(0.36, 0.08, 0.22, COPPER, { x: -0.05, y: 0.94, z: 0.5 });
+      if (tier > 2) { s.box(0.12, 0.5, 0.12, STEEL, { x: -0.2, y: 0.9, z: 0.62, rz: 0.3 }); g.box(0.16, 0.12, 0.05, '#ffd070', { x: -0.05, y: 0.8, z: 0.62 }); }
+    }
+    return out(s, g);
   };
   // Люди: рост и ноги как у hero(), стоят лицом к +x
   own.rider = role => {

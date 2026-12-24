@@ -17,11 +17,13 @@
   .strip { left: 0; right: 0; height: 0; background: #05070d; transition: height .6s; }
   .film .strip { height: 7vh; }
   #hud { top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 14px; align-items: center; text-shadow: 0 2px 6px #000b; transition: opacity .4s; }
-  .film #hud, .menu #hud, .menu #hint, .film #hint { opacity: 0; }
+  .film #hud, .menu.depot #hud, .menu #hint, .film #hint { opacity: 0; }
+  .menu #hud .stat { visibility: hidden; } .menu #pause { display: none; } /* в меню остаётся только звук */
   /* Невидимые кнопки не должны ловить нажатия */
-  .film #hud button, .menu #hud button { pointer-events: none; }
+  .film #hud button, .menu.depot #hud button { pointer-events: none; }
+  #mute.off { opacity: .4; }
   .over #pause { visibility: hidden; }
-  .stat small { display: block; font-size: 11px; opacity: .75; font-weight: 500; }
+  .stat small { display: block; font-size: 11px; opacity: .75; font-weight: 500; white-space: nowrap; }
   .stat b { font-size: 19px; font-variant-numeric: tabular-nums; }
   .bar { width: 96px; height: 8px; margin-top: 5px; border-radius: 4px; background: #0009; overflow: hidden; }
   .bar i { display: block; height: 100%; width: 100%; background: #7fd39a; border-radius: 4px; }
@@ -85,6 +87,12 @@
   #adStub button { font: inherit; color: inherit; background: #1d2c47; border: 0; border-radius: 12px; padding: 14px 20px; cursor: pointer; }
   #panel { inset: 0; display: none; align-items: flex-end; justify-content: center; padding: 0 20px 10vh; text-align: center; }
   #panel.on { display: flex; }
+  /* Итоги появляются не сразу: палец ещё стреляет, а проигрыш успеваешь увидеть. До появления кнопки не нажимаются. */
+  body.over #panel.on { animation: show .5s .3s both; } body.lost #panel.on { animation-delay: 1.3s; }
+  @keyframes show { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }
+    body:not(.over) #panel.on { background: #080d1ab8; }
+    @media (max-aspect-ratio: 1/1) and (max-height: 700px) { body.over #panel { padding-bottom: 3vh; } body.over #panel h2 { font-size: 30px; } body.over #panel p { font-size: 15px; } }
+    @media (min-aspect-ratio: 1/1) and (max-height: 500px) { body.over #panel { left: 46%; padding: 0 16px 20px; } body.over #panel h2 { font-size: 32px; } body.over #panel p { font-size: 15px; margin-bottom: 18px; } }
   #panel div { text-shadow: 0 2px 10px #000c; }
   #panel h2 { font-size: clamp(34px, 10vw, 60px); margin: 0 0 6px; }
   #panel p { font-size: 17px; margin: 0 0 22px; line-height: 1.5; font-weight: 500; white-space: pre-line; }
@@ -128,17 +136,17 @@
 <div id="stick" class="ui"><i></i></div>
 <div id="black" class="ui"></div>
 <div id="panel" class="ui"><div><h2 id="pTitle"></h2><p id="pText"></p><div id="pCoins"></div><div class="buttons"><button id="pBtn" class="main"></button><button id="pBtn2" class="alt"></button></div></div></div>
-<script src="lib/three.js?v=cd2ccc07c5"></script>
-<script src="kit.js?v=cd2ccc07c5"></script>
-<script src="models.js?v=cd2ccc07c5"></script>
-<script src="extras.js?v=cd2ccc07c5"></script>
+<script src="lib/three.js?v=cc00cf107c"></script>
+<script src="kit.js?v=cc00cf107c"></script>
+<script src="models.js?v=cc00cf107c"></script>
+<script src="extras.js?v=cc00cf107c"></script>
 <!-- extras.js: временные модели, пока их нет в models.js -->
-<script src="sound.js?v=cd2ccc07c5"></script>
-<script src="trip.js?v=cd2ccc07c5"></script>
-<script src="town.js?v=cd2ccc07c5"></script>
-<script src="yard.js?v=cd2ccc07c5"></script>
-<script src="ads.js?v=cd2ccc07c5"></script>
-<script src="meta.js?v=cd2ccc07c5"></script>
-<script src="main.js?v=cd2ccc07c5"></script>
+<script src="sound.js?v=cc00cf107c"></script>
+<script src="trip.js?v=cc00cf107c"></script>
+<script src="town.js?v=cc00cf107c"></script>
+<script src="yard.js?v=cc00cf107c"></script>
+<script src="ads.js?v=cc00cf107c"></script>
+<script src="meta.js?v=cc00cf107c"></script>
+<script src="main.js?v=cc00cf107c"></script>
 </body>
 </html>
