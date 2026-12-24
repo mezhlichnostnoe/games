@@ -1,0 +1,185 @@
+// Временные модели Claude. Если в models.js появляется функция с тем же именем, берётся она. Договор: TASK_ASTRA_3.md.
+(function () {
+  'use strict';
+  const M = window.Models, K = () => window.Kit.make(), PI = Math.PI;
+  const IRON = '#3a4658', DARK = '#1e2633', STEEL = '#7d8da3', COPPER = '#d8814a', WOOD = '#6f4a3b', AMBER = '#ffc46b';
+  const out = (s, g) => ({ solid: s.build(), glow: g.parts.length ? g.build() : null });
+
+  // Перекраска готовой модели: fn(цвет, нормаль вверх 0..1)
+  function recolor(def, fn) {
+    const geo = def.solid.clone(), c = geo.attributes.color, n = geo.attributes.normal, col = new window.THREE.Color();
+    for (let i = 0; i < c.count; i++) { col.fromBufferAttribute(c, i); fn(col, Math.max(0, n.getY(i))); c.setXYZ(i, col.r, col.g, col.b); }
+    return { solid: geo, glow: def.glow };
+  }
+  const white = new window.THREE.Color('#e8f1ff'), soot = new window.THREE.Color('#2a2226');
+
+  const own = {
+    // Вожак: высота около 7, смотрит вдоль +x, поля как у foe()
+    boss() {
+      const d = M.foe('brute'), k = 1.95, big = g => g.clone().scale(k, k, k);
+      return { solid: big(d.solid), glow: big(d.glow), limb: big(d.limb), limbs: d.limbs.map(l => ({ ...l, x: l.x * k, y: l.y * k, z: l.z * k })) };
+    },
+    road(kind) {
+      const s = K(), g = K();
+      if (kind === 'post') { s.cyl(0.09, 0.14, 3.5, 6, WOOD, { y: 1.75 }); s.box(0.1, 0.1, 1.3, WOOD, { y: 3.4, z: -0.55 }); s.box(0.08, 0.8, 0.08, WOOD, { y: 3.05, z: -0.3, rx: 0.75 }); s.cyl(0.4, 0.5, 0.25, 7, '#43516b', { y: 0.12 }); }
+      if (kind === 'bag') { s.rock(0.42, '#a8683a', { sy: 1.2 }); s.cyl(0.14, 0.2, 0.25, 6, WOOD, { y: 0.5 }); g.box(0.88, 0.14, 0.88, AMBER, { y: 0.05 }); }
+      if (kind === 'barricade') {
+        for (let i = 0; i < 5; i++) s.cyl(0.2, 0.24, 4, 6, i % 2 ? WOOD : '#4a2f2c', { x: (i % 2) * 0.5 - 0.25, y: 0.35 + i * 0.32, rx: PI / 2 + (i % 2 ? 0.14 : -0.14) });
+        for (const k of [-1, 1]) { s.cone(0.16, 1.3, 5, STEEL, { x: -0.7, y: 1, z: k * 1.1, rz: 1.1 }); s.box(0.2, 2.3, 0.2, DARK, { x: 0.1, y: 1.15, z: k * 1.75 }); g.box(0.3, 0.3, 0.3, '#ff4e3a', { x: 0.1, y: 2.4, z: k * 1.75 }); }
+      }
+      if (kind === 'tunnel') {
+        const stone = '#59667f', hill = '#3d4a61';
+        for (const k of [-1, 1]) { for (let i = 0; i < 4; i++) s.box(1.5, 1.5, 1.5, stone, { x: 0.5, y: 0.75 + i * 1.5, z: k * 3 }); s.box(1.7, 0.4, 1.9, IRON, { x: 0.5, y: 0.2, z: k * 3 }); s.box(0.5, 0.12, 0.12, DARK, { x: -0.4, y: 4.4, z: k * 3 }); g.box(0.36, 0.5, 0.36, AMBER, { x: -0.65, y: 4.1, z: k * 3 }); }
+        for (let i = -2; i <= 2; i++) s.box(1.6, 1.5, 1.6, i ? stone : COPPER, { x: 0.45, y: 6.7 - Math.abs(i) * 0.28, z: i * 1.5, rx: i * 0.12 });
+        s.box(0.1, 6, 4.8, '#04060b', { x: 0.6, y: 3, vary: 0 });
+        s.box(45, 7.2, 9, hill, { x: 23.6, y: 3.6 });
+        for (let i = 0; i < 9; i++) for (const k of [-1, 1]) s.rock(4.2 + (i * 7 % 3), i % 2 ? hill : '#465570', { x: 6.5 + i * 4.8, y: 1.6 + (i % 3), z: k * 4.2, ry: i, sx: 1.2 });
+        for (let i = 0; i < 6; i++) s.cone(7 + i % 3, 9 + (i * 5) % 6, 6, i % 2 ? '#465570' : hill, { x: 9 + i * 7, y: 10, z: (i % 2 ? 1 : -1) * 0.8, ry: i });
+      }
+      return out(s, g);
+    },
+    // Броня надевается на вагон: те же координаты, что у wagon()
+    upgrade(kind, lvl) {
+      const s = K(), g = K();
+      for (const k of [-1, 1]) {
+        for (let i = -1; i <= 1; i++) s.box(2.05, 0.75 + lvl * 0.12, 0.14, lvl > 2 ? '#8fa0b8' : IRON, { x: i * 2.2, y: 1.5, z: k * 1.45, rx: k * 0.06 });
+        if (lvl > 1) for (let i = -2; i <= 2; i++) s.box(0.3, 1.9, 0.16, STEEL, { x: i * 1.55, y: 2.1, z: k * 1.47 });
+        if (lvl > 2) for (let i = -3; i <= 3; i++) s.cone(0.16, 0.75, 5, COPPER, { x: i * 1, y: 1.6, z: k * 1.85, rx: k * PI / 2 });
+        g.box(5.8, 0.06, 0.05, '#ffb35c', { y: 1.98 + lvl * 0.05, z: k * 1.54 });
+      }
+      return out(s, g);
+    },
+    // Деревья, коряги и камни местности. snow: перевал, burn: гарь
+    nature(loc) {
+      const pine = M.prop('pine'), dead = M.prop('dead'), rock = M.prop('rock');
+      if (loc === 'snow') { const f = (c, up) => c.lerp(white, 0.12 + up * 0.75); return { tree: recolor(pine, f), snag: recolor(dead, f), rock: recolor(rock, f) }; }
+      const f = c => c.lerp(soot, 0.62), g = K();
+      g.box(0.14, 0.5, 0.14, '#ff7a35', { x: 0.1, y: 0.7, z: 0.16 }).box(0.1, 0.34, 0.1, '#ff9a4a', { x: -0.16, y: 1.5, z: 0.1 });
+      const burnt = recolor(dead, f); burnt.glow = g.build();
+      return { tree: burnt, snag: recolor(pine, f), rock: recolor(rock, f) };
+    },
+    // Твари рейсов 2-5. Поля как у foe(). У крыльев axis: 'x', они машут вокруг оси x.
+    beast(kind) {
+      const s = K(), g = K(), l = K(), limbs = [], fur = '#201b36', shell = '#483862', horn = '#9986b4', mask = '#100e21';
+      if (kind === 'spitter') {
+        // Сутулый, с ледяным мешком на горле и кристаллами на спине
+        s.rock(0.62, shell, { y: 1.05, sx: 1.2 }); s.rock(0.42, mask, { x: 0.6, y: 1.5 }); s.cone(0.22, 0.7, 5, horn, { x: 1, y: 1.45, rz: -PI / 2 });
+        g.ball(0.34, '#8fe6ff', { x: 0.55, y: 1.02 }); for (const k of [-1, 1]) g.rock(0.09, '#c8f6ff', { x: 0.88, y: 1.66, z: k * 0.17 });
+        for (let i = 0; i < 4; i++) s.cone(0.2, 1 - i * 0.12, 4, '#a9dcf2', { x: -0.1 - i * 0.22, y: 1.75 - i * 0.12, z: (i % 2 ? 1 : -1) * 0.18, rz: 0.5 });
+        for (const k of [-1, 1]) limbs.push({ x: 0.1, y: 0.75, z: k * 0.32, ph: k > 0 ? 0 : PI, amp: 0.6 });
+        l.cyl(0.16, 0.1, 0.7, 5, fur, { y: -0.32 }); l.cone(0.12, 0.3, 4, horn, { x: 0.12, y: -0.66, rz: -1.6 });
+      } else if (kind === 'bomber') {
+        // Раздутый, с раскалёнными трещинами
+        s.ball(0.72, '#3a2230', { y: 0.95 }); for (let i = 0; i < 6; i++) g.box(0.12, 0.62, 0.1, '#ff7a2e', { x: Math.cos(i * 1.05) * 0.66, y: 0.98, z: Math.sin(i * 1.05) * 0.66, ry: -i * 1.05, rz: 0.4 });
+        g.cone(0.2, 0.6, 5, '#ffcf5a', { y: 1.85 }); s.cyl(0.2, 0.3, 0.25, 6, mask, { y: 1.62 }); for (const k of [-1, 1]) g.rock(0.11, '#ffe08a', { x: 0.68, y: 1.12, z: k * 0.2 });
+        for (const k of [-1, 1]) limbs.push({ x: 0, y: 0.5, z: k * 0.3, ph: k > 0 ? 0 : PI, amp: 0.9 });
+        l.cyl(0.14, 0.12, 0.5, 5, mask, { y: -0.22 });
+      } else if (kind === 'flyer') {
+        s.rock(0.45, fur, { sx: 1.6 }); s.rock(0.28, mask, { x: 0.7, y: 0.12 }); s.cone(0.12, 0.45, 4, horn, { x: 1.05, y: 0.06, rz: -1.7 }); s.cone(0.16, 1, 4, shell, { x: -1, rz: 1.5 });
+        for (const k of [-1, 1]) { g.rock(0.09, '#b8ff6a', { x: 0.88, y: 0.24, z: k * 0.13 }); limbs.push({ x: 0, y: 0.1, z: k * 0.25, ph: k > 0 ? 0 : PI, amp: 0.75, rest: k > 0 ? -PI / 2 : PI / 2, axis: 'x' }); }
+        l.box(0.75, 1.5, 0.06, shell, { y: -0.72 }); l.cone(0.35, 0.7, 3, '#6a4f8a', { x: -0.1, y: -1.6, rz: PI });
+      } else {
+        // Шаман: высокий, в рогатой маске, с парящими камнями
+        s.cone(0.75, 1.9, 7, '#3b2458', { y: 0.95 }); s.rock(0.5, shell, { y: 1.95 }); s.box(0.16, 0.85, 0.62, '#e3d2ae', { x: 0.42, y: 2.25 });
+        for (const k of [-1, 1]) { s.cone(0.13, 1.2, 5, horn, { y: 2.95, z: k * 0.42, rx: k * 0.5 }); g.box(0.06, 0.12, 0.18, '#d06aff', { x: 0.52, y: 2.36, z: k * 0.16 }); }
+        for (let i = 0; i < 5; i++) g.rock(0.15, '#d06aff', { x: Math.cos(i * 1.26) * 1.05, y: 1.7 + (i % 2) * 0.4, z: Math.sin(i * 1.26) * 1.05 });
+        for (const k of [-1, 1]) limbs.push({ x: 0.15, y: 1.85, z: k * 0.5, ph: k > 0 ? 0 : 1, amp: 0.3, rest: 1.5 });
+        l.cyl(0.13, 0.09, 0.9, 5, fur, { y: -0.42 }); l.rock(0.15, horn, { y: -0.9 });
+      }
+      return { solid: s.build(), glow: g.build(), limb: l.build(), limbs };
+    },
+    // Природа рейсов 4 и 5. swamp: топи, dead: мёртвый край
+    wilds(loc) {
+      const pine = M.prop('pine'), dead = M.prop('dead'), rock = M.prop('rock'), tint = (hex, k) => { const t = new window.THREE.Color(hex); return c => c.lerp(t, k); };
+      if (loc === 'swamp') {
+        const g = K(), tree = recolor(dead, tint('#2f4a38', 0.6));
+        for (let i = 0; i < 4; i++) g.cone(0.17, 0.12, 6, '#8dffb0', { x: Math.cos(i * 1.7) * 0.3, y: 0.5 + i * 0.42, z: Math.sin(i * 1.7) * 0.3 });
+        tree.glow = g.build();
+        return { tree, snag: recolor(pine, tint('#1f4a40', 0.55)), rock: recolor(rock, (c, up) => c.lerp(new window.THREE.Color('#4f7a48'), up * 0.8)) };
+      }
+      const s = K(), g = K();
+      s.cone(0.8, 5.2, 5, '#3a2a58', { y: 2.6, rz: 0.08 }).cone(0.5, 3.2, 5, '#4a3570', { x: 0.7, y: 1.6, rz: -0.35 }).cone(0.42, 2.4, 5, '#2c2146', { x: -0.5, y: 1.2, z: 0.4, rz: 0.4 });
+      g.cone(0.17, 1.4, 4, '#c06aff', { x: -0.1, y: 4.7, rz: 0.08 }).cone(0.12, 0.9, 4, '#c06aff', { x: 1.2, y: 2.9, rz: -0.35 });
+      return { tree: { solid: s.build(), glow: g.build() }, snag: recolor(dead, tint('#1d1430', 0.75)), rock: recolor(rock, tint('#3b2c56', 0.7)) };
+    },
+  };
+  // Люди: рост и ноги как у hero(), стоят лицом к +x
+  own.rider = role => {
+    const s = K(), g = K(), l = K(), skin = '#ffb781', boot = '#4a2f2c';
+    const coat = { gunner: '#b8862f', fixer: '#2f8f7a', stoker: '#a8452c', trader: '#7a3f8f' }[role], hat = { gunner: '#6f4a3b', fixer: '#d8a13a', stoker: '#2a3142', trader: '#3b2458' }[role], wide = role === 'stoker' ? 1.3 : role === 'trader' ? 1.2 : 1;
+    s.cyl(0.33, 0.38, 0.8, 8, coat, { y: 1.05, sx: wide, sz: wide * 1.12 }).cyl(0.39, 0.39, 0.12, 8, boot, { y: 0.78, sx: wide, sz: wide * 1.12 }).ball(0.31, skin, { y: 1.7, x: 0.04 });
+    for (const k of [-1, 1]) { s.box(0.05, 0.08, 0.06, DARK, { x: 0.33, y: 1.76, z: k * 0.12 }); s.cyl(0.12, 0.1, 0.6, 6, coat, { x: 0.22, y: 1.15, z: k * 0.42 * wide, rz: 1 }); s.rock(0.12, skin, { x: 0.5, y: 1.02, z: k * 0.38 * wide }); }
+    if (role === 'gunner') { s.cyl(0.62, 0.62, 0.06, 10, hat, { y: 1.93 }).cyl(0.27, 0.34, 0.34, 8, hat, { y: 2.1 }).box(1.5, 0.11, 0.1, STEEL, { x: 0.95, y: 1.12, z: 0.3 }).box(0.5, 0.2, 0.12, WOOD, { x: 0.3, y: 1.08, z: 0.3 }).cyl(0.35, 0.3, 0.16, 8, '#e0453a', { y: 1.43 }); }
+    if (role === 'fixer') { s.ball(0.34, hat, { y: 1.86, sy: 0.75 }).cyl(0.4, 0.4, 0.05, 8, hat, { x: 0.12, y: 1.84 }).box(0.1, 0.9, 0.14, STEEL, { x: 0.6, y: 1.35, z: 0.42 }).box(0.3, 0.2, 0.16, STEEL, { x: 0.62, y: 1.85, z: 0.42 }); g.cyl(0.11, 0.11, 0.06, 8, '#d9fff2', { x: 0.36, y: 1.95, rz: PI / 2 }); }
+    if (role === 'stoker') { s.cyl(0.35, 0.33, 0.2, 8, hat, { y: 1.95 }).rock(0.27, '#3a2a28', { x: 0.17, y: 1.52 }).cyl(0.05, 0.05, 1.6, 6, WOOD, { x: 0.6, y: 1.2, z: 0.5 }).box(0.08, 0.5, 0.42, STEEL, { x: 0.6, y: 2.1, z: 0.5 }); }
+    if (role === 'trader') { s.cyl(0.5, 0.5, 0.06, 10, hat, { y: 1.95 }).cyl(0.3, 0.27, 0.62, 8, hat, { y: 2.27 }).cyl(0.31, 0.31, 0.1, 8, COPPER, { y: 2.06 }).cone(0.24, 0.6, 6, '#e8dcc8', { x: 0.2, y: 1.38, rz: PI }).box(0.5, 0.8, 0.8, WOOD, { x: -0.5, y: 1.2 }); g.box(0.2, 0.26, 0.2, AMBER, { x: 0.55, y: 0.85, z: 0.46 }); }
+    l.cyl(0.15, 0.12, 0.5, 6, '#33405a', { y: -0.25 }).box(0.36, 0.16, 0.24, boot, { x: 0.06, y: -0.58 });
+    return { solid: s.build(), glow: (g.parts.length ? g : g.box(0.02, 0.02, 0.02, AMBER, { y: 1 })).build(), limb: l.build(), limbs: [{ x: 0, y: 0.68, z: 0.17, ph: 0, amp: 0.85 }, { x: 0, y: 0.68, z: -0.17, ph: PI, amp: 0.85 }] };
+  };
+  // Предметы событий в пути (trip.js)
+  own.event = kind => {
+    const s = K(), g = K();
+    if (kind === 'stand') { // помост с фонарём, пол на высоте 1.1
+      s.box(2.6, 0.2, 2.2, WOOD, { y: 1 }).cyl(0.08, 0.1, 3.6, 6, DARK, { x: -1, y: 1.8, z: -0.8 }).box(0.7, 0.1, 0.1, DARK, { x: -0.7, y: 3.5, z: -0.8 }); g.box(0.3, 0.42, 0.3, AMBER, { x: -0.4, y: 3.2, z: -0.8 });
+      for (const x of [-1.1, 1.1]) for (const z of [-0.9, 0.9]) s.box(0.2, 1, 0.2, DARK, { x, y: 0.5, z }); s.box(2.8, 0.12, 0.12, COPPER, { y: 1.1, z: 1.1 });
+    }
+    if (kind === 'ravine') { // пропасть от x = 0 до 36, края на высоте земли
+      const rock = '#4a5268', dark = '#2c3348';
+      for (const [x, k] of [[-0.6, 1], [36.6, -1]]) { s.box(1.2, 28, 420, dark, { x, y: -14.03 }); for (let i = 0; i < 46; i++) s.rock(4 + (i * 7) % 4, i % 3 ? rock : dark, { x: x + k * 0.6, y: -6.2 - (i * 5) % 9, z: -200 + i * 9, ry: i, sx: 0.55 }); }
+      s.box(38, 1, 420, '#161d30', { x: 18, y: -27 }).box(13, 0.4, 420, '#3f7ea8', { x: 18, y: -26.3 });
+    }
+    if (kind === 'bridge') { // один пролёт длиной 4.5, рельсы лежат на y = 0.2
+      for (const z of [-1.3, 1.3]) s.box(4.6, 0.5, 0.3, '#4a2f2c', { y: -0.2, z }); for (const z of [-2.2, 2.2]) { s.box(4.5, 0.14, 0.14, WOOD, { y: 1.1, z }); for (const x of [-1.5, 1.5]) s.box(0.16, 1.4, 0.16, WOOD, { x, y: 0.5, z }); }
+      for (let i = 0; i < 4; i++) s.box(0.7, 0.14, 4.8, i % 2 ? WOOD : '#4a2f2c', { x: -1.7 + i * 1.13, y: 0.02 });
+      for (const z of [-1.7, 1.7]) s.box(0.34, 27, 0.34, '#4a2f2c', { y: -13.5, z, rx: z > 0 ? -0.05 : 0.05 }); for (let i = 0; i < 4; i++) s.box(0.2, 0.2, 5, WOOD, { y: -3 - i * 6, rx: i % 2 ? 0.5 : -0.5 });
+      g.box(0.5, 0.2, 0.3, '#ff7a2e', { x: -1, y: 0.12, z: 2.1 }).box(0.4, 0.2, 0.3, '#ffb04a', { x: 1.2, y: 0.12, z: -2.1 });
+    }
+    if (kind === 'cart') { // дрезина торговца длиной 15, настил на y = 1.15
+      s.box(15, 0.26, 2.5, WOOD, { y: 1 }).box(15.2, 0.14, 0.14, COPPER, { y: 1.12, z: 1.25 }).box(15.2, 0.14, 0.14, COPPER, { y: 1.12, z: -1.25 }).box(17, 0.12, 3, '#2b3446', { y: 0.06 });
+      for (const x of [-5.6, -2, 2, 5.6]) for (const z of [-1, 1]) s.cyl(0.45, 0.45, 0.16, 10, IRON, { x, y: 0.5, z, rx: PI / 2 });
+      for (let i = 0; i < 3; i++) s.box(1.5, 0.75, 1.5, '#8a5f45', { x: -2.1 + i * 3.4, y: 1.5 });
+      for (const z of [-1.1, 1.1]) for (const x of [-7, 7]) s.box(0.14, 3.6, 0.14, DARK, { x, y: 2.9, z }); for (let i = 0; i < 10; i++) s.box(1.45, 0.12, 2.9, i % 2 ? '#e8dcc8' : '#c8432f', { x: -6.5 + i * 1.45, y: 4.75 });
+      for (let i = 0; i < 6; i++) g.box(0.2, 0.28, 0.2, i % 2 ? '#ffc46b' : '#7fe6ff', { x: -6 + i * 2.4, y: 4.45, z: 1.35 });
+    }
+    if (kind === 'kit') { s.box(0.6, 0.42, 0.36, '#c8432f', {}).box(0.3, 0.08, 0.08, STEEL, { y: 0.3 }); g.box(0.24, 0.08, 0.38, '#ffffff', {}).box(0.08, 0.24, 0.38, '#ffffff', {}); }
+    return out(s, g);
+  };
+  // Находки в городе (town.js), стоят лицом к +z
+  own.find = kind => {
+    const s = K(), g = K();
+    if (kind === 'belfry') { // колокольня без колокола: проём на высоте 5.6
+      for (const x of [-1.1, 1.1]) for (const z of [-1.1, 1.1]) s.box(0.3, 7, 0.3, WOOD, { x, y: 3.5, z, rx: -z * 0.03, rz: x * 0.03 });
+      for (const y of [1.2, 3.4]) for (const k of [-1, 1]) { s.box(2.6, 0.16, 0.16, '#4a2f2c', { y, z: k * 1.12, rz: k * 0.35 }); s.box(0.16, 0.16, 2.6, '#4a2f2c', { y, x: k * 1.12, rx: k * 0.35 }); }
+      s.box(2.8, 0.2, 0.24, DARK, { y: 6.7 }).prism(3.6, 1.7, 3.6, '#8c3b34', { y: 7 }).box(2.9, 0.2, 2.9, WOOD, { y: 7 }); g.box(0.26, 0.36, 0.26, AMBER, { x: 1.1, y: 3, z: 1.4 });
+    }
+    if (kind === 'bell') { s.cyl(0.42, 0.75, 0.9, 10, '#c98a3a', { y: 0.25 }).cyl(0.88, 0.95, 0.2, 10, COPPER, { y: -0.28 }).ball(0.42, '#c98a3a', { y: 0.7, sy: 0.6 }).cyl(0.08, 0.08, 0.4, 6, DARK, { y: 1 }).ball(0.2, DARK, { y: -0.5 }); }
+    if (kind === 'safe') { s.box(2.1, 2.3, 1.4, IRON, { y: 1.25 }).box(2.3, 0.2, 1.6, DARK, { y: 0.1 }).box(1.7, 1.8, 0.06, '#10151f', { y: 1.25, z: 0.69 }); for (const x of [-1, 1]) for (const y of [0.3, 2.2]) s.rock(0.12, COPPER, { x, y, z: 0.72 }); g.box(1.1, 0.24, 0.05, '#ffd070', { y: 0.75, z: 0.72 }).box(0.8, 0.2, 0.05, '#ffe9a8', { x: 0.1, y: 1.5, z: 0.72 }); }
+    if (kind === 'door') { s.box(1.7, 1.8, 0.2, STEEL, { x: 0.85, y: 1.25 }).cyl(0.36, 0.36, 0.14, 12, COPPER, { x: 0.95, y: 1.25, z: 0.16, rx: PI / 2 }); for (let i = 0; i < 3; i++) s.box(1, 0.09, 0.09, AMBER, { x: 0.95, y: 1.25, z: 0.26, rz: i * PI / 3 }); }
+    return out(s, g);
+  };
+  // Дома спасённых у депо (yard.js): до 7 × 5 × 7, лицом к +z. lit: в доме живут.
+  own.yard = (role, lit) => {
+    const s = K(), g = K(), wall = lit ? '#8a5a40' : '#3c4358', roof = lit ? '#a8483a' : '#2b3247', trim = lit ? '#d9a066' : '#4a5168';
+    const pane = (x, y, z, w = 1, h = 1.1) => { s.box(w + 0.3, h + 0.3, 0.12, trim, { x, y, z }); if (lit) g.box(w, h, 0.1, '#ffd483', { x, y, z: z + 0.05 }); else { s.box(w, h, 0.1, '#141a28', { x, y, z: z + 0.05 }); for (const k of [-1, 1]) s.box(w + 0.5, 0.2, 0.08, WOOD, { x, y: y + k * 0.2, z: z + 0.12, rz: k * 0.5 }); } };
+    if (role === 'fixer') { // мастерская: широкие ворота, ключ над ними, дрезина
+      s.box(6.4, 3.6, 4, wall, { y: 1.8, z: -0.4 }).prism(7, 1.9, 4.8, roof, { y: 3.6, z: -0.4 }).box(2.6, 2.6, 0.14, lit ? '#241a1c' : '#1b2130', { x: -1.2, y: 1.3, z: 1.6 });
+      if (lit) { g.box(2.3, 2.2, 0.1, '#ffb45a', { x: -1.2, y: 1.2, z: 1.66 }); s.box(1.3, 2.6, 0.12, trim, { x: -3, y: 1.3, z: 2.1, ry: 0.9 }); } else for (const k of [-1, 1]) s.box(3.2, 0.26, 0.1, WOOD, { x: -1.2, y: 1.4, z: 1.72, rz: k * 0.6 });
+      pane(1.9, 1.9, 1.62); s.box(1.9, 0.3, 0.2, STEEL, { x: -1.2, y: 4.35, z: 2.1, rz: 0.5 }); for (const k of [-1, 1]) s.cyl(0.36, 0.36, 0.22, 6, STEEL, { x: -1.2 + k * 0.9, y: 4.35 + k * 0.48, z: 2.1, rx: PI / 2 });
+    }
+    if (role === 'stoker') { // котельная: высокая труба, топка, куча угля
+      s.box(4.6, 3.4, 4, wall, { x: -0.6, y: 1.7, z: -0.4 }).box(5.2, 0.35, 4.6, roof, { x: -0.6, y: 3.55, z: -0.4 }).cyl(0.5, 0.75, 6.2, 8, lit ? '#a35a46' : '#39415a', { x: 2, y: 3.1, z: -0.6 }).cyl(0.68, 0.68, 0.3, 8, DARK, { x: 2, y: 6.2, z: -0.6 });
+      for (let i = 0; i < 7; i++) s.rock(0.45 + (i % 3) * 0.12, '#151a24', { x: 2 + (i % 3) * 0.55 - 0.5, y: 0.3 + (i > 4 ? 0.5 : 0), z: 1.7 + (i % 2) * 0.5 });
+      s.cyl(0.85, 0.85, 0.2, 10, IRON, { x: -1.6, y: 1.25, z: 1.65, rx: PI / 2 }); if (lit) g.cyl(0.6, 0.6, 0.1, 10, '#ff8a3a', { x: -1.6, y: 1.25, z: 1.76, rx: PI / 2 }); pane(0.4, 2.1, 1.62, 0.9, 0.9);
+    }
+    if (role === 'gunner') { // вышка: будка на столбах, лестница, мишень
+      for (const x of [-1.2, 1.2]) for (const z of [-1.2, 1.2]) s.box(0.26, 4, 0.26, lit ? WOOD : '#39415a', { x, y: 2, z });
+      for (const k of [-1, 1]) s.box(3.3, 0.16, 0.14, WOOD, { y: 1.9, z: 1.25, rz: k * 0.75 });
+      s.box(3.4, 0.24, 3.4, trim, { y: 4 }).box(2.7, 1.9, 2.7, wall, { y: 5.05 }).cone(2.5, 1.3, 4, roof, { y: 6.6, ry: PI / 4 }); pane(0, 5.1, 1.4, 1.3, 0.8);
+      for (let i = 0; i < 8; i++) s.box(0.8, 0.1, 0.1, trim, { x: -2.1, y: 0.4 + i * 0.5, z: 0.9 }); for (const k of [-1, 1]) s.box(0.1, 4.1, 0.1, trim, { x: -2.1 + k * 0.42, y: 2.05, z: 0.9 });
+      s.box(0.16, 1.5, 0.16, WOOD, { x: 2.7, y: 0.75, z: 1 }); [[0.75, '#e8e0d0'], [0.5, '#c8443a'], [0.22, '#e8e0d0']].forEach(([r, c], i) => s.cyl(r, r, 0.1, 12, lit ? c : ['#596079', '#434a62', '#596079'][i], { x: 2.7, y: 1.7, z: 1.1 + i * 0.06, rx: PI / 2 }));
+    }
+    if (lit) g.box(0.28, 0.4, 0.28, AMBER, { x: role === 'gunner' ? 1.5 : 3, y: role === 'gunner' ? 4.4 : 2.6, z: 1.9 });
+    return out(s, g);
+  };
+  for (const k in own) if (!M[k]) M[k] = own[k];
+})();

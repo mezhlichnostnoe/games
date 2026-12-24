@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="robots" content="noindex"><link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Ночной экспресс</title>
+<style>
+  :root { --ink: #f3efe6; --gold: #ffc46b; --red: #ff6a5c; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1220; color: var(--ink); font: 600 15px "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  .ui { position: fixed; pointer-events: none; }
+  .ui button { pointer-events: auto; font: inherit; color: inherit; border: 0; cursor: pointer; }
+  #vignette { inset: 0; background: radial-gradient(ellipse at 50% 45%, transparent 52%, rgba(4, 7, 16, .62) 100%); }
+  #red { inset: 0; background: radial-gradient(ellipse at center, transparent 45%, rgba(255, 50, 40, .55)); opacity: 0; }
+  #black { inset: 0; background: #070a14; opacity: 0; transition: opacity .35s; }
+  .strip { left: 0; right: 0; height: 0; background: #05070d; transition: height .6s; }
+  .film .strip { height: 7vh; }
+  #hud { top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 14px; align-items: center; text-shadow: 0 2px 6px #000b; transition: opacity .4s; }
+  .film #hud, .menu #hud, .menu #hint, .film #hint { opacity: 0; }
+  /* Невидимые кнопки не должны ловить нажатия */
+  .film #hud button, .menu #hud button { pointer-events: none; }
+  .over #pause { visibility: hidden; }
+  .stat small { display: block; font-size: 11px; opacity: .75; font-weight: 500; }
+  .stat b { font-size: 19px; font-variant-numeric: tabular-nums; }
+  .bar { width: 96px; height: 8px; margin-top: 5px; border-radius: 4px; background: #0009; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 100%; background: #7fd39a; border-radius: 4px; }
+  #hud .gap { flex: 1; }
+  #hud button { width: 42px; height: 42px; border-radius: 50%; background: #0b1220aa; font-size: 16px; }
+  #noise { top: 74px; left: 50%; transform: translateX(-50%); width: min(300px, 70vw); text-align: center; font-size: 13px; text-shadow: 0 2px 6px #000b; transition: opacity .4s; opacity: 0; }
+  #noise .bar { width: 100%; }
+  #hint { left: 0; right: 0; bottom: max(34px, env(safe-area-inset-bottom)); text-align: center; font-size: 17px; padding: 0 24px; text-shadow: 0 2px 8px #000d; transition: opacity .4s; }
+  #big { left: 0; right: 0; top: 27%; text-align: center; font-size: clamp(30px, 9vw, 54px); font-weight: 800; text-shadow: 0 4px 24px #000c; opacity: 0; }
+  #title { left: 0; right: 0; top: 9%; text-align: center; transition: opacity .6s; opacity: 0; }
+  .menu #title { opacity: 1; }
+  .menu #big { top: 30%; font-size: 30px; }
+  #home { left: 0; right: 0; top: 25.5%; padding: 0 26px; text-align: center; font-size: 14px; line-height: 1.35; font-weight: 600; white-space: pre-line; color: #e6ecf8; text-shadow: 0 1px 3px #000, 0 0 10px #000c; opacity: 0; }
+  #home::first-line { font-size: 16px; font-weight: 800; color: var(--gold); }
+  #title h1 { margin: 0; font-size: clamp(44px, 14vw, 92px); line-height: .95; font-weight: 900; text-shadow: 0 6px 34px #000a; }
+  #title h1 span { color: var(--gold); display: block; }
+  .main { background: #b5562f; border-radius: 16px; padding: 17px 44px; font-size: 20px !important; font-weight: 700 !important; box-shadow: 0 5px 0 #74331b, 0 12px 30px #0008; }
+  .main:active { transform: translateY(3px); box-shadow: 0 2px 0 #74331b; }
+  #start { left: 0; right: 0; bottom: max(5vh, 18px); display: none; flex-direction: column; align-items: center; gap: 14px; text-shadow: 0 2px 8px #000d; }
+  .menu #start { display: flex; }
+  .menu.depot #start, .menu.depot #title { display: none; }
+  #level { display: flex; align-items: stretch; justify-content: center; gap: 8px; width: min(420px, 100vw); padding: 0 8px; }
+  #level div { flex: 1; text-align: center; min-height: 104px; padding: 8px 10px; border-radius: 16px; background: #0b1220a8; }
+  #level small { display: block; font-size: 14px; font-weight: 500; line-height: 1.35; }
+  #lvName { display: block; font-size: 27px; font-weight: 800; line-height: 1.2; }
+  #lvNum, #lvBest { color: var(--gold); }
+  .arrow { width: 52px; border-radius: 12px; background: #0b1220a8; font-size: 26px !important; }
+  .ui button:disabled { opacity: .35; cursor: default; }
+  .buttons { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .alt { background: #1d2c47e8; border-radius: 16px; padding: 17px 24px; font-size: 18px !important; font-weight: 700 !important; box-shadow: 0 5px 0 #0c1526, 0 12px 30px #0008; }
+  .alt.hot { background: #23694f; box-shadow: 0 5px 0 #113a2b, 0 12px 30px #0008; }
+  .alt:active { transform: translateY(3px); }
+  .coin { display: inline-block; width: .85em; height: .85em; margin: 0 .3em -.08em .15em; border-radius: 50%; background: #ffc83d; border: .13em solid #d08a1c; }
+  #depot { display: none; flex-direction: column; left: 0; right: 0; bottom: 0; height: 58%; padding: 14px 14px max(12px, env(safe-area-inset-bottom)); background: #0e1728f2; border-radius: 18px 18px 0 0; pointer-events: auto; }
+  .menu.depot #depot { display: flex; }
+  #depot header { display: flex; align-items: center; justify-content: space-between; font-size: 24px; font-weight: 800; padding: 0 4px 10px; }
+  #ups { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
+  .up { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-top: 1px solid #ffffff17; }
+  .up div { flex: 1; min-width: 0; }
+  .up b { display: block; font-size: 17px; }
+  .up small { display: block; font-size: 13.5px; font-weight: 500; color: #c3cddd; }
+  .pips { font-size: 11px; letter-spacing: 2px; color: var(--gold); }
+  .up button { min-width: 88px; height: 48px; padding: 0 10px; border-radius: 12px; background: #23694f; font-size: 17px; font-weight: 700; }
+  .up button:disabled { background: #2a3850; opacity: .75; }
+  #dBack { margin-top: 10px; padding: 13px; }
+  @media (orientation: landscape) {
+    #depot { left: auto; top: 0; width: min(430px, 48vw); height: auto; border-radius: 18px 0 0 18px; }
+    .menu #big { left: 50%; top: 12%; }
+  #home { left: 50%; top: 11%; }
+  #title { right: 46%; top: 7%; } #title h1 { font-size: min(9vw, 15vh); }
+    #start { left: 50%; bottom: 8vh; }
+  }
+  @media (max-height: 520px) {
+    #start { bottom: 5vh; } #level div { min-height: 96px; }
+    .main, .alt { padding: 12px 22px; font-size: 17px !important; }
+    #depot header { font-size: 19px; padding-bottom: 4px; } .up { padding: 5px 4px; } .up button { height: 44px; }
+    #dBack { margin-top: 6px; padding: 9px; }
+  }
+  #adStub { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #0a0f1bf7; text-align: center; }
+  #adStub p { margin: 0; font-size: 22px; } #adStub b { font-size: 54px; }
+  #adStub button { font: inherit; color: inherit; background: #1d2c47; border: 0; border-radius: 12px; padding: 14px 20px; cursor: pointer; }
+  #panel { inset: 0; display: none; align-items: flex-end; justify-content: center; padding: 0 20px 10vh; text-align: center; }
+  #panel.on { display: flex; }
+  #panel div { text-shadow: 0 2px 10px #000c; }
+  #panel h2 { font-size: clamp(34px, 10vw, 60px); margin: 0 0 6px; }
+  #panel p { font-size: 17px; margin: 0 0 22px; line-height: 1.5; font-weight: 500; white-space: pre-line; }
+  #pCoins { font-size: 30px; font-weight: 800; color: var(--gold); margin: -10px 0 18px; }
+  #pCoins:empty { display: none; }
+  #stick { width: 116px; height: 116px; margin: -58px; border-radius: 50%; border: 2px solid #ffffff45; background: #ffffff10; display: none; }
+  #stick i { position: absolute; left: 34px; top: 34px; width: 44px; height: 44px; border-radius: 50%; background: #ffffff90; }
+  .tag { font-weight: 700; font-size: 14px; line-height: 1.25; text-align: center; white-space: pre; text-shadow: 0 1px 3px #000, 0 0 8px #000c; transform: translate(-50%, -50%); }
+  #skip { right: 14px; bottom: max(96px, env(safe-area-inset-bottom)); display: none; pointer-events: auto; font: inherit; color: inherit; border: 0; cursor: pointer; padding: 12px 18px; border-radius: 22px; background: #0b1220b0; }
+  #fork { left: 0; right: 0; top: 15%; display: none; justify-content: center; gap: 14px; padding: 0 14px; }
+  #fork.on { display: flex; }
+  #fork button { width: min(250px, 46vw); padding: 14px 12px; border-radius: 12px; border: 3px solid; background: #101a2cd9; text-shadow: 0 2px 5px #000; }
+  #fork b { display: block; font-size: 18px; }
+  #fork small { display: block; margin-top: 4px; font-size: 13px; font-weight: 500; opacity: .85; }
+  .pop { font-weight: 800; font-size: 17px; color: var(--gold); text-shadow: 0 2px 5px #000; transform: translate(-50%, -50%); white-space: nowrap; }
+</style>
+</head>
+<body class="menu">
+<div id="vignette" class="ui"></div><div id="red" class="ui"></div>
+<div class="ui strip" style="top:0"></div><div class="ui strip" style="bottom:0"></div>
+<div id="hud" class="ui">
+  <div class="stat"><small id="tHull">Поезд</small><div class="bar"><i id="hull"></i></div></div>
+  <div class="stat"><small id="tCoal">Уголь</small><b id="coal">0</b></div>
+  <div class="stat"><small id="tScrap">Детали</small><b id="scrap">0</b></div>
+  <div class="stat"><small id="tNight">Ночь</small><b id="night">1</b></div>
+  <div class="gap"></div>
+  <button id="mute" aria-label="Звук">♪</button><button id="pause" aria-label="Пауза">❚❚</button>
+</div>
+<div id="noise" class="ui"><span id="noiseText">Шум</span><div class="bar"><i id="noiseBar"></i></div></div>
+<div id="hint" class="ui"></div>
+<div id="big" class="ui"></div>
+<div id="title" class="ui"><h1>НОЧНОЙ<span>ЭКСПРЕСС</span></h1></div>
+<div id="home" class="ui"></div>
+<div id="start" class="ui">
+  <div id="level"><button id="lvPrev" class="arrow" aria-label="◀">‹</button><div><small id="lvNum"></small><span id="lvName"></span><small id="lvInfo"></small><small id="lvBest"></small></div><button id="lvNext" class="arrow" aria-label="▶">›</button></div>
+  <div class="buttons"><button id="go" class="main">В путь</button><button id="toDepot" class="alt"></button></div>
+</div>
+<div id="depot" class="ui"><header><span id="dTitle"></span><span id="dCoins"></span></header><div id="ups"></div><button id="dBack" class="main"></button></div>
+<div id="fork" class="ui"><button id="way1"></button><button id="way0"></button></div>
+<button id="skip" class="ui">Пропустить</button>
+<div id="stick" class="ui"><i></i></div>
+<div id="black" class="ui"></div>
+<div id="panel" class="ui"><div><h2 id="pTitle"></h2><p id="pText"></p><div id="pCoins"></div><div class="buttons"><button id="pBtn" class="main"></button><button id="pBtn2" class="alt"></button></div></div></div>
+<script src="lib/three.js?v=cd2ccc07c5"></script>
+<script src="kit.js?v=cd2ccc07c5"></script>
+<script src="models.js?v=cd2ccc07c5"></script>
+<script src="extras.js?v=cd2ccc07c5"></script>
+<!-- extras.js: временные модели, пока их нет в models.js -->
+<script src="sound.js?v=cd2ccc07c5"></script>
+<script src="trip.js?v=cd2ccc07c5"></script>
+<script src="town.js?v=cd2ccc07c5"></script>
+<script src="yard.js?v=cd2ccc07c5"></script>
+<script src="ads.js?v=cd2ccc07c5"></script>
+<script src="meta.js?v=cd2ccc07c5"></script>
+<script src="main.js?v=cd2ccc07c5"></script>
+</body>
+</html>
