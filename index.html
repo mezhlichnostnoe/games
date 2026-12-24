@@ -5,26 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Наши игры</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c8402a'/%3E%3Cpath d='M12 9l11 7-11 7z' fill='%23fff'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="site.css?v=c3197c6f80">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffb655'/%3E%3Cpath d='M12 9l11 7-11 7z' fill='%231a2138'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#1e2b4a">
+<meta property="og:title" content="Наши игры">
+<meta property="og:description" content="Четыре браузерные игры. Открывай и играй, скачивать ничего не нужно.">
+<meta property="og:image" content="https://mezhlichnostnoe.github.io/games/assets/share.jpg">
+<link rel="preload" href="assets/dela-cyr.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="site.css?v=4a6480004f">
 </head>
-<body>
-<main>
-<div class="top">
+<body class="home">
+<header class="top">
 <h1>Наши игры</h1>
 <div class="who" id="who"></div>
-</div>
-<div class="list">
-<article class="lead">
-  <a class="cover" href="night-express/index.html?v=1" tabindex="-1" aria-hidden="true"><img src="covers/night-express.jpg" alt="" width="1040" height="611"></a>
-  <div class="text">
+</header>
+<article class="hero" style="--tile:#1e2b4a;--glow:#ffb655">
+  <a class="cover" href="night-express/index.html?v=1" tabindex="-1" aria-hidden="true"><img src="assets/hero.jpg" alt="" width="2200" height="1100" fetchpriority="high"></a>
+  <div class="hold"><div class="text">
     <h2><a href="night-express/index.html?v=1">Ночной экспресс</a></h2>
     <p>Веди поезд через ночь: собирай уголь в брошенных городах, ставь пушки на крыши вагонов и отбивайся от погони до рассвета.</p>
     <p class="meta">Делаем сейчас<br>Версия 1 от 24 декабря</p>
     <div class="acts"><a class="play" href="night-express/index.html?v=1" aria-label="Играть: Ночной экспресс">Играть</a><a href="night-express/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Ночной экспресс, версия 1">Нашёл ошибку</button><button type="button" data-reset="night-express" hidden>Начать с нуля</button></div>
-  </div>
+  </div></div>
 </article>
-<article>
+<main>
+<div class="list">
+<article class="tile" style="--tile:#1d5b3d;--glow:#d4f25c">
   <a class="cover" href="anomaly-zoo/index.html?v=1" tabindex="-1" aria-hidden="true"><img src="covers/anomaly-zoo.jpg" alt="" width="1040" height="611"></a>
   <div class="text">
     <h2><a href="anomaly-zoo/index.html?v=1">Зоопарк аномалий</a></h2>
@@ -33,7 +38,7 @@
     <div class="acts"><a class="play" href="anomaly-zoo/index.html?v=1" aria-label="Играть: Зоопарк аномалий">Играть</a><a href="anomaly-zoo/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Зоопарк аномалий, версия 1">Нашёл ошибку</button><button type="button" data-reset="anomaly-zoo" hidden>Начать с нуля</button></div>
   </div>
 </article>
-<article>
+<article class="tile" style="--tile:#4a1a63;--glow:#ff8cc6">
   <a class="cover" href="cyberclub/index.html?v=1" tabindex="-1" aria-hidden="true"><img src="covers/cyberclub.jpg" alt="" width="1040" height="611"></a>
   <div class="text">
     <h2><a href="cyberclub/index.html?v=1">Киберклуб с нуля</a></h2>
@@ -42,7 +47,7 @@
     <div class="acts"><a class="play" href="cyberclub/index.html?v=1" aria-label="Играть: Киберклуб с нуля">Играть</a><a href="cyberclub/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Киберклуб с нуля, версия 1">Нашёл ошибку</button><button type="button" data-reset="cyberclub" hidden>Начать с нуля</button></div>
   </div>
 </article>
-<article>
+<article class="tile" style="--tile:#0d4663;--glow:#ffd04a">
   <a class="cover" href="magnet/index.html?v=1" tabindex="-1" aria-hidden="true"><img src="covers/magnet.jpg" alt="" width="1040" height="611"></a>
   <div class="text">
     <h2><a href="magnet/index.html?v=1">Магнитная рыбалка</a></h2>
@@ -91,7 +96,7 @@
 <div class="row"><button class="main" id="mGo">Сменить пароль</button><button type="button" id="mClose">Закрыть</button></div>
 </form>
 </dialog>
-<script src="account.js?v=3fef23b16e"></script>
+<script src="account.js?v=7cd9f14ad6"></script>
 <script>
 const GAMES = [{"id":"night-express","title":"Ночной экспресс","saves":["night-express."]},{"id":"anomaly-zoo","title":"Зоопарк аномалий","saves":["anomaly.v1"]},{"id":"cyberclub","title":"Киберклуб с нуля","saves":["club.v1"]},{"id":"magnet","title":"Магнитная рыбалка","saves":["magnet.bay.v1"]}];
 const $ = id => document.getElementById(id), A = window.SiteAccount, drafts = {};
