@@ -210,6 +210,32 @@
     }
   }
   const ROOF = wagons[0].def.roof + 0.3;
+  // Трофеи на перилах кабины: по маске за каждого побеждённого сильного босса
+  const prizes = {};
+  function hangTrophies() {
+    Meta.save.hard.slice(0, 5).forEach((won, i) => { if (!won || prizes[i]) return; const d = ask('trophy', i); if (!d) return; const o = prizes[i] = model(d); o.position.set(-7.05 + i * 0.63, 4.28, 1.38); loco.add(o); });
+  }
+  // Побитый поезд видно: пробоины, ниже половины прочности дым из вагонов, ниже четверти пламя. Починка всё убирает.
+  let scar = 0, scarRun = null; const scarDefs = {}, WORN = [0.7, 0.47, 0.25];
+  function wear(dt) {
+    const k = S.hull / S.max, now = mode === 'menu' || mode === 'end' ? 0 : WORN.filter(w => k < w).length;
+    if (now !== scar) {
+      const look = min(2, now), mend = now < scar, quiet = scarRun !== S || mode === 'menu' || mode === 'end'; scar = now;
+      wagons.forEach((w, i) => {
+        if (w.scars) w.remove(w.scars); w.scars = null; const d = look && (scarDefs[look] || (scarDefs[look] = ask('scars', look))); if (d) w.add(w.scars = model(d));
+        if (i < S.wagons && !quiet) burst(train.x + CAR_X[i], 2.6, 1.6, mend ? 8 : 12, mend ? { spark: true, color: '#9fffd0', a: 0.28, b: 0.04, g: 6, vx: train.v } : { color: '#6f4a3b', a: 0.4, b: 0.08, g: 11, vx: train.v * 0.7 }, 5);
+      });
+      if (!mend && !quiet && mode !== 'lost') play('crash');
+    }
+    scarRun = S;
+    if (!dt || scar < 2) return;
+    const wind = mode === 'chase' ? -9 : 0;
+    for (let i = 0; i < S.wagons; i++) {
+      const x = train.x + CAR_X[i], z = track(x);
+      if (R() < dt * (scar > 2 ? 5 : 3)) puff(x + R(-2.6, 2.6), 3.5, z - 0.9, { vx: train.v * 0.4, vy: R(1.6, 2.8), vz: wind + R(-0.5, 0.5), a: 0.35, b: 1.7, life: 1.2, color: '#38343f' });
+      if (scar > 2 && R() < dt * 9) puff(x + (R() < 0.5 ? -1.9 : 1.7) + R(-0.4, 0.4), R(2.2, 2.8), z + 1.6, { spark: true, color: R() < 0.5 ? '#ff8a3a' : '#ffc45a', a: 0.5, b: 0.06, life: 0.5, vx: train.v * 0.8, vy: R(1.8, 3.2) });
+    }
+  }
   const stackGlow = halo('#ff6a20', 5, 0); stackGlow.position.set(loco.def.chimney[0], loco.def.chimney[1] + 0.7, 0); train.group.add(stackGlow);
   const lampPos = loco.def.lamp;
   const head = new T.SpotLight('#ffe2a8', 900, 70, 0.42, 0.7, 1.6);
@@ -493,7 +519,7 @@
     // Несколько надписей сразу встают лесенкой, а не друг на друга
     const q = toScreen(x, y, z), half = str.length * 5.4; let up = 0;
     for (let i = 0; i < pops.length; i++) { const p = pops[i], s = toScreen(p.x, p.y + p.t * 1.6, p.z); if (p.t < 1 && abs(s.x - q.x) < half + p.half && abs(s.y - p.up - (q.y - up)) < 26) { up = q.y - (s.y - p.up) + 28; i = -1; if (up > 160) break; } }
-    if (color) d.style.setProperty('--gold', color); const p = { d, x, y, z, half, up, t: 0 }; pops.push(p); return p;
+    const p = { d, x, y, z, half, up, color, t: 0 }; pops.push(p); return p;
   }
   let pops = [];
   const film = on => document.body.classList.toggle('film', on);
@@ -513,7 +539,7 @@
     setModule(0, 'gun', arms > 2 ? 2 : 1); setModule(3, 'mortar', arms > 2 ? 2 : 1); if (arms > 0) setModule(1, 'tesla', 1); if (arms > 1) setModule(2, 'gun', 1);
     Object.assign(hero, { hp: 5, pack: [], safe: 0, vx: 0, vz: 0 });
     for (const b of belts) b.update(train.x - 10, true);
-    wearSkins(); wearGear(); hint('');
+    wearSkins(); wearGear(); hangTrophies(); hint('');
   }
   function placeTown(x) {
     townX = x; town.position.x = x; layTown(S.night - 1); dressTown(S.loc);
@@ -539,18 +565,19 @@
   function earn(n) { n = Math.round(n * lvl.coin); if (n > 0) { Meta.earn(n); S.earned += n; } return n; }
   const nightPay = n => (finale() ? 0 : min(120, 10 + n * 10)) + (bossNight(n) ? bossPay(S.hard) : 0) + S.riders.length * 5;
   function finish(won) {
-    const better = Meta.reached(S.night), extra = earn(S.kills / 25 + max(0, S.scrap - lv('stash') * 6) / 5), wins = won ? Meta.win(S.hard) : 0, first = wins > 1, prize = wins ? earn(100) : 0;
+    const trophy = won && S.hard && !Meta.save.hard[Meta.index] && Meta.index < 5, better = Meta.reached(S.night), extra = earn(S.kills / 25 + max(0, S.scrap - lv('stash') * 6) / 5), wins = won ? Meta.win(S.hard) : 0, first = wins > 1, prize = wins ? earn(100) : 0;
     if (window.Host) Host.tell('score', Meta.save.sum);
-    const all = S.hurtBoss + S.hurtFoes, part = all ? Math.round(S.hurtBoss / all * 100) : 0;
+    const all = S.hurtBoss + S.hurtFoes, share = v => (all ? Math.round((v || 0) / all * 100) : 0), part = share(S.hurtBoss), walls = share(S.why.wall);
     $('pTitle').textContent = won ? L('Экспресс прорвался!', 'The Express made it!') : L('Мгла догнала поезд', 'The dark caught the train');
     const lines = [won ? L(`${bossName()} повержен, впереди солнце.`, `${bossName()} has fallen, the sun is up.`) : nightOf(S.night) + '.' + (better && S.night > 1 ? L(' Новый рекорд!', ' New record!') : '')];
-    if (!won && S.boss && all) lines.push(L(`Урон поезду: босс ${part}%, стая ${100 - part}%`, `Damage taken: boss ${part}%, pack ${100 - part}%`));
+    if (!won && all && (S.boss || walls > 14)) lines.push(L('Урон поезду: ', 'Damage taken: ') + [S.boss && L(`босс ${part}%`, `boss ${part}%`), L(`стая ${100 - part - walls}%`, `pack ${100 - part - walls}%`), walls && L(`завалы ${walls}%`, `barricades ${walls}%`)].filter(Boolean).join(', '));
     S.opened = first && Meta.index < Meta.LEVELS.length - 1;
     if (S.opened) lines.push(L(`Открыт рейс: ${Meta.LEVELS[Meta.index + 1].name}`, `New route: ${Meta.LEVELS[Meta.index + 1].name}`));
     const homes = won ? yard.settle(S.riders) : [];
     if (homes.length) lines.push(L('Новый дом в депо: ', 'New home at the depot: ') + homes.map(role => trip.ROLES[role].name.toLowerCase()).join(', '));
     if (extra) lines.push(L(`За тварей и детали: ${extra}`, `Beasts and scrap: ${extra}`));
     if (prize) lines.push(first ? L(`За первую победу: ${prize}`, `First clear: ${prize}`) : L(`За первую победу над сильным боссом: ${prize}`, `First strong boss win: ${prize}`));
+    if (trophy) { hangTrophies(); lines.push(L('Трофей на паровоз: маска босса', 'Trophy for the engine: the boss mask')); }
     if (won && !homes.length && !S.hard && !Meta.save.hard[Meta.index]) lines.push(L('На стрелке есть путь к сильному боссу: монет вдвое больше', 'The other track leads to a stronger boss for double coins'));
     $('pText').textContent = lines.join('\n');
     $('pCoins').innerHTML = S.earned ? '+' + Meta.coin(S.earned) : '';
@@ -662,7 +689,10 @@
   // ---------- Дорога между городами: мешки, завалы, засада, стрелка, туннель ----------
   const GAP = 11, BEND = 34, PORTAL = 40, smooth = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
   const roadDef = { post: M.road('post'), bag: M.road('bag'), wall: M.road('barricade') };
-  let road = [], fork = null;
+  // Завал: на первом рейсе лёгкий, дальше куча в три слоя, и она крепче от рейса к рейсу. Хорошая винтовка успевает её разбить, слабая нет.
+  // hp: здоровье в первую ночь по рейсам, share: какую долю прочности поезда снимает целая куча, least: меньше какой части удара не бывает, sight: с какого расстояния по ней стреляют
+  const HEAP = { hp: [7, 23, 27, 30, 32, 32], share: 0.24, least: 0.4, sight: 80 }, heapDefs = {}, sight = r => (r.heap ? HEAP.sight : 62);
+  let road = [], fork = null, wreck = [];
   // Смещение пути вбок: ветка уходит влево от главной.
   const track = x => (fork && fork.pick === 1 ? -GAP * smooth((x - fork.x) / BEND) : 0);
   const branch = (() => {
@@ -679,19 +709,23 @@
   // portals[0] главный путь, [1] ветка, [2] выход из туннеля
   const portals = [0, 1, 2].map(() => { const g = model(tunnelDef); g.halo = halo('#fff', 15, 0.5); g.halo.position.set(-1.2, 4.2, 0); g.add(g.halo); g.visible = false; scene.add(g); return g; });
   function clearRoad() {
-    for (const r of road) scene.remove(r.obj);
-    road = []; if (fork) { fork = null; for (const b of belts) b.update(train.x, true); }
+    for (const r of road) scene.remove(r.obj); for (const w of wreck) scene.remove(w.o);
+    road = []; wreck = []; if (fork) { fork = null; for (const b of belts) b.update(train.x, true); }
     trip.end(); branch.visible = false; for (const p of portals) p.visible = false;
     $('fork').classList.remove('on');
   }
   function addRoad(kind, x, side = 0) {
-    const obj = new T.Group(), z = side * 3.7;
+    const obj = new T.Group(), z = side * 3.7, big = kind === 'wall' && Meta.index > 0; let heap = null;
     if (kind === 'mail') {
       const post = model(roadDef.post); post.rotation.y = side < 0 ? PI : 0; obj.add(post);
       obj.bag = model(roadDef.bag); obj.bag.position.set(0, 2.75, -side * 0.95); obj.bag.add(halo('#ffd08a', 4.5, 0.7)); obj.add(obj.bag);
-    } else { obj.add(model(roadDef.wall)); for (const k of [-1.75, 1.75]) { const h = halo('#ff4e3a', 4, 0.8); h.position.set(0, 2.4, k); obj.add(h); } }
-    obj.position.set(x, 0, z); scene.add(obj);
-    road.push({ kind, x, z: kind === 'mail' ? z - side * 0.95 : 0, y: kind === 'mail' ? 2.75 : 1.1, obj, hp: 7 * (1 + 0.25 * (S.night - 1)), gives: road.length % 2 ? 'scrap' : 'coal' });
+    } else {
+      const sign = model(roadDef.wall); obj.add(sign); if (big) sign.position.x = -1.7;
+      for (const k of [-1.75, 1.75]) { const h = halo('#ff4e3a', big ? 5.4 : 4, 0.8); h.position.set(big ? -2 : 0, big ? 3 : 2.4, k); obj.add(h); }
+      if (big) heap = (heapDefs[S.loc] || (heapDefs[S.loc] = ask('heap', S.loc)) || [roadDef.wall]).map(d => { const o = model(d); obj.add(o); return o; });
+    }
+    obj.position.set(x, 0, z); scene.add(obj); const hp = HEAP.hp[Meta.index] * (1 + 0.25 * (S.night - 1));
+    road.push({ kind, x, z: kind === 'mail' ? z - side * 0.95 : 0, y: kind === 'mail' ? 2.75 : big ? 2 : 1.1, obj, heap, full: hp, hp, gives: road.length % 2 ? 'scrap' : 'coal' });
   }
   function setupRoad() {
     castBoss(S.night); clearRoad(); const x = train.x, k = S.night % 2 ? 1 : -1;
@@ -699,14 +733,15 @@
     for (const i of items) if (!i.ride) scene.remove(i.obj);
     items = items.filter(i => i.ride);
     if (S.night === 1) {
-      addRoad('mail', x + 78, -1); const at = x + 90 + trip.plan(x + 90);
+      addRoad('mail', x + 78, -1); const at = x + 90 + trip.plan(x + 90) + (Meta.index ? 22 : 0); // большой завал виден издалека, и событие к этому времени уже позади
       addRoad('wall', at + 38); addRoad('mail', at + 62, 1); placeTown(at + 150);
       for (const b of belts) b.update(train.x, true); return;
     }
     townX = x - 1000;
-    addRoad('mail', x + 75, k); S.ambush = x + 85; addRoad('wall', x + 150); addRoad('mail', x + 178, -k);
+    // Большой завал виден за 80 м, поэтому засада раньше: сначала твари, потом куча на рельсах
+    const far = Meta.index ? 16 : 0; addRoad('mail', x + 75, k); S.ambush = x + (far ? 50 : 85); addRoad('wall', x + 150 + far); addRoad('mail', x + 178 + far, -k);
     // Перед боссом стрелка решает, с кем драться: обычный или вдвое крепче и дороже.
-    fork = { x: x + 235, ways: lvl.locs.filter(id => id !== S.loc).sort(() => R() - 0.5).slice(0, 2), boss: bossNight(S.night), pick: 0, set: false, dark: 0 };
+    fork = { x: x + 235 + far, ways: lvl.locs.filter(id => id !== S.loc).sort(() => R() - 0.5).slice(0, 2), boss: bossNight(S.night), pick: 0, set: false, dark: 0 };
     const card = i => (fork.boss ? { mark: i ? '#ff5a4a' : '#9fdcff', name: i ? L('Сильный босс', 'Strong boss') : L('Обычный босс', 'Regular boss'), note: (i ? L('здоровья вдвое, бьёт сильнее', 'twice the health, hits harder') : lvl.boss.name) + L(`, за него ${Math.round(bossPay(i) * lvl.coin)}`, `, pays ${Math.round(bossPay(i) * lvl.coin)}`), coin: 1 } : LOC[fork.ways[i]]);
     branch.visible = true; branch.position.x = fork.x;
     portals.forEach((p, i) => {
@@ -760,16 +795,36 @@
     scene.add(bag);
     items.push({ kind: r.gives, n: r.gives === 'scrap' ? 3 : 1, obj: bag, state: 'fly', ride: true, t: 0, from: V(r.x - train.x, r.y, r.z), to: V(-5.8, 4.4, 0) });
   }
+  // Слой завала слетает набок
+  function topple(r, o) {
+    const y = r.heap.length * 1.6 + 0.8, side = R() < 0.5 ? 1 : -1, tint = LOC[S.loc].mark;
+    r.obj.remove(o); o.position.copy(r.obj.position); scene.add(o); wreck.push({ o, vx: train.v * 0.35 + R(2, 5), vy: R(4, 7), vz: side * R(5, 8), spin: side * R(1.2, 2.4), t: 0 });
+    burst(r.x - 0.5, y, 0, 12, { color: '#6f5a52', a: 0.5, b: 0.1, g: 12 }, 7); burst(r.x - 0.5, y, 0, 8, { spark: true, color: tint, a: 0.34, b: 0.04, g: 8 }, 7); burst(r.x, y, 0, 4, { a: 0.5, b: 2.4, life: 0.9, color: '#8a8496' }, 3);
+  }
+  function moveWreck(dt) {
+    for (const w of wreck) { w.t += dt; w.vy -= 19 * dt; w.o.position.x += w.vx * dt; w.o.position.y += w.vy * dt; w.o.position.z += w.vz * dt; w.o.rotation.x += w.spin * dt; if (w.t > 1.5) scene.remove(w.o); }
+    wreck = wreck.filter(w => w.t <= 1.5);
+  }
+  // Попадание по завалу или сундуку
+  function chip(r, dmg) {
+    r.hp -= dmg; if (r.hp <= 0) return smash(r);
+    while (r.heap && r.heap.length > 1 && r.hp <= r.full * (r.heap.length - 1) / 3) { topple(r, r.heap.pop()); voice('rubble', S.loc === 'snow' ? 'crack' : 'crash'); shake = max(shake, 0.2); }
+  }
   function smash(r, hit) {
     if (r.breaks) return r.breaks();
-    r.done = true; scene.remove(r.obj); play('explode'); shake = max(shake, hit ? 0.8 : 0.35); boom(r.x, 1.5, 0, 140, '#ff9a4a');
+    if (r.heap) while (r.heap.length) topple(r, r.heap.pop());
+    r.done = true; scene.remove(r.obj); play('explode'); shake = max(shake, hit ? 0.8 : 0.35); boom(r.x, 1.5, 0, r.heap ? 260 : 140, '#ff9a4a');
     burst(r.x, 1, 0, 18, { color: '#6f4a3b', a: 0.6, b: 0.12, g: 9, vx: train.v * 0.5 }, 7); burst(r.x, 1, 0, 10, { spark: true, color: '#ffb35c', a: 0.3, b: 0.04, g: 8 }, 7);
-    if (hit) { hitTrain(12); S.hull = max(5, S.hull); redness = 1; train.shake = 1.4; train.v = 8; play('hurt'); }
-    else { S.scrap++; pop('+1', r.x, 2.5, 0); }
+    if (hit) {
+      // Чем меньше осталось от кучи, тем слабее удар: стрелять стоит до последнего
+      const loss = r.heap ? S.max * HEAP.share * max(HEAP.least, r.hp / r.full) : 12, was = S.hull;
+      hitTrain(loss, false, 'wall'); S.hull = max(5, S.hull); redness = 1; train.shake = r.heap ? 2 : 1.4; train.v = r.heap ? 5 : 8; play('hurt');
+      if (r.heap) { voice('dent', 'ram'); shake = 1.1; S.dent = 5; pop('−' + max(1, Math.round((was - S.hull) / S.max * 100)) + '%', train.x - 1, 6, 0, '#ff7a6a'); }
+    } else { const n = r.heap ? 3 : 1; S.scrap += n; pop(r.heap ? '+3 ⚙' : '+1', r.x, 2.5, 0); }
   }
   function pickRoad(x, y) {
     let b = null, d = 85;
-    for (const r of road) { if ((r.done && r.kind !== 'ware') || r.x < train.x - 9 || r.x > train.x + 62) continue; const p = toScreen(r.x, r.y, r.z), k = hypot(p.x - x, p.y - y); if (p.ok && k < d) { d = k; b = r; } }
+    for (const r of road) { if ((r.done && r.kind !== 'ware') || r.x < train.x - 9 || r.x > train.x + sight(r)) continue; const p = toScreen(r.x, r.y, r.z), k = hypot(p.x - x, p.y - y); if (p.ok && k < d) { d = k; b = r; } }
     return b && b.done ? null : b;
   }
   // Палец прямо на человеке у путей: забираем его, даже если рядом тварь.
@@ -777,19 +832,19 @@
   function drive(dt) {
     if (S.skipT > 0) { S.skipT -= dt; if (S.skipT <= 0) return finishSkip(); }
     const pace = trip.speed(dt); train.v = pace === null ? lerp(train.v, 17, ease(1.1, dt)) : pace; dawn = max(0, dawn - dt * 0.11);
-    for (const r of road) if (!r.done && r.kind === 'wall' && train.x + 0.6 > r.x) smash(r, true);
+    for (const r of road) if (!r.done && r.kind === 'wall' && train.x + (r.heap ? 2.6 : 0.6) > r.x) smash(r, true);
     if (S.ambush && train.x > S.ambush) {
       S.ambush = 0; big(L('Засада!', 'Ambush!'), '#ff6a5c'); play('ambush');
       for (let i = 0; i < min(12, 2 + S.night); i++) spawn(i % 3 ? 'runner' : waveType(0), train.x - tail() - R(6, 14), (i % 2 ? 1 : -1) * R(2, 9));
     }
     trainFoes(dt); fireAll(dt); playerFire(dt);
     S.hull = max(5, S.hull); // в дороге поезд не гибнет, риск только в городе и погоне
-    const near = road.find(r => !r.done && r.x > train.x + 1 && r.x < train.x + (r.kind === 'wall' ? 62 : 45) && (r.kind === 'wall' || r.kind === 'mail')), tale = trip.step(dt);
+    const near = road.find(r => !r.done && r.x > train.x + 1 && r.x < train.x + (r.kind === 'wall' ? sight(r) : 45) && (r.kind === 'wall' || r.kind === 'mail')), tale = trip.step(dt); S.dent = max(0, (S.dent || 0) - dt);
     if (fork) {
       if (choosing()) { $('fork').classList.add('on'); hint(fork.boss ? L('Впереди босс. Выбери, с каким драться', 'A boss lies ahead. Choose your fight') : L('Выбери путь', 'Choose your track')); if (train.x > fork.x - 3) pickFork(0); return; }
       if (train.x > fork.x + PORTAL + 6) { if (!fork.dark) $('black').style.opacity = 1; fork.dark += dt; if (fork.dark > 0.5) return leaveTunnel(); }
     } else if (train.x > townX - 60) return go('arrive');
-    hint(tale ? tale : !near ? (S.fresh && S.night === 1 && modeT < 7 ? L('Впереди четыре ночи и Вожак. Довези поезд до рассвета!', 'Four nights and the Alpha lie ahead. Bring the train to dawn!') : '') : near.kind === 'wall' ? L('Завал на рельсах! Держи палец на нём', 'Tracks blocked! Hold on it to shoot') : L('Коснись мешка, чтобы сорвать его крюком', 'Tap the bag to hook it'));
+    hint(tale ? tale : S.dent > 0 ? L('Не успел разбить! Выручат винтовка посильнее и починка в городе', 'Too slow! A stronger rifle and repairs in town will help') : !near ? (S.fresh && S.night === 1 && modeT < 7 ? L('Впереди четыре ночи и Вожак. Довези поезд до рассвета!', 'Four nights and the Alpha lie ahead. Bring the train to dawn!') : '') : near.kind === 'wall' ? L('Завал на рельсах! Держи палец на нём', 'Tracks blocked! Hold on it to shoot') : L('Коснись мешка, чтобы сорвать его крюком', 'Tap the bag to hook it'));
   }
 
   // ---------- События в пути: trip.js ----------
@@ -1190,8 +1245,8 @@
     hero.cd = 0.2; hero.kick = 0.1;
     const from = V(hero.x, hero.obj.position.y + 1.2, hero.z), dmg = 1.3 * heroPower(), color = HERO_SHOT[S.up.rifle], width = 1.4 + S.up.rifle * 0.5;
     if (f) return shoot(from, f, dmg, color, width, true);
-    const to = r.kind === 'wall' ? V(r.x - 0.6, R(0.6, 1.8), R(-1.5, 1.5)) : V(r.x + R(-0.5, 0.5), r.y + R(-0.4, 0.4), r.z); tracer(from, to, color, width); play('shot', 'gun'); boom(to.x, to.y, to.z, 40, '#ffb060');
-    burst(to.x, to.y, to.z, 3, { color: '#6f4a3b', a: 0.3, b: 0.06, g: 9 }, 4); r.hp -= dmg; r.obj.rotation.z = R(-0.04, 0.04); if (r.hp <= 0) smash(r);
+    const to = r.kind === 'wall' ? V(r.x - (r.heap ? 1.2 : 0.6), R(0.6, r.heap ? 0.6 + r.heap.length * 1.4 : 1.8), R(-1.5, 1.5)) : V(r.x + R(-0.5, 0.5), r.y + R(-0.4, 0.4), r.z); tracer(from, to, color, width); play('shot', 'gun'); boom(to.x, to.y, to.z, 40, '#ffb060');
+    burst(to.x, to.y, to.z, 3, { color: '#6f4a3b', a: 0.3, b: 0.06, g: 9 }, 4); r.obj.rotation.z = R(-0.04, 0.04); chip(r, dmg);
   }
   function thaw(m, i) { m.ice = 0; m.warm = 2; play('crack'); boom(train.x + SLOTS[i], ROOF + 1.4, 1, 170, '#ffc46b'); pop(L('Стреляет!', 'Back on!'), train.x + SLOTS[i], ROOF + 2.6, 0); if (m.block) { m.obj.remove(m.block); m.block = null; } burst(train.x + SLOTS[i], ROOF + 1, 0, 10, { spark: true, color: '#c8f6ff', a: 0.3, b: 0.04, g: 8 }, 5); }
   function fire(m, i, dt) {
@@ -1326,7 +1381,8 @@
   addEventListener('keydown', e => { keys[e.code] = true; if (e.code === 'Escape' && playing()) setPause(!paused); if (paused || adOn) return; if (e.code === 'Space' && !e.repeat && mode === 'drive') trip.press(); if (['KeyA', 'ArrowLeft'].includes(e.code)) pickFork(1); if (['KeyD', 'ArrowRight'].includes(e.code)) pickFork(0); });
   addEventListener('keyup', e => { keys[e.code] = false; });
   const playing = () => !['menu', 'end', 'lost'].includes(mode);
-  const still = () => paused || adOn || held || !!(window.Host && Host.open);
+  const Guide = window.Guide || { on: false, open(p, o) { if (o && o.done) o.done(); } };
+  const still = () => paused || adOn || held || Guide.on || !!(window.Host && Host.open);
   let told = false;
   // Площадке сообщаем, когда игра идёт, а когда стоит
   function tellHost() { if (!window.Host || !Host.booted) return; const on = playing() && !still() && !document.hidden; if (on !== told) { told = on; Host.tell('playing', on); } }
@@ -1339,10 +1395,18 @@
     stick = touch = drag = null; $('stick').style.display = 'none';
     for (const k in keys) keys[k] = false;
   }
-  function away() { if (playing() && !query.has('nopause')) setPause(true); else syncSound(); }
+  function away() { if (Guide.on) return syncSound(); if (playing() && !query.has('nopause')) setPause(true); else syncSound(); }
   addEventListener('blur', away);
   document.addEventListener('visibilitychange', () => (document.hidden ? away() : syncSound()));
-  $('go').onclick = () => { snd('unlock'); play('click'); if (mode === 'menu') depart(); };
+  const rookie = () => !Meta.save.best.some(b => b > 0); // ещё ни одного рейса
+  $('go').onclick = () => { snd('unlock'); play('click'); if (mode !== 'menu') return; if (!query.has('nopause') && rookie() && Meta.first('guide')) Guide.open(0, { start: true, done: depart }); else depart(); };
+  // Гайд открывается на странице про то, что происходит сейчас; после закрытия время разгоняется плавно
+  $('help').classList.toggle('new', !Meta.save.seen.guide);
+  $('help').onclick = () => { if (adOn || held || ['end', 'lost'].includes(mode)) return; snd('unlock'); play('click'); Meta.first('guide'); Guide.open({ drive: 1, arrive: 2, raid: 2, chase: 3 }[mode] || 0); };
+  Guide.change = open => {
+    $('help').classList.remove('new'); stick = touch = drag = null; $('stick').style.display = 'none'; for (const k in keys) keys[k] = false;
+    if (!open && playing()) slowmo = min(slowmo, 0.3); syncSound();
+  };
   Meta.init({
     click: () => { snd('unlock'); play('click'); },
     level: () => { snd('unlock'); play('click'); fade(() => { if (mode === 'menu') { reset(); go('menu'); } }); },
@@ -1387,6 +1451,7 @@
         if (leaving()) return tall ? [4, 10, 21, -10 + x * 0.35, 2.4, -5, 2] : [6, 9, 18, -6 + x * 0.4, 2.8, -5, 2];
         if (modeT < 2.2 && !S.exit && S.night > 1) return [x + 12 * k, 4.5, 12 * k, x - 5, 2.6, 0, 1.6];
         const z = track(x + 8), scenic = trip.view(tall, k); if (scenic) return scenic;
+        if (road.some(r => r.heap && !r.done && r.x < x + HEAP.sight + 8)) return tall ? [x - 24, 17, 4, x + 17, 0, -1.2, 1.5] : [x - 20, 11.5, 8.5, x + 17, 1.5, -0.5, 1.5]; // взгляд вперёд, на завал
         if (choosing() || (fork && fork.set)) return tall ? [x - 21, 15, 4 + z, x + 24, 0, -4 + z * 0.4, 1.6] : [x - 19, 11.5, 8 + z, x + 26, 1, -4 + z * 0.4, 1.6];
         return tall ? [x - 23, 15, 4.5, x + 13, 0, 0, 1.7] : [x - 21, 11.5, 9, x + 13, 1, -0.5, 1.7];
       }
@@ -1464,7 +1529,7 @@
       for (const f of foes) { f.born += dt; f.flash = max(0, f.flash - dt); f.slow = max(0, f.slow - dt); f.hit = max(0, (f.hit || 0) - dt * 7); }
       moveFallen(dt);
     }
-    moveShells(dt); moveItems(dt);
+    moveShells(dt); moveItems(dt); wear(dt); if (wreck.length) moveWreck(dt);
     slots.forEach((m, i) => {
       if (!m) return;
       m.kick = max(0, m.kick - dt * 8); m.grow = min(1, m.grow + dt * 4);
@@ -1518,7 +1583,7 @@
       else edge(f.plot, (f.plot === 'brake' ? L('Ломает тормоз!', 'Breaking the brake!') : L('Режет провод!', 'Cutting the wire!')) + '\n' + bar, f.x, 4.6, f.z, f.plot === 'brake' ? '#ff8a6a' : '#8fe6ff');
     }
     if (mode === 'chase') slots.forEach((m, i) => { if (m && m.ice > 0) tag('ice' + i, L('касайся', 'tap'), train.x + SLOTS[i], ROOF + 2.3, 0, '#c8f6ff'); else if (m && m.jam > 0) tag('jam' + i, L('молчит', 'jammed'), train.x + SLOTS[i], ROOF + 3.4, 0, '#ff8a7a'); });
-    if (mode === 'drive') for (const [i, r] of road.entries()) if (!r.done && r.kind === 'wall' && r.x < train.x + 60) tag('r' + i, '!', r.x, 3.9, 0, '#ff7a6a');
+    if (mode === 'drive') for (const [i, r] of road.entries()) if (!r.done && r.kind === 'wall' && r.x < train.x + sight(r)) { const n = r.heap ? max(1, Math.ceil(r.hp / r.full * 6)) : 0; tag('r' + i, n ? '▮'.repeat(n) + '▯'.repeat(6 - n) : '!', r.x, r.heap ? 6.3 : 3.9, 0, '#ff7a6a'); }
     for (const t of Object.values(tags)) { t.el.style.display = t.on ? 'block' : 'none'; t.on = false; }
   }
 
@@ -1540,7 +1605,7 @@
     scene.fog.color.copy(mix(C.fog, DAWN.fog)); moon.color.copy(mix(C.moon, DAWN.moon)); hemi.color.copy(mix(C.hemi, DAWN.hemi));
     ridgeMat.color.copy(mix(C.ridge, DAWN.ridge)); ground.material.color.copy(loc.ground);
     // У стрелки туман редеет, чтобы были видны оба портала.
-    scene.fog.density = lerp(scene.fog.density, fork && train.x > fork.x - 70 ? 0.008 : loc.dense * (1 + dark * 0.3), ease(1.5, dt)); moon.intensity = lerp(2.1, 3.4, k) * (1 - dark * 0.15); starMat.opacity = 1 - k; moonCore.material.color.set('#f2f7ff').lerp(tmpC.set('#ffe9c0'), k);
+    scene.fog.density = lerp(scene.fog.density, fork && train.x > fork.x - 70 ? 0.008 : mode === 'drive' && road.some(r => r.heap && !r.done && r.x < train.x + 115) ? 0.0095 : loc.dense * (1 + dark * 0.3), ease(1.5, dt)); moon.intensity = lerp(2.1, 3.4, k) * (1 - dark * 0.15); starMat.opacity = 1 - k; moonCore.material.color.set('#f2f7ff').lerp(tmpC.set('#ffe9c0'), k);
     moveCamera(dt);
     const cx = mode === 'raid' ? hero.x : cam.l.x, cz = mode === 'raid' ? hero.z : 0;
     moon.target.position.set(cx, 0, cz); moon.position.set(cx - 26, 46, cz - 30 + 52 * (mode === 'raid' ? 0 : 0.35));
@@ -1565,7 +1630,7 @@
     drawTags();
     redness = max(0, redness - dt * 2); $('red').style.opacity = redness;
     bigT = max(0, bigT - dt); $('big').style.opacity = min(1, bigT * 1.5);
-    for (const p of pops) { p.t += dt; const q = toScreen(p.x, p.y + p.t * 1.6, p.z); p.d.style.cssText = `left:${q.x}px;top:${q.y - p.up}px;opacity:${min(1, (1.2 - p.t) * 2)}`; if (p.t > 1.2) p.d.remove(); }
+    for (const p of pops) { p.t += dt; const q = toScreen(p.x, p.y + p.t * 1.6, p.z); p.d.style.cssText = `left:${q.x}px;top:${q.y - p.up}px;opacity:${min(1, (1.2 - p.t) * 2)}${p.color ? ';color:' + p.color : ''}`; if (p.t > 1.2) p.d.remove(); }
     pops = pops.filter(p => p.t <= 1.2);
     shake = max(0, shake - dt * 1.7);
   }
@@ -1600,5 +1665,5 @@
   requestAnimationFrame(frame);
 
   // Для проверок из qa/
-  window.__n = { get fallen() { return fallen; }, worn, wearSkins, get S() { return S; }, get mode() { return mode; }, get foes() { return foes; }, get slots() { return slots; }, get quality() { return quality; }, get road() { return road; }, get fork() { return fork; }, FOE, TOUGH, DUEL, spawn, freeze, get paused() { return paused; }, get adOn() { return adOn; }, get lvl() { return lvl; }, hero, train, HOUSES, SHOP, info: () => renderer.info.render, toScreen, SLOTS, ROOF, room, priceOf, townX: () => townX, step, setModule, pop, glow: () => trainGlow.color.r, hurtFoe, yard, depart, get slowmo() { return slowmo; }, grab, smash, choosing, pickFork, skipRoad, upgrade, leaveTunnel, trip, finds, dropLoot, tail, bossHp, start(m, night = 1) { reset(); S.night = night; S.need = coalNeed(night); townX = train.x - 500; go(m); }, advance(dt) { step(dt); moveCamera(dt); bigT = max(0, bigT - dt); } };
+  window.__n = { get fallen() { return fallen; }, worn, wearSkins, get S() { return S; }, get mode() { return mode; }, get foes() { return foes; }, get slots() { return slots; }, get quality() { return quality; }, get road() { return road; }, get fork() { return fork; }, FOE, TOUGH, DUEL, spawn, freeze, get paused() { return paused; }, get adOn() { return adOn; }, get lvl() { return lvl; }, hero, train, HOUSES, SHOP, info: () => renderer.info.render, toScreen, SLOTS, ROOF, room, priceOf, townX: () => townX, step, setModule, pop, glow: () => trainGlow.color.r, hurtFoe, yard, depart, get slowmo() { return slowmo; }, grab, smash, chip, HEAP, get scar() { return scar; }, trophies: () => Object.keys(prizes).length, choosing, pickFork, skipRoad, upgrade, leaveTunnel, trip, finds, dropLoot, tail, bossHp, start(m, night = 1) { reset(); S.night = night; S.need = coalNeed(night); townX = train.x - 500; go(m); }, advance(dt) { step(dt); moveCamera(dt); bigT = max(0, bigT - dt); } };
 })();

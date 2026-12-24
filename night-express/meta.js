@@ -50,7 +50,7 @@ window.Meta = (() => {
         for (const u of UPS) save.up[u.id] = int(raw.up && raw.up[u.id], 0, u.max);
         for (const r of ['fixer', 'stoker', 'gunner']) save.home[r] = raw.home && raw.home[r] ? 1 : 0;
         save.mute = raw.mute ? 1 : 0; save.at = int(raw.at, 0, 1e15); save.sum = Math.max(int(raw.sum, 0, 1e9), save.coins + spent());
-        for (const k of ['plot']) save.seen[k] = raw.seen && raw.seen[k] ? 1 : 0;
+        for (const k of ['plot', 'guide']) save.seen[k] = raw.seen && raw.seen[k] ? 1 : 0;
         LEVELS.forEach((_, i) => { save.won[i] = !!(raw.won && raw.won[i]); save.hard[i] = !!(raw.hard && raw.hard[i]); save.best[i] = int(raw.best && raw.best[i], 0, 1e6); });
         return;
       }
