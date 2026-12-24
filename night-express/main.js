@@ -351,7 +351,9 @@
   // Запас здоровья тварей: ночь × рейс. WARM: первая ночь со второго рейса, поезд уже прокачан. В бесконечном рейсе после 4-й ночи растёт на 36% за ночь.
   const tough = n => (n === 1 && Meta.index ? WARM : TOUGH[min(n, NIGHTS) - 1]) * lvl.power * Math.pow(1.36, max(0, n - NIGHTS));
   const bossHp = n => lvl.bossHp * Math.pow(1.36, max(0, n - NIGHTS)) * (S.hard ? 2 : 1);
-  const bossPay = hard => (lvl.endless ? 60 : 110) * (hard ? 2 : 1), bossSize = () => lvl.boss.size * (S.hard ? 1.22 : 1), bossName = () => lvl.boss.name + (S.hard ? ' ×2' : '');
+  const bossPay = hard => (lvl.endless ? 60 : 110) * (hard ? 2 : 1), bossSize = f => lvl.boss.size * (S.hard ? 1.22 : 1) * (f.risen ? RISE.size : 1), bossName = () => lvl.boss.name + (S.hard ? ' ×2' : '');
+  // Последний босс умирает дважды: lie, сколько лежит, up, за сколько встаёт; hp, доля здоровья второй жизни у обычного и сильного; mend, до какой прочности команда подлатает побитый поезд, пока он лежит (не больше +20%); run и stun, паузы между ударами (у обычного 3,4 и 2,4 с).
+  const RISE = { lie: 3.1, up: 0.75, hp: [0.85, 0.6], mend: 0.5, size: 1.12, run: 2.3, stun: 1.7, tint: [3.2, 0.35, 0.8] };
   const CAP = 64;
   const drawnBy = ({ def, body, eyes, limb }) => ({ def, body, eyes, limb });
   function drawKit(def, CAP) {
@@ -390,16 +392,16 @@
     foes.push(f);
     return f;
   }
-  const sizeOf = f => (f.type === 'boss' ? bossSize() : f.gold ? 1.7 : f.big || 1), tintOf = f => (f.type === 'boss' ? lvl.boss.tint : f.gold ? GOLD : f.plot ? PLOT[f.plot] : FOE[f.type].own ? [1, 1, 1] : lvl.tint);
+  const sizeOf = f => (f.type === 'boss' ? bossSize(f) : f.gold ? 1.7 : f.big || 1), tintOf = f => (f.type === 'boss' ? (f.risen ? RISE.tint : lvl.boss.tint) : f.gold ? GOLD : f.plot ? PLOT[f.plot] : FOE[f.type].own ? [1, 1, 1] : lvl.tint);
 
   // ---------- Гибель: тело кувыркается, остаётся позади поезда и рассыпается дымом. На бой не влияет. ----------
   let fallen = [], impact = null; // impact: взрыв, который сейчас раскидывает стаю
   function knock(f) {
     const d = FOE[f.type], huge = f.type === 'boss', s = sizeOf(f), heavy = f.type === 'brute', raid = mode === 'raid', from = impact || (raid ? hero : { x: f.x + 0.6, z: 0 });
     const dx = f.x - from.x, dz = f.z - from.z, k = hypot(dx, dz) || 1, power = (impact ? 7 : raid ? 5 : 3) * (heavy ? 0.5 : 1);
-    if (fallen.length > 25) fallen.shift();
-    fallen.push({ type: f.type, huge, heavy, s, mid: d.h * 0.7, x: f.x, y: f.y + d.h * 0.7 * s, z: f.z, floor: d.r * 0.55 * s, rot: f.rot, tilt: 0, roll: 0, ph: f.ph, t: 0, tint: tintOf(f), side: f.z < 0 ? -1 : 1,
-      life: huge ? 3.1 : heavy ? 1.35 : R(0.95, 1.25), vx: dx / k * power + (raid ? 0 : train.v * R(0.5, 0.72)), vz: dz / k * power * R(0.6, 1.2), vy: huge ? 0 : (impact ? R(7, 10) : R(3, 5.5)) * (heavy ? 0.55 : 1), spin: (raid ? 1 : -1) * R(5, 10) * (heavy ? 0.45 : 1), flat: raid && !impact, landed: false });
+    if (fallen.length > 25) fallen.splice(max(0, fallen.findIndex(b => !b.huge)), 1); // тело босса не вытесняем: он может встать
+    fallen.push({ type: f.type, huge, heavy, rise: f.rise, s, mid: d.h * 0.7, x: f.x, y: f.y + d.h * 0.7 * s, z: f.z, floor: d.r * 0.55 * s, rot: f.rot, tilt: 0, roll: 0, ph: f.ph, t: 0, tint: tintOf(f), side: f.z < 0 ? -1 : 1,
+      life: f.rise ? 99 : huge ? 3.1 : heavy ? 1.35 : R(0.95, 1.25), vx: dx / k * power + (raid ? 0 : train.v * R(0.5, 0.72)), vz: dz / k * power * R(0.6, 1.2), vy: huge ? 0 : (impact ? R(7, 10) : R(3, 5.5)) * (heavy ? 0.55 : 1), spin: (raid ? 1 : -1) * R(5, 10) * (heavy ? 0.45 : 1), flat: raid && !impact, landed: false });
   }
   function moveFallen(dt) {
     for (const b of fallen) {
@@ -416,15 +418,22 @@
   }
   // Босс падает не сразу: отстаёт, шатается, по телу идут взрывы, потом валится на рельсы за хвостом. Поезд уходит.
   function toppleBoss(b, dt) {
-    const fall = clamp((b.t - 1.05) / 0.5, 0, 1), down = fall * fall; b.vx = b.landed ? lerp(b.vx, 7, ease(1.6, dt)) : lerp(b.vx, clamp(train.v + (train.x - tail() - 7 - b.x) * 2.2, 1, 24), ease(6, dt)); b.x += b.vx * dt; b.z = lerp(b.z, b.side * 1.6, ease(2.4, dt));
-    b.tilt = sin(b.t * 13) * 0.12 * (1 - fall); b.roll = b.side * down * 1.45; b.y = lerp(b.mid * b.s, b.floor * 1.5, down);
-    if ((b.next = (b.next || 0) - dt) <= 0 && b.t < 2.5) {
+    const up = b.rise ? clamp((b.t - RISE.lie) / RISE.up, 0, 1) : 0, fall = clamp((b.t - 1.05) / 0.5, 0, 1), down = fall * fall * (1 - up * up * (3 - 2 * up)); b.vx = b.landed ? lerp(b.vx, up ? train.v : 7, ease(1.6, dt)) : lerp(b.vx, clamp(train.v + (train.x - tail() - 7 - b.x) * 2.2, 1, 24), ease(6, dt)); b.x += b.vx * dt; b.z = lerp(b.z, b.side * 1.6, ease(2.4, dt));
+    b.tilt = sin(b.t * 13) * 0.12 * (1 - fall) + (b.landed && b.rise ? sin(b.t * 47) * 0.05 * clamp((b.t - RISE.lie + 0.7) / 0.7, 0, 1) : 0); b.roll = b.side * down * 1.45; b.y = lerp(b.mid * b.s, b.floor * 1.5, down);
+    if ((b.next = (b.next || 0) - dt) <= 0 && b.t < (b.rise ? 1.9 : 2.5)) {
       b.next = R(0.16, 0.3); const x = b.x + R(-2.6, 2.6) * b.s, y = b.y + R(-1, 1.6) * b.s, z = b.z + R(-1.3, 1.3); boom(x, y + 1, z, 330, '#ff9a5a'); play('explode'); shake = max(shake, 0.42);
       burst(x, y, z, 7, { spark: true, color: '#ff9a4a', a: 0.6, b: 0.06, g: 6, vx: b.vx }, 7); burst(x, y, z, 3, { color: '#4a3c6e', a: 0.8, b: 1.7, vx: b.vx * 0.7 }, 3);
     }
     if (fall === 1 && !b.landed) { b.landed = true; shake = 1.2; play('ram'); burst(b.x, 0.3, b.z, 22, { a: 0.9, b: 3, color: '#55627e', life: 1.1, vx: b.vx * 0.6 }, 9); }
-    if (b.landed && R() < dt * 30) puff(b.x + R(-2, 2), 0.3, b.z + R(-1, 1), { a: 0.5, b: 1.9, color: '#55627e', vx: b.vx * 0.5 });
+    if (b.rise) wake(b, dt, up); else if (b.landed && R() < dt * 30) puff(b.x + R(-2, 2), 0.3, b.z + R(-1, 1), { a: 0.5, b: 1.9, color: '#55627e', vx: b.vx * 0.5 });
     if (!b.gone && b.life - b.t < 0.5) { b.gone = true; shake = 1; play('explode'); boom(b.x, 4, b.z, 620, '#ff6a7c'); burst(b.x, 2, b.z, 34, { color: '#4a3c6e', a: 1.8, b: 0.1, g: -1, vx: b.vx }, 8); burst(b.x, 2, b.z, 44, { spark: true, color: '#ff8a5c', a: 0.5, b: 0.05, g: 5, vx: b.vx }, 12); }
+  }
+  // Перед тем как встать: глаза моргают, мгла стекается в тело, полоска здоровья наполняется.
+  function wake(b, dt, up) {
+    const k = clamp((b.t - RISE.lie + 1) / 1, 0, 1); b.eyes = up || (k && sin(b.t * 23) + sin(b.t * 37) > 0.9 - k); b.glow = k; if (!k) return;
+    for (let i = R() < dt * 90 * k ? 2 : 0; i--;) { const a = R(6.28), r = R(5, 9), life = R(0.4, 0.6); puff(b.x + cos(a) * r, b.y + R(-1, 4), b.z + sin(a) * r, { vx: b.vx - cos(a) * r / life, vz: -sin(a) * r / life, vy: R(-1, 1), life, ...(R() < 0.4 ? { spark: true, color: '#ff3f6e', a: 0.3, b: 0.08 } : { color: '#2a2148', a: 1.5, b: 0.3 }) }); }
+    if (!b.woke) { b.woke = true; voice('bossWake', 'gnaw'); } shake = max(shake, 0.12 + 0.3 * up);
+    if (up && !b.stood) { b.stood = true; $('noise').style.opacity = 1; play('ram'); } S.refill = up;
   }
   // Половина здоровья позади: рёв, искры, дым из ран, и модель сменяется на битую.
   function tear(f) {
@@ -432,7 +441,9 @@
     voice('bossHurt', 'boss'); shake = max(shake, 0.9); slowmo = min(slowmo, 0.4); boom(f.x, 5, f.z, 420, '#ff7a4a'); big(L(`${lvl.boss.name} ранен!`, `${lvl.boss.name} is wounded!`), '#ffc46b');
     burst(f.x, 4, f.z, 26, { spark: true, color: '#ff9a4a', a: 0.45, b: 0.05, g: 8, vx: train.v * 0.8 }, 9); burst(f.x, 4, f.z, 8, { color: '#4a3c6e', a: 0.8, b: 2, vx: train.v * 0.6 }, 4);
   }
+  const lordHalo = halo('#ff2456', 17, 0); lordHalo.renderOrder = 5; scene.add(lordHalo);
   function drawFoes() {
+    const lord = S.boss && S.boss.risen && S.boss.hp > 0 ? S.boss : fallen.find(b => b.glow); lordHalo.visible = !!lord; if (lord) { lordHalo.position.set(lord.x - 1, 4, lord.z); lordHalo.material.opacity = lord.rise ? lord.glow * (0.6 + sin(clock * 21) * 0.25) : 0.42 + sin(clock * 9) * 0.1; }
     const gold = foes.find(f => f.gold && f.hp > 0), tail2 = foes.find(f => f.plot && f.hp > 0); if (tail2) { tailLamp.position.set(train.x - tail() - 0.4, 3.2, 0); tailLamp.material.opacity = sin(clock * 11) > 0 ? 1 : 0.15; } tailLamp.visible = !!tail2; for (const [plot, h] of Object.entries(plotHalo)) { const f = foes.find(f => f.plot === plot && f.hp > 0); h.visible = !!f; if (f) h.position.set(f.x, f.y + 1.4, f.z); } goldHalo.visible = !!gold; if (gold) goldHalo.position.set(gold.x, 1.6, gold.z);
     const n = Object.fromEntries(TYPES.map(t => [t, 0]));
     const limbs = (d, i, ph, amp) => d.def.limbs.forEach((l, k) => {
@@ -452,11 +463,11 @@
     }
     for (const b of fallen) {
       const d = FOE[b.type], i = n[b.type]; if (i >= d.def.cap) continue; n[b.type]++;
-      const left = clamp((b.life - b.t) / (b.huge ? 0.5 : 0.35), 0, 1), [tr, tg, tb] = b.tint, c = b.t < 0.06 ? 9 : lerp(0.7, 1.7, left);
+      const left = clamp((b.life - b.t) / (b.huge ? 0.5 : 0.35), 0, 1), [tr, tg, tb] = b.glow ? b.tint.map((v, i) => lerp(v, RISE.tint[i], b.glow)) : b.tint, c = b.t < 0.06 ? 9 : b.rise && b.landed ? lerp(0.6, 1.9, b.glow || 0) : lerp(0.7, 1.7, left);
       tmpM.compose(tmpV.set(b.x, b.y, b.z), tmpQ.setFromEuler(tmpE.set(b.roll, b.rot, b.tilt, 'YXZ')), tmpS.setScalar(b.s * (0.15 + 0.85 * left))).multiply(tmpM2.makeTranslation(0, -b.mid, 0));
       d.body.setMatrixAt(i, tmpM); tmpC.setRGB(c * tr, c * tg, c * tb); d.body.setColorAt(i, tmpC);
-      limbs(d, i, b.ph + b.t * (b.huge ? 7 : 22), max(0.2, 1 - b.t));
-      if (!b.huge && b.t > 0.12) tmpM.makeScale(0, 0, 0); d.eyes.setMatrixAt(i, tmpM); // глаза гаснут
+      limbs(d, i, b.ph + b.t * (b.huge ? 7 : 22), b.landed && b.rise ? (b.glow || 0) * 0.5 : max(0.2, 1 - b.t));
+      if (b.rise ? b.landed && !b.eyes : !b.huge && b.t > 0.12) tmpM.makeScale(0, 0, 0); d.eyes.setMatrixAt(i, tmpM); // глаза гаснут
     }
     for (const [type, d] of Object.entries(FOE)) {
       d.body.count = d.eyes.count = n[type]; d.limb.count = n[type] * d.def.limbs.length;
@@ -558,7 +569,7 @@
   function nextNight() {
     S.coal = 2 + lv('tender') + S.riders.filter(r => r.role === 'stoker').length; S.hard = false; S.night++; S.need = coalNeed(S.night);
     S.hull = min(S.max, S.hull + 15);
-    S.skip = false; S.boss = null; S.bossDead = 0; $('noise').style.opacity = 0;
+    S.skip = false; S.boss = null; S.bossDead = S.rising = 0; $('noise').style.opacity = 0;
     go('drive');
   }
   // Монеты начисляются сразу за каждый рассвет, чтобы закрытая вкладка не съела награду.
@@ -569,7 +580,9 @@
     if (window.Host) Host.tell('score', Meta.save.sum);
     const all = S.hurtBoss + S.hurtFoes, share = v => (all ? Math.round((v || 0) / all * 100) : 0), part = share(S.hurtBoss), walls = share(S.why.wall);
     $('pTitle').textContent = won ? L('Экспресс прорвался!', 'The Express made it!') : L('Мгла догнала поезд', 'The dark caught the train');
-    const lines = [won ? L(`${bossName()} повержен, впереди солнце.`, `${bossName()} has fallen, the sun is up.`) : nightOf(S.night) + '.' + (better && S.night > 1 ? L(' Новый рекорд!', ' New record!') : '')];
+    const twice = S.boss && S.boss.risen;
+    const lines = [won ? (twice ? L(`${bossName()} повержен дважды, впереди солнце.`, `${bossName()} has fallen twice, the sun is up.`) : L(`${bossName()} повержен, впереди солнце.`, `${bossName()} has fallen, the sun is up.`)) : nightOf(S.night) + '.' + (better && S.night > 1 ? L(' Новый рекорд!', ' New record!') : '')];
+    if (!won && twice) lines.push(L(`${lvl.boss.name} восстал, у него осталось ${Math.ceil(S.boss.hp / S.boss.full * 100)}% здоровья`, `${lvl.boss.name} rose again with ${Math.ceil(S.boss.hp / S.boss.full * 100)}% health left`));
     if (!won && all && (S.boss || walls > 14)) lines.push(L('Урон поезду: ', 'Damage taken: ') + [S.boss && L(`босс ${part}%`, `boss ${part}%`), L(`стая ${100 - part - walls}%`, `pack ${100 - part - walls}%`), walls && L(`завалы ${walls}%`, `barricades ${walls}%`)].filter(Boolean).join(', '));
     S.opened = first && Meta.index < Meta.LEVELS.length - 1;
     if (S.opened) lines.push(L(`Открыт рейс: ${Meta.LEVELS[Meta.index + 1].name}`, `New route: ${Meta.LEVELS[Meta.index + 1].name}`));
@@ -635,6 +648,7 @@
     f.hp -= dmg; if (f.hp < 1e-6) f.hp = 0; f.flash = 0.07; f.hit = min(1, (f.hit || 0) + (byHero ? 1 : 0.4));
     if (byHero && (f.act === 'aim' || f.act === 'grab')) f.hits++;
     if (f.hp > 0) { if (f.type === 'boss' && !f.torn && f.hp < bossHp(S.night) / 2) tear(f); return; }
+    const rise = f.type === 'boss' && lvl.boss.lives > 1 && !f.risen && mode === 'chase'; if (rise) { f.rise = true; S.rising = 0.01; S.refill = 0; S.mended = S.hull < S.max * RISE.mend; if (S.mended) S.hull = min(S.max * RISE.mend, S.hull + S.max * 0.2); }
     const body = dmg < 1e8 && f.type !== 'bomber' && mode !== 'dawn'; if (body) knock(f);
     if (f.type === 'bomber' && dmg < 1e8) blast(f, false);
     const huge = f.type === 'boss', y = FOE[f.type].h * 0.7 + f.y;
@@ -643,7 +657,7 @@
     if (f.gold && byHero) { const n = earn(min(20, 6 + S.night * 2)); play('coins'); play('merge'); pop(L(`+${n} монет`, `+${n} coins`), f.x, 3, f.z); burst(f.x, 1.5, f.z, 26, { spark: true, color: '#ffd070', a: 0.45, b: 0.05, g: 8 }, 8); }
     burst(f.x, y, f.z, huge ? 14 : body ? 2 : f.type === 'brute' ? 16 : 7, { color: '#4a3c6e', a: huge ? 1.4 : body ? 0.45 : 0.7, b: 0.1, g: -1 }, huge ? 7 : 3);
     burst(f.x, y, f.z, huge ? 40 : body ? 6 : 4, { spark: true, color: '#ff6a7c', a: huge ? 0.5 : 0.22, b: 0.05, g: 6, ...(body && !huge && mode !== 'raid' && { vx: train.v * 0.6 }) }, huge ? 11 : 5);
-    if (huge) { $('noise').style.opacity = 0; S.scrap += 20; S.bossDead = 0.01; slowmo = 0.2; shake = 1.2; boom(f.x, 4, f.z, 500, '#ff6a7c'); voice('bossDie', 'explode'); big(L(`${lvl.boss.name} повержен!`, `${lvl.boss.name} is down!`), '#ffc46b'); }
+    if (huge) { $('noise').style.opacity = 0; S.scrap += 20; if (!rise) S.bossDead = 0.01; slowmo = 0.2; shake = 1.2; boom(f.x, 4, f.z, 500, '#ff6a7c'); voice('bossDie', 'explode'); big(f.risen ? L(`${lvl.boss.name} повержен навсегда!`, `${lvl.boss.name} is gone for good!`) : L(`${lvl.boss.name} повержен!`, `${lvl.boss.name} is down!`), '#ffc46b'); }
     else if (mode === 'chase' && R() < (f.type === 'brute' ? 1 : 0.22)) { S.scrap++; pop('+1', f.x, 2, f.z); }
   }
   // Взрыв подрывника. Убитый издали ранит своих, добежавший бьёт по поезду или герою.
@@ -653,7 +667,7 @@
     burst(f.x, 1, f.z, 12, { spark: true, color: '#ff9a4a', a: 0.8, b: 0.08, g: 4 }, 7);
     if (!atGoal) { const was = impact; impact = { x: f.x, z: f.z }; for (const o of foes) if (o !== f && o.hp > 0 && o.type !== 'boss' && hypot(o.x - f.x, o.z - f.z) < 4) hurtFoe(o, 5 * tough(S.night)); impact = was; }
   }
-  function hitTrain(dmg, byBoss, why = byBoss ? 'boss' : 'road') { if (byBoss && S.hard) dmg *= 1.5; S.hull -= dmg; S.why[why] = (S.why[why] || 0) + dmg; S[byBoss ? 'hurtBoss' : 'hurtFoes'] += dmg; }
+  function hitTrain(dmg, byBoss, why = byBoss ? 'boss' : 'road') { if (S.rising) return; if (byBoss && S.hard) dmg *= 1.5; S.hull -= dmg; S.why[why] = (S.why[why] || 0) + dmg; S[byBoss ? 'hurtBoss' : 'hurtFoes'] += dmg; }
   const addNoise = n => { S.noise = min(100, S.noise + n * (1 - 0.09 * lv('quiet'))); };
   // Ледяной сгусток: летит в модуль или в героя
   const iceMat = new T.MeshBasicMaterial({ color: '#a8ecff', fog: false }), iceGeo = new T.OctahedronGeometry(0.34), blockMat = new T.MeshBasicMaterial({ color: '#a8ecff', transparent: true, opacity: 0.5, depthWrite: false });
@@ -1110,7 +1124,7 @@
     train.v = min(17 + S.fire * 3, train.v + dt * (train.v < 5 ? 1.7 : S.fire > 0.3 ? 7 : 3));
     const last = bossNight(S.night), wave = min(last ? DUEL.wave : 1, S.chase / CHASE);
     S.spawnT -= dt;
-    if (S.spawnT <= 0 && (last ? !S.bossDead : S.chase < CHASE)) {
+    if (S.spawnT <= 0 && (last ? !S.bossDead && !S.rising : S.chase < CHASE)) {
       S.spawnT = lerp(0.85, 0.3, wave) * (last ? DUEL.calm * (S.hard ? 0.7 : 1) * (1 + STOKE.rest * S.heat) : 1) * (sin(S.chase * 0.55) > 0.55 ? 0.45 : 1.1) * R(0.6, 1.4) / LOC[S.loc].foes / (1 + 0.1 * (min(S.night, 6) - 1)); // волны с передышками
       const type = waveType(wave), side = R() < 0.5 ? -1 : 1;
       if (R() < 0.75) spawn(type, train.x - tail() - R(20, 28), side * R(1, 13)); else spawn(type, train.x - R(4, tail() - 4), side * R(20, 25));
@@ -1125,22 +1139,35 @@
     if (!last && !S.golden && S.chase > GOLD_AT) { S.golden = true; const f = spawn('runner', train.x - tail() - 14, 7); if (f) { f.gold = 0.01; f.hp = 9 * 1.3 * heroPower(); play('golden'); } }
     sabotage(dt);
     const gold = foes.some(f => f.gold && f.hp > 0), note = tip(), duo = foes.filter(f => f.plot && f.hp > 0), plot = duo.length;
-    if (S.boss && S.boss.hp > 0 && S.boss.act === 'aim') hint(L(`${lvl.boss.name} ${MOVES[S.boss.move]}: попади в него 4 раза!`, `${lvl.boss.name} ${MOVES[S.boss.move]}: hit it 4 times!`));
+    if (S.rising) hint(S.rising > RISE.lie - 0.9 ? L('Это ещё не конец…', 'It is not over yet…') : S.mended ? L('Команда латает поезд', 'The crew patches up the train') : '');
+    else if (S.boss && S.boss.hp > 0 && S.boss.act === 'aim') hint(L(`${lvl.boss.name} ${MOVES[S.boss.move]}: попади в него 4 раза!`, `${lvl.boss.name} ${MOVES[S.boss.move]}: hit it 4 times!`));
     else if (S.boss && S.boss.hp > 0 && S.boss.act === 'grab') hint(L('Держит поезд за хвост: стреляй, пока не отпустит!', 'It has the tail: shoot until it lets go!'));
     else if (gold) hint(L('Стреляй в золотую сам: модули её не видят', 'Shoot the golden one yourself: modules can\'t see it'));
     else if (plot) hint(S.meet > 0 ? L('Они ломают поезд! Держи палец на одном, потом на другом', 'They are wrecking the train! Hold on one, then the other') : duo.length > 1 ? L('Двое ломают поезд: решай, кого бить первым', 'Two are wrecking the train: decide who to stop first') : duo[0].plot === 'brake' ? L('Остался один: спаси тормоз!', 'One left: save the brake!') : L('Остался один: спаси провод!', 'One left: save the wire!'));
     else if (note) hint(note);
+    else if (S.boss && S.boss.risen && S.boss.born < 5) hint(L('Он злее прежнего: бей, пока замахивается', 'It is angrier now: hit it while it winds up'));
     else if (S.chase > 7) hint(slots.some((a, i) => a && slots.some((b, j) => j > i && b && a.type === b.type && a.lvl === b.lvl && a.lvl < 5)) ? L('Есть два одинаковых модуля: соедини их', 'Two matching modules: drag them together') : '');
-    if (S.bossDead) S.bossDead += dt;
+    if (S.bossDead) S.bossDead += dt; if (S.rising) rising(dt);
     if (!last) dawn = clamp((S.chase - CHASE + 10) / 10, 0, 1) * 0.24; // к концу погони небо светлеет
     if (last ? S.bossDead > 3.4 : S.chase > CHASE) go('dawn');
+  }
+  // Пока он лежит, стая отстаёт, а поезд не получает урона: это передышка. Без тела (снесён отладкой) встаёт сразу.
+  function rising(dt) {
+    S.rising += dt; for (const f of foes) if (!f.cling) f.x -= dt * 7;
+    const b = fallen.find(b => b.rise); if (b && b.t < RISE.lie + RISE.up) return;
+    fallen = fallen.filter(o => o !== b); S.rising = 0; if (foes.length >= CAP) foes.pop();
+    const f = S.boss = spawn('boss', b ? b.x : train.x - tail() - 14, b ? b.z : 2); f.full = f.hp *= RISE.hp[+S.hard];
+    Object.assign(f, { act: 'run', st: 0, hits: 0, off: 12, turn: 2, risen: true, torn: true, born: 1 }, b && { side: b.side, rot: b.rot, ph: b.ph });
+    big(L(`${lvl.boss.name.toUpperCase()} ВОССТАЛ!`, `${lvl.boss.name.toUpperCase()} RISES!`), '#ff4f74'); voice('bossRise', 'boss'); snd('scene', 'boss'); shake = 1.3; redness = 0.6; slowmo = 0.3; $('noise').style.opacity = 1; boom(f.x + 2, 6, f.z + 3, 700, '#ff2f5e');
+    for (let i = 0; i < 40; i++) { const a = i / 40 * 2 * PI; puff(f.x, 0.6, f.z, { vx: train.v * 0.8 + cos(a) * 17, vz: sin(a) * 17, vy: R(0.5, 2), a: 0.7, b: 2.4, life: 0.8, color: '#4a2448' }); }
+    burst(f.x, 5, f.z, 40, { spark: true, color: '#ff3f6e', a: 0.6, b: 0.06, g: 5, vx: train.v * 0.7 }, 13);
   }
   // Вожак бежит рядом, целится, таранит вагон. Четыре попадания машиниста во время замаха сбивают таран.
   function moveBoss(f, dt) {
     f.st += dt; const act = f.act, next = a => { f.act = a; f.st = 0; };
     const far = innerWidth < innerHeight ? 0.72 : 1; // на узком экране бежит ближе, чтобы не уходить за край
     let tx = train.x - f.off, z = 8.5 * far, rate = 1.8, rot = 0;
-    if (act === 'run' && f.st > 3.4) { next('aim'); f.hits = 0; f.move = lvl.boss.moves[f.turn++ % lvl.boss.moves.length]; f.off = f.move === 'grab' ? tail() + 1 : R(9, tail() - 3); play('boss'); }
+    if (act === 'run' && f.st > (f.risen ? RISE.run : 3.4)) { next('aim'); f.hits = 0; f.move = lvl.boss.moves[f.turn++ % lvl.boss.moves.length]; f.off = f.move === 'grab' ? tail() + 1 : R(9, tail() - 3); play('boss'); }
     if (act === 'aim') { z = 11 * far; rot = 0.7; f.flash = sin(clock * 30) > 0.3 ? 0.05 : f.flash; if (f.hits >= 4) { next('stun'); big(L('Сбит!', 'Interrupted!'), '#7fe0c0'); shake = 0.5; play('merge'); S.scrap += 2; } else if (f.st > 1.7) bossAct(f, next); }
     if (act === 'grab') {
       // Повис на хвосте: поезд теряет прочность, пока машинист не попадёт шесть раз.
@@ -1151,7 +1178,7 @@
       z = 2.8; rate = 10; rot = 1.1;
       if (f.st > 0.36) { next('run'); hitTrain(16, true); shake = 1.1; redness = 1; train.shake = 1.8; play('hurt'); play('ram'); burst(f.x, 2, f.side * 1.6, 22, { spark: true, color: '#ffb35c', a: 0.35, b: 0.04, g: 9 }, 8); if (R() < 0.4) { f.side *= -1; f.off = tail() + 6; } }
     }
-    if (act === 'stun') { tx -= 16; z = 10 * far; if (f.st > 2.4) next('run'); }
+    if (act === 'stun') { tx -= 16; z = 10 * far; if (f.st > (f.risen ? RISE.stun : 2.4)) next('run'); }
     f.x += (train.v + clamp((tx - f.x) * 1.5, -9, 9)) * dt; f.z = lerp(f.z, f.side * z, ease(rate, dt));
     f.rot = turn(f.rot, f.side * rot, ease(8, dt)); f.ph += dt * (act === 'stun' ? 5 : 9);
     if (f.torn && R() < dt * 12) puff(f.x + R(-2, 1), R(3, 5), f.z + R(-0.8, 0.8), R() < 0.35 ? { spark: true, color: '#ff8a4a', a: 0.3, b: 0.04, vx: train.v * 0.6, vy: R(1, 4), g: 5 } : { a: 0.4, b: 1.8, color: '#3c3454', vx: train.v * 0.55, vy: R(1, 2.4), life: 1.1 });
@@ -1216,7 +1243,7 @@
   }
   // Проигрыш: огни гаснут, стая облепляет вставший поезд, следом наползает мгла.
   const mist = Array.from({ length: 18 }, (_, i) => { const o = halo('#141a36', 13 + i % 4 * 3, 0); o.material.blending = T.NormalBlending; o.material.depthTest = false; o.visible = false; scene.add(o); return o; });
-  const dusk = () => mode === 'lost' ? clamp((modeT - 0.3) / 1.9, 0, 1) : 0;
+  const dusk = () => mode === 'lost' ? clamp((modeT - 0.3) / 1.9, 0, 1) : S.rising ? 0.8 * clamp((S.rising - 1.5) / 0.9, 0, 1) : 0; // встаёт последний босс: свет в поезде гаснет, пока он не поднимется
   function swarm(dt) {
     for (const f of foes) {
       if (f.hp <= 0) continue;
@@ -1458,7 +1485,8 @@
       case 'arrive': return tall ? [townX + 24, 9, 13, townX - 6, 1.5, -4, 1.4] : [townX + 17, 9, 20, townX + 1, 1.5, -5, 1.4];
       case 'raid': return [hero.x, 17.5 * k, hero.z + 13.5 * k, hero.x, 0.6, hero.z - 1.5, 4];
       case 'chase': {
-        const lord = fallen.find(b => b.huge); if (lord) return tall ? [lord.x + 12, 12, 13, lord.x + 1.5, 4.4, 0, 4] : [lord.x + 10, 6.5, 14, lord.x + 1.5, 4.2, 0, 4]; // гибель босса крупно
+        const lord = fallen.find(b => b.huge); if (lord && lord.rise) return tall ? [lord.x + 15, 13, 19, lord.x - 0.5, 3.4, 0, 3] : lord.t > 2 ? [lord.x + 11, 4.6, 14, lord.x + 1.5, 4.4, 0, 1.6] : [lord.x + 10, 6.5, 14, lord.x + 1.5, 4.2, 0, 4]; // встаёт: снизу, чтобы вырос над камерой
+        if (lord) return tall ? [lord.x + 12, 12, 13, lord.x + 1.5, 4.4, 0, 4] : [lord.x + 10, 6.5, 14, lord.x + 1.5, 4.2, 0, 4]; // гибель босса крупно
         const duo = S.meet > 0 ? foes.filter(f => f.plot && f.hp > 0) : [];
         if (duo.length) { const mx = duo.reduce((a, f) => a + f.x, 0) / duo.length; return tall ? [mx + 9, 14, 8, mx - 1, 1.2, 0, 7] : [mx + 7, 9, 13, mx, 1.2, 0, 7]; }
         const m = 0.35 + 0.65 * q + (S.boss ? 0.1 : 0); return tall ? [x + 6, 21 * m, 5.5, x - 17 * q, 0, -0.5, 1.8] : [x + 3 - 4 * q, 17 * m, 21 * m, x - 17 * q, 0, -1, 1.8]; }
@@ -1592,7 +1620,7 @@
     town.position.x = townX;
     for (const h of HOUSES) { h.mark.position.y = 4.1 + sin(clock * 3 + h.x) * 0.2; h.mark.rotation.y = clock * 2; h.markHalo.position.copy(h.mark.position); h.halo.material.opacity = 0.42 + sin(clock * 7 + h.x) * 0.06; }
     townLights.forEach((l, i) => { l.intensity = 85 + sin(clock * 9 + i * 2) * 8; });
-    const dark = dusk(); mist.forEach((o, i) => { o.visible = dark > 0; if (!dark) return; const k = i / 17, on = clamp(dark * 2.2 - k * 1.2, 0, 1); o.material.opacity = on * 0.34; o.position.set(train.x - tail() - 6 + k * (tail() + 14) - (1 - on) * 12 + sin(clock * 0.5 + i) * 1.5, 1.2 + i % 3 * 0.7, (i % 2 ? 1 : -1) * (5 + i % 5 * 1.7)); });
+    const dark = dusk(), down = S.rising && fallen.find(b => b.rise); mist.forEach((o, i) => { o.visible = dark > 0; if (!dark) return; const k = i / 17, on = clamp(dark * 2.2 - k * 1.2, 0, 1); o.material.opacity = on * (down ? 0.17 : 0.34); o.position.set((down ? down.x - 13 + k * 26 : train.x - tail() - 6 + k * (tail() + 14)) - (1 - on) * 12 + sin(clock * 0.5 + i) * 1.5, 1.2 + i % 3 * 0.7, (i % 2 ? 1 : -1) * (5 + i % 5 * 1.7)); });
     const blaze = mode === 'raid' ? extra() / STOKE.max * 0.5 : mode === 'chase' ? min(1, S.fire || 0) : 0; stackGlow.visible = blaze > 0.02; stackGlow.material.opacity = blaze * (0.8 + sin(clock * 31) * 0.15); stackGlow.scale.setScalar(3.5 + blaze * 3.5);
     const lamp = dark ? max(0, 1 - dark) * (0.7 + 0.3 * sin(clock * 14)) : 1; trainGlow.color.setScalar(0.04 + 0.96 * lamp); lampHalo.material.opacity = 0.85 * lamp;
     for (const w of warm) w.intensity = (60 * (1 - dawn * 0.8) + sin(clock * 13) * 4) * lamp;
@@ -1621,9 +1649,9 @@
     // Угля хватило: счётчик показывает, сколько лишнего полетит в топку
     $('coal').textContent = more ? '+' + more : town1 ? `${S.coal}/${S.need}` : '–'; $('tCoal').textContent = more ? L('В топку', 'To burn') : L('Уголь', 'Coal');
     $('coal').style.color = more ? '#ff9a45' : !town1 ? '' : S.coal < S.need ? '#ffb04a' : '#9fffc4'; $('coal').style.transform = (S.glowT = max(0, (S.glowT || 0) - dt)) ? `scale(${1 + S.glowT * 0.7})` : ''; $('scrap').textContent = S.scrap; $('night').textContent = lvl.endless ? S.night : `${S.night}/${NIGHTS}`;
-    const boss = S.boss, sun = mode === 'chase' && !bossNight(S.night), bar = boss ? max(0, S.boss.hp / bossHp(S.night) * 100) : sun ? (S.bar = lerp(S.bar, min(100, S.chase / CHASE * 100), ease(7, dt))) : S.noise;
-    $('noiseBar').style.width = bar + '%'; $('noiseBar').style.background = sun ? 'linear-gradient(90deg, #7d6bb5, #ff9a6b 70%, #ffe0a0)' : boss || bar > 70 ? '#ff6a5c' : '#ffc46b'; $('noiseBar').style.boxShadow = sun && S.fire > 0.1 ? `0 0 ${Math.round(S.fire * 14)}px #ffb35c` : ''; const need = boss && boss.hp > 0 ? { aim: 4, grab: 6 }[boss.act] || 0 : 0, hit = need ? min(need, boss.hits) : 0;
-    $('noiseText').textContent = boss ? bossName() + (need ? '  ' + '◆'.repeat(hit) + '◇'.repeat(need - hit) : '') : sun ? L('Рассвет', 'Dawn') : S.horde ? L('Орда здесь', 'The horde is here') : L('Шум', 'Noise');
+    const boss = S.boss, sun = mode === 'chase' && !bossNight(S.night), bar = S.rising ? S.refill * 100 : boss ? max(0, S.boss.hp / (boss.full || bossHp(S.night)) * 100) : sun ? (S.bar = lerp(S.bar, min(100, S.chase / CHASE * 100), ease(7, dt))) : S.noise;
+    $('noiseBar').style.width = bar + '%'; $('noiseBar').style.background = sun ? 'linear-gradient(90deg, #7d6bb5, #ff9a6b 70%, #ffe0a0)' : S.rising || boss && boss.risen ? '#ff2f6e' : boss || bar > 70 ? '#ff6a5c' : '#ffc46b'; $('noiseBar').style.boxShadow = sun && S.fire > 0.1 ? `0 0 ${Math.round(S.fire * 14)}px #ffb35c` : ''; const need = boss && boss.hp > 0 ? { aim: 4, grab: 6 }[boss.act] || 0 : 0, hit = need ? min(need, boss.hits) : 0;
+    $('noiseText').textContent = boss ? bossName() + (boss.risen && !need ? L(': вторая жизнь', ': second life') : '') + (need ? '  ' + '◆'.repeat(hit) + '◇'.repeat(need - hit) : '') : sun ? L('Рассвет', 'Dawn') : S.horde ? L('Орда здесь', 'The horde is here') : L('Шум', 'Noise');
     $('skip').style.display = mode === 'drive' && !choosing() && !paused && !adOn && !S.skip && window.Ads.ready() && modeT > 0.8 && !(fork && fork.set) && !atExit() ? 'block' : 'none';
     $('hint').style.visibility = paused ? 'hidden' : '';
     rows.length = 0; yard.names(dt, mode !== 'menu' || bigT > 0 || !Meta.save.best.some(b => b > 0)); // до первого рейса дома остаются загадкой
@@ -1665,5 +1693,5 @@
   requestAnimationFrame(frame);
 
   // Для проверок из qa/
-  window.__n = { get fallen() { return fallen; }, worn, wearSkins, get S() { return S; }, get mode() { return mode; }, get foes() { return foes; }, get slots() { return slots; }, get quality() { return quality; }, get road() { return road; }, get fork() { return fork; }, FOE, TOUGH, DUEL, spawn, freeze, get paused() { return paused; }, get adOn() { return adOn; }, get lvl() { return lvl; }, hero, train, HOUSES, SHOP, info: () => renderer.info.render, toScreen, SLOTS, ROOF, room, priceOf, townX: () => townX, step, setModule, pop, glow: () => trainGlow.color.r, hurtFoe, yard, depart, get slowmo() { return slowmo; }, grab, smash, chip, HEAP, get scar() { return scar; }, trophies: () => Object.keys(prizes).length, choosing, pickFork, skipRoad, upgrade, leaveTunnel, trip, finds, dropLoot, tail, bossHp, start(m, night = 1) { reset(); S.night = night; S.need = coalNeed(night); townX = train.x - 500; go(m); }, advance(dt) { step(dt); moveCamera(dt); bigT = max(0, bigT - dt); } };
+  window.__n = { get fallen() { return fallen; }, worn, wearSkins, get S() { return S; }, get mode() { return mode; }, get foes() { return foes; }, get slots() { return slots; }, get quality() { return quality; }, get road() { return road; }, get fork() { return fork; }, FOE, TOUGH, DUEL, RISE, spawn, freeze, get paused() { return paused; }, get adOn() { return adOn; }, get lvl() { return lvl; }, hero, train, HOUSES, SHOP, info: () => renderer.info.render, toScreen, SLOTS, ROOF, room, priceOf, townX: () => townX, step, setModule, pop, glow: () => trainGlow.color.r, hurtFoe, yard, depart, get slowmo() { return slowmo; }, grab, smash, chip, HEAP, get scar() { return scar; }, trophies: () => Object.keys(prizes).length, choosing, pickFork, skipRoad, upgrade, leaveTunnel, trip, finds, dropLoot, tail, bossHp, start(m, night = 1) { reset(); S.night = night; S.need = coalNeed(night); townX = train.x - 500; go(m); }, advance(dt) { step(dt); moveCamera(dt); bigT = max(0, bigT - dt); } };
 })();

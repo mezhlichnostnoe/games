@@ -18,7 +18,7 @@ window.Meta = (() => {
     { name: L('Гиблые топи', 'Drowned Marsh'), home: 'swamp', locs: ['swamp', 'burn', 'dead'], power: 2.2, bossHp: 4300, coin: 2.9, special: { flyer: 0.18, bomber: 0.07 }, tint: [0.85, 1.25, 0.9],
       boss: { name: L('Болотник', 'The Mire Lord'), moves: ['ram', 'grab'], size: 1.18, tint: [0.6, 1.6, 0.75] }, foes: L('новые: летуны, садятся на модули', 'new: flyers that perch on modules') },
     { name: L('Мёртвый край', 'Dead Lands'), home: 'dead', locs: ['dead', 'swamp', 'snow'], power: 2.1, bossHp: 4800, coin: 4, special: { shaman: 0.07, bomber: 0.07, flyer: 0.07, spitter: 0.06 }, tint: [1.15, 0.85, 1.4],
-      boss: { name: L('Хозяин Мглы', 'Lord of the Dark'), moves: ['ram', 'ice', 'call', 'grab'], size: 1.28, tint: [1.5, 0.6, 1.8] }, foes: L('новые: шаманы, прикрывают стаю щитом', 'new: shamans that shield the pack') },
+      boss: { name: L('Хозяин Мглы', 'Lord of the Dark'), moves: ['ram', 'ice', 'call', 'grab'], size: 1.28, tint: [1.5, 0.6, 1.8], lives: 2 }, foes: L('новые: шаманы, прикрывают стаю щитом', 'new: shamans that shield the pack') },
     { name: L('Бесконечный путь', 'Endless Track'), endless: true, home: 'forest', locs: ['forest', 'snow', 'burn', 'swamp', 'dead'], power: 2, bossHp: 3700, coin: 2.5, special: { shaman: 0.05, bomber: 0.06, flyer: 0.06, spitter: 0.06 }, tint: [1, 1, 1.1],
       boss: { name: L('Вожак', 'The Alpha'), moves: ['ram', 'ice', 'call', 'grab'], size: 1.1, tint: [1.2, 0.8, 1.3] }, foes: L('все твари, каждая ночь труднее прошлой', 'every beast, each night harder than the last') },
   ];
