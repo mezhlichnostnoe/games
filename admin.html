@@ -42,7 +42,7 @@ section { margin-top: 32px; }
 <dialog id="pass" aria-labelledby="pTitle"><h2 id="pTitle"></h2><p class="meta">Скопируй и передай игроку. После закрытия окна пароль больше не увидеть. Старый пароль уже не работает.</p><p class="fresh" id="pText"></p><div class="row"><button type="button" class="main" id="pCopy">Скопировать</button><button type="button" id="pClose">Закрыть</button></div></dialog>
 <script src="account.js?v=7cd9f14ad6"></script>
 <script>
-const GAMES = [{"id":"night-express","title":"Ночной экспресс","saves":["night-express."]},{"id":"anomaly-zoo","title":"Зоопарк аномалий","saves":["anomaly.v1"]},{"id":"cyberclub","title":"Киберклуб с нуля","saves":["club.v1"]},{"id":"magnet","title":"Магнитная рыбалка","saves":["magnet.bay.v1"]}];
+const GAMES = [{"id":"night-express","title":"Ночной экспресс","saves":["night-express."]},{"id":"hush-hour","title":"Тихий час","saves":["hush.v2"]},{"id":"anomaly-zoo","title":"Зоопарк аномалий","saves":["anomaly.v1"]},{"id":"cyberclub","title":"Киберклуб с нуля","saves":["club.v1"]},{"id":"magnet","title":"Магнитная рыбалка","saves":["magnet.bay.v1"]}];
 const $ = id => document.getElementById(id), A = window.SiteAccount; let data = null;
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const when = t => new Date(t).toLocaleString('ru-RU', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });

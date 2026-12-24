@@ -1,0 +1,133 @@
+// 1 уровень, 1★: дом у пруда. Один жилец, никаких устройств.
+// Дом как данные: стены, проёмы, мебель, места добычи. x вправо, z к зрителю, метры. Стена занимает полосу [at, at + 0.2].
+(function (root) {
+  'use strict';
+  // stars — сложность 1, 3 или 5; target — сколько надо набрать; style, roofs, rooms.pat и rooms.cur нужны только картинке.
+  const HOUSE = {
+    id: 'pond', level: 1, stars: 1, W: 34, D: 28, box: [9, 5, 25.2, 16.2], target: 1100, mid: { x: 17.6, z: 13 },
+    style: { out: 0xd8c39c, pat: 2, trim: 0xf1ebdd, shutter: [0x3f6f78, 0x548b94], roof: 0xffffff, door: 0xa8433a, fence: [0xb9b2a2, 0x9d968a], gable: 0xe9dcbc },
+    roofs: [[9, 5, 25.2, 16.2, 3.1, 'x']], chimney: [12, 5.4, 9],
+    rooms: [
+      { id: 'kitchen', r: [9.2, 5.2, 16, 10], floor: 'tile', paint: 0x8fb7a6, cur: [0xf0e2b4, 0xd9a24a] },
+      { id: 'living', r: [9.2, 10.2, 16, 16], floor: 'wood', paint: 0xb9805a, cur: [0xd8a07c, 0xf0dfbd] },
+      { id: 'hall', r: [16.2, 8.6, 19, 16], floor: 'wood', paint: 0xa99a78 },
+      { id: 'bath', r: [16.2, 5.2, 19, 8.4], floor: 'bath', paint: 0x7fb4c9 },
+      { id: 'study', r: [19.2, 5.2, 25, 10], floor: 'wood', paint: 0x5d7d6e, cur: [0x5f8f6c, 0xe5c063] },
+      { id: 'bed', r: [19.2, 10.2, 25, 16], floor: 'wood', paint: 0x8d7bb0, cur: [0xc06a86, 0xf3d3c2] },
+    ],
+    // dir h: вдоль x, v: вдоль z
+    walls: [
+      { dir: 'h', at: 5, from: 9, to: 25.2, open: [
+        { t: 'door', id: 'back', from: 12.8, to: 13.8, lock: true },
+        { t: 'win', id: 'wBath', from: 17.2, to: 18, small: true },
+        { t: 'win', id: 'wStudyN', from: 21.2, to: 22.8 }] },
+      { dir: 'h', at: 16, from: 9, to: 25.2, open: [
+        { t: 'win', id: 'wLivingS', from: 11, to: 13.4 },
+        { t: 'door', id: 'front', from: 17.2, to: 18.2, lock: true },
+        { t: 'win', id: 'wBedS', from: 21.2, to: 23 }] },
+      { dir: 'v', at: 9, from: 5, to: 16.2, open: [
+        { t: 'win', id: 'wKitchen', from: 7, to: 8.4 },
+        { t: 'win', id: 'wLivingW', from: 12.6, to: 14.2 }] },
+      { dir: 'v', at: 25, from: 5, to: 16.2, open: [
+        { t: 'win', id: 'wStudyE', from: 6.8, to: 8.2 },
+        { t: 'win', id: 'wBedE', from: 12.6, to: 14 }] },
+      { dir: 'h', at: 10, from: 9.2, to: 16, open: [{ t: 'arch', id: 'arch', from: 10.8, to: 12.4 }] },
+      { dir: 'h', at: 10, from: 19.2, to: 25, open: [] },
+      { dir: 'v', at: 16, from: 5.2, to: 16, open: [
+        { t: 'door', id: 'dKitchen', from: 8.8, to: 9.8 },
+        { t: 'door', id: 'dLiving', from: 12.6, to: 13.6 }] },
+      { dir: 'v', at: 19, from: 5.2, to: 16, open: [
+        { t: 'door', id: 'dStudy', from: 8.8, to: 9.8 },
+        { t: 'door', id: 'dBed', from: 12.6, to: 13.6 }] },
+      { dir: 'h', at: 8.4, from: 16.2, to: 19, open: [{ t: 'door', id: 'dBath', from: 17.2, to: 18.2 }] },
+    ],
+    // k: вид для модели, r: [x0, z0, x1, z1], h: высота, a: куда смотрит (0 к зрителю, 1 вправо, 2 от зрителя, 3 влево)
+    things: [
+      { k: 'counter', r: [9.2, 5.2, 12.4, 5.85], h: 0.92, a: 0 },
+      { k: 'fridge', r: [14.4, 5.2, 15.2, 5.95], h: 1.85, a: 0 },
+      { k: 'table', r: [12.4, 7.2, 14.2, 8.2], h: 0.76, a: 0 },
+      { k: 'chair', r: [12, 7.5, 12.4, 7.95], h: 0.5, a: 1 },
+      { k: 'chair', r: [14.2, 7.45, 14.6, 7.9], h: 0.5, a: 3 },
+      { k: 'tvstand', r: [13, 10.2, 15.4, 10.7], h: 0.5, a: 0 },
+      { k: 'sofa', r: [12.9, 13.5, 15.3, 14.5], h: 0.86, a: 2 },
+      { k: 'sidetable', r: [12.15, 13.7, 12.7, 14.25], h: 0.52, a: 0 },
+      { k: 'bookcase', r: [9.2, 10.3, 9.6, 12.1], h: 1.9, a: 1 },
+      { k: 'armchair', r: [9.8, 14.5, 10.8, 15.5], h: 0.86, a: 1 },
+      { k: 'plant', r: [15.3, 15.3, 15.9, 15.9], h: 1.3, a: 0 },
+      { k: 'shower', r: [16.2, 5.2, 17.05, 6.3], h: 2, a: 1, hide: { x: 17.4, z: 5.8 } },
+      { k: 'toilet', r: [18.3, 5.25, 18.95, 5.8], h: 0.5, a: 3 },
+      { k: 'sink', r: [18.45, 6.4, 19, 7.1], h: 0.85, a: 3 },
+      { k: 'washer', r: [16.2, 7.2, 16.85, 7.85], h: 0.88, a: 1 },
+      { k: 'clock', r: [16.2, 10.6, 16.55, 11.1], h: 1.95, a: 1 },
+      { k: 'phonetable', r: [16.2, 14.5, 16.6, 15.3], h: 0.78, a: 1 },
+      { k: 'closet', r: [18.35, 14.3, 19, 15.6], h: 2, a: 3, hide: { x: 18, z: 14.95 } },
+      { k: 'desk', r: [19.3, 5.2, 20.8, 5.9], h: 0.76, a: 0 },
+      { k: 'deskchair', r: [19.8, 6.05, 20.3, 6.5], h: 0.5, a: 2 },
+      { k: 'armchair', r: [23.8, 5.3, 24.8, 6.3], h: 0.86, a: 0 },
+      { k: 'lowshelf', r: [20.6, 9.6, 23, 10], h: 0.85, a: 2 },
+      { k: 'filecab', r: [24.4, 9.3, 25, 10], h: 1, a: 3 },
+      { k: 'bed', r: [21.3, 10.2, 23.3, 12.5], h: 0.62, a: 0 },
+      { k: 'nightstand', r: [20.7, 10.2, 21.2, 10.7], h: 0.55, a: 0 },
+      { k: 'nightstand', r: [23.4, 10.2, 23.9, 10.7], h: 0.55, a: 0 },
+      { k: 'dresser', r: [19.2, 14.1, 19.7, 15.7], h: 0.9, a: 1 },
+      { k: 'wardrobe', r: [24.3, 14.4, 25, 15.8], h: 2, a: 3, hide: { x: 23.95, z: 15.1 } },
+      // двор
+      { k: 'water', r: [4.6, 10, 7.2, 14.8], h: 0.1, a: 0 },
+      { k: 'tree', r: [5.4, 6.6, 5.9, 7.1], h: 5, a: 0, s: 1.1 }, { k: 'tree', r: [28.6, 5.2, 29.1, 5.7], h: 5, a: 0, s: 1.25 },
+      { k: 'tree', r: [6, 17.8, 6.5, 18.3], h: 5, a: 0, s: 0.95 }, { k: 'tree', r: [22.6, 19, 23.1, 19.5], h: 5, a: 0, s: 0.8 },
+      { k: 'tree', r: [15.6, 1.5, 16.1, 2], h: 5, a: 0, s: 1.15 },
+      { k: 'car', r: [26.9, 13.6, 28.9, 17.9], h: 1.4, a: 0 },
+      { k: 'bin', r: [10, 3.9, 10.7, 4.6], h: 1, a: 0 },
+      { k: 'mailbox', r: [15.9, 20.3, 16.2, 20.6], h: 1.1, a: 0 },
+      { k: 'truck', r: [10.2, 22.7, 15.8, 24.9], h: 2.6, a: 3 },
+      { k: 'streetlamp', r: [20.3, 21.3, 20.5, 21.5], h: 5, a: 0 },
+      { k: 'streetlamp', r: [6.3, 21.3, 6.5, 21.5], h: 5, a: 0 },
+    ],
+    bushes: [[10, 17, 0.8], [14.4, 16.9, 0.7], [15.4, 17.1, 0.85], [19.6, 17, 0.8], [24, 17, 0.75], [8.1, 5.6, 0.8], [8, 15.4, 0.7], [26.2, 11.2, 0.8], [26.1, 5.6, 0.7], [20, 4, 0.8], [23.8, 4, 0.75], [15.2, 4, 0.7]],
+    flowers: [[9.4, 16.6, 16.5], [18.8, 25, 16.5]],
+    fence: [[4, 1, 31, 1], [4, 1, 4, 20.8], [31, 1, 31, 20.8], [4, 20.8, 16.2, 20.8], [19, 20.8, 26.3, 20.8], [29.5, 20.8, 31, 20.8]],
+    paths: [[17, 16.2, 18.4, 21.4, 'stone'], [26.4, 13, 29.4, 21.4, 'drive'], [12.4, 3.6, 14.2, 5, 'stone']],
+    street: { walk: [0, 21.2, 34, 22.4], road: [0, 22.4, 34, 28] },
+    rugs: [[12.4, 11.3, 15.6, 13.4, 0x8e3b46], [17, 10.2, 18.2, 14.2, 0x36587a], [20.2, 12.8, 24, 14.9, 0x54467d], [22, 6.6, 24, 8.8, 0x9a6b35]],
+    creaks: [[17.1, 11.7, 18.1, 12.4], [20, 11.9, 20.9, 12.6], [10.7, 12.9, 11.6, 13.7], [21.1, 7.4, 21.9, 8.2]],
+    lamps: [
+      { id: 'kitchen', room: 'kitchen', x: 12.9, z: 7.7, color: [1, 0.74, 0.42], R: 7.5, k: 1.5 },
+      { id: 'living', room: 'living', x: 12.45, z: 13.95, color: [1, 0.66, 0.34], R: 7.5, k: 1.45 },
+      { id: 'hall', room: 'hall', x: 17.6, z: 12.2, color: [1, 0.76, 0.46], R: 6.5, k: 1.25 },
+      { id: 'bath', room: 'bath', x: 17.7, z: 6.9, color: [0.85, 0.95, 1], R: 5, k: 1.3 },
+      { id: 'study', room: 'study', x: 20.5, z: 5.7, color: [0.72, 1, 0.66], R: 6.5, k: 1.35 },
+      { id: 'bed', room: 'bed', x: 23.65, z: 10.5, color: [1, 0.66, 0.4], R: 7, k: 1.35 },
+      { id: 'tv', room: null, x: 14.2, z: 10.9, color: [0.42, 0.62, 1], R: 6, k: 1.05, tv: true },
+      { id: 'street1', room: null, x: 20.4, z: 22.3, color: [1, 0.72, 0.36], R: 8.5, k: 1.7, city: true },
+      { id: 'street2', room: null, x: 6.4, z: 22.3, color: [1, 0.72, 0.36], R: 8, k: 1.5, city: true },
+      { id: 'truck', room: null, x: 16.7, z: 23.8, color: [1, 0.74, 0.42], R: 4.8, k: 1.3, city: true },
+      { id: 'porch', room: null, x: 17.7, z: 16.8, color: [1, 0.7, 0.38], R: 4.5, k: 1.05 },
+    ],
+    bulbs: [['kitchen', 13.3, 2.3, 7.7, 0.24, 0xffcf8a], ['hall', 17.6, 2.3, 12.2, 0.2, 0xffd79a], ['bath', 17.7, 2.3, 6.9, 0.2, 0xe6f7ff], ['living', 12.36, 0.86, 13.87, 0.14, 0xffb765], ['bed', 23.65, 0.82, 10.4, 0.12, 0xffa88c], ['study', 20.67, 1.03, 5.39, 0.08, 0x9dff9a], ['porch', 17.7, 2.35, 16.45, 0.13, 0xffc070]],
+    truck: { drop: { x: 16.8, z: 23.7, r: 1.35 }, cab: { x: 11.6, z: 22.25 }, start: { x: 17.6, z: 21.9 } },
+    phone: { x: 16.4, z: 14.8, a: 1, stand: { x: 17.05, z: 14.9, a: 3 } },
+    boxes: { wire: { x: 8.85, z: 10.6, a: 3, stand: { x: 8.4, z: 10.6, a: Math.PI / 2 } }, power: { x: 25.35, z: 10.4, a: 1, stand: { x: 25.75, z: 10.4, a: -Math.PI / 2 } } },
+    keys: [{ id: 'mat', x: 17.7, z: 16.75 }, { id: 'pot', x: 12.2, z: 4.5 }],
+    exit: { x: 30.3, z: 21.8 }, giftWins: ['wStudyN', 'wLivingS', 'wKitchen', 'wLivingW', 'wStudyE'], ajar: ['dKitchen', 'dLiving'],
+    beds: { bed: { x: 22.3, z: 11.3, a: 0, y: 0.62, out: { x: 20.75, z: 11.5 }, lie: true }, sofa: { x: 14.1, z: 13.95, a: 2, y: 0.42, use: 'tv', glow: 'tv', ear: 0.75, out: { x: 14.1, z: 13.1 } } },
+    folk: [{ kind: 'burly', at: 'bed', nap: [80, 120] }],
+    spots: { kitchen: { x: 11.2, z: 6.3, a: 2 }, bath: { x: 18, z: 6.75, a: 1 }, study: { x: 20, z: 7.1, a: 2 }, window: { x: 12.2, z: 15.4, a: 0 } },
+    // big: где лежит всегда; small: на случайном месте из list
+    big: [
+      { k: 'tv', x: 14.2, z: 10.42, y: 0.5, a: 0, size: 3, cost: 340, t: 1.8, glow: 'tv' },
+      { k: 'console', x: 13.35, z: 10.45, y: 0.5, a: 0, size: 1, cost: 180, t: 0.5 },
+      { k: 'coffee', x: 11.9, z: 5.5, y: 0.92, a: 0, size: 2, cost: 170, t: 0.9 },
+      { k: 'micro', x: 9.65, z: 5.5, y: 0.92, a: 0, size: 2, cost: 130, t: 0.9 },
+      { k: 'laptop', x: 19.85, z: 5.6, y: 0.76, a: 0, size: 2, cost: 260, t: 0.6 },
+      { k: 'painting', x: 18.93, z: 11, y: 1.25, a: 3, size: 2, cost: 240, t: 1.2 },
+      { k: 'cash', x: 24.7, z: 9.65, y: 1, a: 3, size: 1, cost: 240, t: 0.8 },
+    ],
+    jewel: [[19.45, 14.55, 0.9, 1], [21, 10.45, 0.55, 0], [23.7, 10.5, 0.55, 0]],
+    small: [
+      { k: 'watch', cost: 160 }, { k: 'camera', cost: 150 }, { k: 'silver', cost: 110 }, { k: 'pig', cost: 70 },
+      { k: 'cup', cost: 130 }, { k: 'wallet', cost: 90 }, { k: 'phones', cost: 100 },
+    ],
+    places: [[13.3, 7.6, 0.76, 0], [10.9, 5.5, 0.92, 0], [12.42, 14.1, 0.52, 0], [15.05, 10.45, 0.5, 0], [21.2, 9.8, 0.85, 2], [22.5, 9.8, 0.85, 2], [19.45, 15.3, 0.9, 1], [16.4, 15.12, 0.78, 1], [18.72, 6.75, 0.85, 3], [16.5, 7.5, 0.88, 1], [20.55, 5.5, 0.76, 0]],
+  };
+  (root.HOUSES = root.HOUSES || {}).pond = HOUSE; if (typeof module !== 'undefined') module.exports = HOUSE;
+})(typeof window === 'undefined' ? globalThis : window);
