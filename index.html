@@ -6,65 +6,14 @@
 <meta name="robots" content="noindex">
 <title>Наши игры</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23c8402a'/%3E%3Cpath d='M12 9l11 7-11 7z' fill='%23fff'/%3E%3C/svg%3E">
-<style>
-:root { color-scheme: light; --bg: #dfe6e3; --card: #f7f9f7; --ink: #16252b; --soft: #4b5d63; --line: #b9c6c2; --go: #bb3a25; --go2: #9c2d1b; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.5 "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; }
-main { max-width: 1160px; margin: 0 auto; padding: 36px 24px 64px; }
-h1 { margin: 0 0 24px; font-size: 34px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; }
-.list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
-article { display: flex; flex-direction: column; background: var(--card); border-radius: 14px; overflow: hidden; }
-.cover { display: block; background: #1b2836; }
-.cover img { display: block; width: 100%; height: 100%; aspect-ratio: 1040 / 611; object-fit: cover; }
-.text { display: flex; flex-direction: column; flex: 1; padding: 18px 20px 20px; }
-h2 { margin: 0 0 6px; font-size: 22px; line-height: 1.2; font-weight: 700; letter-spacing: -.01em; }
-h2 a { color: inherit; text-decoration: none; }
-h2 a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
-p { margin: 0 0 12px; }
-.meta { color: var(--soft); font-size: 15px; }
-.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; margin-top: auto; }
-.acts a, .acts button { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 15px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; cursor: pointer; }
-.acts a:hover, .acts button:hover { text-decoration-color: currentColor; }
-.acts button[hidden] { display: none; }
-.acts .play { flex-basis: 100%; justify-content: center; min-height: 48px; border-radius: 10px; background: var(--go); color: #fff; font-size: 17px; font-weight: 700; text-decoration: none; }
-.acts .play:hover { background: var(--go2); }
-:focus-visible { outline: 3px solid #1f6f8b; outline-offset: 3px; border-radius: 4px; }
-.lead { grid-column: 1 / -1; display: grid; grid-template-columns: 1.7fr 1fr; }
-.lead .text { justify-content: center; padding: 28px 32px; }
-.lead h2 { font-size: 36px; font-weight: 800; letter-spacing: -.02em; margin-bottom: 10px; }
-.lead .acts { margin-top: 8px; }
-dialog { width: min(520px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: 14px; background: var(--card); color: var(--ink); }
-dialog::backdrop { background: rgb(22 37 43 / .6); }
-dialog h2 { margin-bottom: 2px; }
-dialog label { display: block; margin: 14px 0 6px; font-weight: 600; }
-dialog textarea { display: block; width: 100%; min-height: 130px; padding: 10px 12px; border: 1px solid #71848a; border-radius: 10px; background: #fff; color: inherit; font: inherit; resize: vertical; }
-dialog .hint { margin: 10px 0 16px; color: var(--soft); font-size: 15px; }
-.row { display: flex; flex-wrap: wrap; gap: 10px; }
-.row button { min-height: 48px; padding: 0 20px; border: 1px solid #71848a; border-radius: 10px; background: none; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
-.row button:hover { background: var(--bg); }
-.row .main { border-color: var(--go); background: var(--go); color: #fff; }
-.row .main:hover { border-color: var(--go2); background: var(--go2); }
-.row button[hidden] { display: none; }
-@media (max-width: 900px) {
-  .list { grid-template-columns: 1fr 1fr; }
-  .lead { display: flex; }
-  .lead .text { padding: 20px 22px; }
-  .lead h2 { font-size: 28px; }
-}
-@media (max-width: 600px) {
-  main { padding: 22px 16px 40px; }
-  h1 { font-size: 28px; margin-bottom: 16px; }
-  .list { grid-template-columns: 1fr; gap: 16px; }
-  dialog { padding: 20px; }
-  dialog textarea { min-height: 96px; }
-  .row button { flex: 1 1 auto; padding: 0 12px; }
-  #rShare { flex-basis: 100%; }
-}
-</style>
+<link rel="stylesheet" href="site.css?v=c3197c6f80">
 </head>
 <body>
 <main>
+<div class="top">
 <h1>Наши игры</h1>
+<div class="who" id="who"></div>
+</div>
 <div class="list">
 <article class="lead">
   <a class="cover" href="night-express/index.html?v=1" tabindex="-1" aria-hidden="true"><img src="covers/night-express.jpg" alt="" width="1040" height="611"></a>
@@ -72,7 +21,7 @@ dialog .hint { margin: 10px 0 16px; color: var(--soft); font-size: 15px; }
     <h2><a href="night-express/index.html?v=1">Ночной экспресс</a></h2>
     <p>Веди поезд через ночь: собирай уголь в брошенных городах, ставь пушки на крыши вагонов и отбивайся от погони до рассвета.</p>
     <p class="meta">Делаем сейчас<br>Версия 1 от 24 декабря</p>
-    <div class="acts"><a class="play" href="night-express/index.html?v=1" aria-label="Играть: Ночной экспресс">Играть</a><a href="night-express/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Ночной экспресс, версия 1">Нашёл ошибку</button><button type="button" data-saves="[&quot;night-express.&quot;]" hidden>Начать с нуля</button></div>
+    <div class="acts"><a class="play" href="night-express/index.html?v=1" aria-label="Играть: Ночной экспресс">Играть</a><a href="night-express/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Ночной экспресс, версия 1">Нашёл ошибку</button><button type="button" data-reset="night-express" hidden>Начать с нуля</button></div>
   </div>
 </article>
 <article>
@@ -81,7 +30,7 @@ dialog .hint { margin: 10px 0 16px; color: var(--soft); font-size: 15px; }
     <h2><a href="anomaly-zoo/index.html?v=1">Зоопарк аномалий</a></h2>
     <p>Днём угадывай, что любят монстры, и показывай их гостям. Ночью лови с фонарём тех, кто сбежал.</p>
     <p class="meta">Готова, ждёт отзывов<br>Версия 1 от 24 декабря</p>
-    <div class="acts"><a class="play" href="anomaly-zoo/index.html?v=1" aria-label="Играть: Зоопарк аномалий">Играть</a><a href="anomaly-zoo/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Зоопарк аномалий, версия 1">Нашёл ошибку</button><button type="button" data-saves="[&quot;anomaly.v1&quot;]" hidden>Начать с нуля</button></div>
+    <div class="acts"><a class="play" href="anomaly-zoo/index.html?v=1" aria-label="Играть: Зоопарк аномалий">Играть</a><a href="anomaly-zoo/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Зоопарк аномалий, версия 1">Нашёл ошибку</button><button type="button" data-reset="anomaly-zoo" hidden>Начать с нуля</button></div>
   </div>
 </article>
 <article>
@@ -90,7 +39,7 @@ dialog .hint { margin: 10px 0 16px; color: var(--soft); font-size: 15px; }
     <h2><a href="cyberclub/index.html?v=1">Киберклуб с нуля</a></h2>
     <p>Открой свой компьютерный клуб: сажай гостей, чини компьютеры и дорасти до студии стримера.</p>
     <p class="meta">Готова, черновик в GamePush<br>Версия 1 от 24 декабря</p>
-    <div class="acts"><a class="play" href="cyberclub/index.html?v=1" aria-label="Играть: Киберклуб с нуля">Играть</a><a href="cyberclub/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Киберклуб с нуля, версия 1">Нашёл ошибку</button><button type="button" data-saves="[&quot;club.v1&quot;]" hidden>Начать с нуля</button></div>
+    <div class="acts"><a class="play" href="cyberclub/index.html?v=1" aria-label="Играть: Киберклуб с нуля">Играть</a><a href="cyberclub/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Киберклуб с нуля, версия 1">Нашёл ошибку</button><button type="button" data-reset="cyberclub" hidden>Начать с нуля</button></div>
   </div>
 </article>
 <article>
@@ -99,7 +48,7 @@ dialog .hint { margin: 10px 0 16px; color: var(--soft); font-size: 15px; }
     <h2><a href="magnet/index.html?v=1">Магнитная рыбалка</a></h2>
     <p>Опускай магнит на дно, поднимай клады и машины, улучшай катер и доплыви до открытого океана.</p>
     <p class="meta">На проверке в GamePush<br>Версия 1 от 24 декабря</p>
-    <div class="acts"><a class="play" href="magnet/index.html?v=1" aria-label="Играть: Магнитная рыбалка">Играть</a><a href="magnet/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Магнитная рыбалка, версия 1">Нашёл ошибку</button><button type="button" data-saves="[&quot;magnet.bay.v1&quot;]" hidden>Начать с нуля</button></div>
+    <div class="acts"><a class="play" href="magnet/index.html?v=1" aria-label="Играть: Магнитная рыбалка">Играть</a><a href="magnet/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Магнитная рыбалка, версия 1">Нашёл ошибку</button><button type="button" data-reset="magnet" hidden>Начать с нуля</button></div>
   </div>
 </article>
 </div>
@@ -108,46 +57,135 @@ dialog .hint { margin: 10px 0 16px; color: var(--soft); font-size: 15px; }
 <h2 id="rTitle">Нашёл ошибку</h2>
 <p class="meta" id="rGame"></p>
 <label for="rText">Что случилось и что ты делал перед этим?</label>
-<textarea id="rText"></textarea>
-<p class="hint">Версию игры, экран и браузер добавим сами. Скриншот приложи в чате.</p>
-<div class="row"><button type="button" class="main" id="rShare">Отправить в чат</button><button type="button" id="rCopy">Скопировать</button><button type="button" id="rClose">Закрыть</button></div>
+<textarea id="rText" maxlength="3000"></textarea>
+<p class="hint" id="rHint">Версию игры, экран и браузер добавим сами.</p>
+<p class="error" id="rError" role="alert"></p>
+<div class="row"><button type="button" class="main" id="rSend">Отправить</button><button type="button" id="rCopy">Скопировать</button><button type="button" id="rClose">Закрыть</button></div>
 </dialog>
+
+<dialog id="auth" aria-labelledby="aTitle">
+<form id="aForm">
+<h2 id="aTitle"></h2>
+<p class="meta" id="aAbout"></p>
+<label for="aNick">Ник</label>
+<input id="aNick" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="16" required>
+<label for="aPass">Пароль</label>
+<input id="aPass" name="password" type="password" minlength="8" maxlength="72" required>
+<label class="check"><input type="checkbox" id="aShow">Показать пароль</label>
+<p class="hint" id="aHint"></p>
+<p class="error" id="aError" role="alert"></p>
+<div class="row"><button class="main" id="aGo"></button><button type="button" id="aClose">Закрыть</button></div>
+<button type="button" class="link" id="aSwap"></button>
+</form>
+</dialog>
+
+<dialog id="mine" aria-labelledby="mTitle">
+<form id="mForm">
+<h2 id="mTitle"></h2>
+<p class="meta">Прогресс в играх сохраняется в аккаунт.</p>
+<input name="username" id="mNick" autocomplete="username" hidden>
+<label for="mPass">Новый пароль</label>
+<input id="mPass" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+<label class="check"><input type="checkbox" id="mShow">Показать пароль</label>
+<p class="error" id="mError" role="alert"></p>
+<div class="row"><button class="main" id="mGo">Сменить пароль</button><button type="button" id="mClose">Закрыть</button></div>
+</form>
+</dialog>
+<script src="account.js?v=3fef23b16e"></script>
 <script>
-// «Начать с нуля» видно, только если в этом браузере есть сохранение. Стирает со второго нажатия.
-const keys = b => { try { const p = JSON.parse(b.dataset.saves); return Object.keys(localStorage).filter(k => p.some(s => k.startsWith(s))); } catch { return []; } };
-const buttons = [...document.querySelectorAll('[data-saves]')];
+const GAMES = [{"id":"night-express","title":"Ночной экспресс","saves":["night-express."]},{"id":"anomaly-zoo","title":"Зоопарк аномалий","saves":["anomaly.v1"]},{"id":"cyberclub","title":"Киберклуб с нуля","saves":["club.v1"]},{"id":"magnet","title":"Магнитная рыбалка","saves":["magnet.bay.v1"]}];
+const $ = id => document.getElementById(id), A = window.SiteAccount, drafts = {};
+A.setGames(GAMES);
+const WHY = {
+  offline: 'Нет связи с сервером. Проверь интернет и попробуй ещё раз.', invalid_credentials: 'Ник или пароль не подходят.', user_already_exists: 'Этот ник уже занят.', email_exists: 'Этот ник уже занят.',
+  weak_password: 'Пароль слишком простой. Возьми подлиннее.', same_password: 'Это и есть твой нынешний пароль.', banned: 'Этот аккаунт заблокирован.', user_banned: 'Этот аккаунт заблокирован.', login: 'Нужно войти заново.',
+  over_request_rate_limit: 'Слишком много попыток. Подожди пару минут.', 'too many reports': 'Слишком много отчётов подряд. Попробуй позже.',
+};
+const why = e => WHY[e.code] || (console.warn('аккаунт:', e.code || e), 'Не получилось. Попробуй ещё раз чуть позже.');
+const make = (tag, text, on, cls) => { const e = document.createElement(tag); e.textContent = text; if (on) { e.type = 'button'; e.onclick = on; } if (cls) e.className = cls; return e; };
+
+// Кто вошёл
+function who() {
+  const s = A.session(), w = $('who'); w.replaceChildren();
+  if (!s) { w.append(make('button', 'Войти', () => auth(false)), make('button', 'Регистрация', () => auth(true), 'solid')); return; }
+  if (s.admin) { const a = make('a', 'Админка'); a.href = 'admin.html'; w.append(a); }
+  const out = make('button', 'Выйти', async () => {
+    out.disabled = true; out.textContent = 'Сохраняем…';
+    try { await A.logout(!!out.dataset.sure); who(); refresh(); }
+    catch (e) { if (!A.session()) { who(); return; } out.disabled = false; out.dataset.sure = '1'; out.textContent = 'Прогресс не сохранился. Всё равно выйти?'; }
+  });
+  w.append(make('button', s.nick || 'Мой аккаунт', () => { $('mTitle').textContent = A.session().nick; $('mNick').value = A.session().nick; $('mPass').value = ''; $('mError').textContent = ''; $('mGo').textContent = 'Сменить пароль'; $('mine').showModal(); }, 'nick'), out);
+}
+
+// Вход и регистрация
+let isNew = false;
+function auth(n) {
+  isNew = n; $('aTitle').textContent = n ? 'Регистрация' : 'Вход'; $('aGo').textContent = n ? 'Создать аккаунт' : 'Войти'; $('aSwap').textContent = n ? 'Уже есть аккаунт? Войти' : 'Нет аккаунта? Зарегистрироваться';
+  $('aAbout').textContent = n ? 'Прогресс сохранится в аккаунте, и можно будет играть с любого устройства.' : 'Прогресс подтянется из аккаунта.';
+  $('aHint').textContent = n ? 'Ник: от 3 до 16 букв и цифр, русские и английские буквы не смешивай. Пароль: от 8 символов, не такой, как на других сайтах. Почта не нужна, поэтому пароль запиши.' : 'Забыл пароль? Напиши тому, кто дал тебе ссылку на сайт.';
+  $('aPass').autocomplete = n ? 'new-password' : 'current-password'; $('aError').textContent = ''; if (!$('auth').open) $('auth').showModal(); $('aNick').focus();
+}
+$('aSwap').onclick = () => auth(!isNew); $('aClose').onclick = () => $('auth').close(); $('mClose').onclick = () => $('mine').close();
+$('aShow').onchange = () => { $('aPass').type = $('aShow').checked ? 'text' : 'password'; }; $('mShow').onchange = () => { $('mPass').type = $('mShow').checked ? 'text' : 'password'; };
+$('aForm').onsubmit = async ev => {
+  ev.preventDefault(); const nick = $('aNick').value.trim(), pass = $('aPass').value; $('aError').textContent = '';
+  if (isNew && !A.NICK.test(nick)) { $('aError').textContent = 'Такой ник не подойдёт: нужно от 3 до 16 букв и цифр, только русские или только английские буквы.'; $('aNick').focus(); return; }
+  if (isNew && /^(admin|administrator|moderator|support|админ|администратор|модератор|поддержка)$/i.test(nick)) { $('aError').textContent = 'Этот ник занять нельзя.'; return; }
+  $('aGo').disabled = true;
+  try { await (isNew ? A.register : A.login)(nick, pass); $('aPass').value = ''; $('auth').close(); who(); }
+  catch (e) { $('aError').textContent = why(e); $('aGo').disabled = false; return; }
+  $('aGo').disabled = false; sync();
+};
+$('mForm').onsubmit = async ev => {
+  ev.preventDefault(); $('mGo').disabled = true; $('mError').textContent = '';
+  try { await A.setPassword($('mPass').value); $('mPass').value = ''; $('mGo').textContent = 'Пароль изменён'; } catch (e) { $('mError').textContent = why(e); }
+  $('mGo').disabled = false;
+};
+const sync = async () => { if (!A.session()) return; try { await A.pullAll(); } catch (e) { if (!A.session()) who(); } refresh(); };
+
+// «Начать с нуля» видно, только если есть сохранение. Стирает со второго нажатия, у вошедшего и в аккаунте.
+const byId = id => GAMES.find(g => g.id === id);
+const keys = b => { try { const g = byId(b.dataset.reset); return Object.keys(localStorage).filter(k => g.saves.some(s => k.startsWith(s))); } catch { return []; } };
+const buttons = [...document.querySelectorAll('[data-reset]')];
 const refresh = () => buttons.forEach(b => { b.hidden = !keys(b).length; b.textContent = 'Начать с нуля'; b.dataset.sure = ''; });
 buttons.forEach(b => {
   b.onclick = () => {
     if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Точно стереть прогресс?'; return; }
-    keys(b).forEach(k => localStorage.removeItem(k));
+    A.reset(byId(b.dataset.reset)).catch(() => {});
     b.textContent = 'Прогресс стёрт'; b.dataset.sure = ''; setTimeout(refresh, 1500);
   };
   b.onblur = () => { if (b.dataset.sure) refresh(); };
 });
-addEventListener('pageshow', refresh);
+let checked = false;
+addEventListener('pageshow', ev => {
+  who(); refresh(); if (checked && !ev.persisted) return; checked = true;
+  if (A.session()) A.refresh().then(() => { who(); return sync(); }).catch(() => who());
+});
 
-// Отчёт об ошибке никуда сам не уходит: человек копирует его или отправляет через меню «Поделиться» телефона.
-const $ = id => document.getElementById(id), dlg = $('report'), drafts = {};
+// Отчёт об ошибке уходит в админку. Не ушёл — текст остаётся, его можно скопировать.
 let game = '';
 const browser = () => {
   const a = navigator.userAgent, os = /Android/.test(a) ? 'Android' : /iPhone|iPad/.test(a) ? 'iPhone или iPad' : /Windows/.test(a) ? 'Windows' : /Mac/.test(a) ? 'Mac' : 'другая система';
   const m = a.match(/(YaBrowser|EdgA?|OPR|SamsungBrowser|Firefox|CriOS|Chrome)\/(\d+)/g), last = m && (m.find(x => !/^Chrome/.test(x)) || m[0]);
   return `${os}, ${last ? last.replace('/', ' ') : 'Safari'}`;
 };
-const report = () => `Ошибка: ${game}\n${$('rText').value.trim() || '(без описания)'}\n\nЭкран ${innerWidth}×${innerHeight}, ${browser()}`;
-const canShare = !!navigator.share && matchMedia('(pointer: coarse)').matches;
-$('rShare').hidden = !canShare; $('rCopy').classList.toggle('main', !canShare);
-document.querySelectorAll('[data-report]').forEach(b => b.onclick = () => {
-  game = b.dataset.report; $('rGame').textContent = game; $('rText').value = drafts[game] || ''; $('rCopy').textContent = 'Скопировать'; dlg.showModal(); $('rText').focus();
-});
-$('rText').oninput = () => { drafts[game] = $('rText').value; $('rCopy').textContent = 'Скопировать'; };
-$('rShare').onclick = () => navigator.share({ text: report() }).catch(() => {});
+const device = () => `Экран ${innerWidth}×${innerHeight}, ${browser()}`;
+const report = () => `Ошибка: ${game}\n${$('rText').value.trim() || '(без описания)'}\n\n${device()}`;
+const calm = () => { $('rSend').textContent = 'Отправить'; $('rCopy').textContent = 'Скопировать'; $('rError').textContent = ''; };
+document.querySelectorAll('[data-report]').forEach(b => { b.onclick = () => { game = b.dataset.report; $('rGame').textContent = game; $('rText').value = drafts[game] || ''; calm(); $('report').showModal(); $('rText').focus(); }; });
+$('rText').oninput = () => { drafts[game] = $('rText').value; calm(); };
+$('rSend').onclick = async () => {
+  if (!$('rText').value.trim()) { $('rError').textContent = 'Напиши пару слов, что случилось.'; $('rText').focus(); return; }
+  $('rSend').disabled = true; $('rError').textContent = '';
+  try { await A.rpc('send_report', { p_game: game, p_body: $('rText').value, p_device: device() }, { guest: true }); $('rText').value = drafts[game] = ''; $('rSend').textContent = 'Отправлено, спасибо'; }
+  catch (e) { $('rError').textContent = why(e); }
+  $('rSend').disabled = false;
+};
 $('rCopy').onclick = async () => {
-  try { await navigator.clipboard.writeText(report()); $('rCopy').textContent = 'Скопировано, вставь в чат'; }
+  try { await navigator.clipboard.writeText(report()); $('rCopy').textContent = 'Скопировано'; }
   catch { $('rText').value = report(); $('rText').select(); $('rCopy').textContent = 'Скопируй выделенное вручную'; }
 };
-$('rClose').onclick = () => dlg.close();
+$('rClose').onclick = () => $('report').close();
 </script>
 </body>
 </html>
