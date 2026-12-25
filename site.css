@@ -99,6 +99,15 @@ dialog .link { margin-top: 8px; text-decoration-color: var(--edge); }
   .tile:last-child:nth-child(odd) .text { flex: 1; padding: 24px; justify-content: center; }
   .tile:last-child:nth-child(odd) .acts { margin-top: 0; }
 }
+/* Гостю видна одна плитка: растягиваем на всю ширину. */
+@media (min-width: 761px) {
+  .list.few .tile { grid-column: 1 / -1; flex-direction: row; align-items: stretch; }
+  .list.few .tile .cover { flex: 1.1; }
+  .list.few .tile .cover img { height: 100%; }
+  .list.few .tile .cover::after { inset: 0 -1px 0 70%; background: linear-gradient(90deg, transparent, var(--tile)); }
+  .list.few .tile .text { flex: 1; padding: 24px 32px; justify-content: center; }
+  .list.few .tile .acts { margin-top: 0; }
+}
 @media (max-width: 760px) {
   main { padding: 18px 16px 48px; }
   h1 { font-size: 19px; }

@@ -8,10 +8,10 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffb655'/%3E%3Cpath d='M12 9l11 7-11 7z' fill='%231a2138'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#1e2b4a">
 <meta property="og:title" content="Наши игры">
-<meta property="og:description" content="Четыре браузерные игры. Открывай и играй, скачивать ничего не нужно.">
+<meta property="og:description" content="Браузерные игры. Открывай и играй, скачивать ничего не нужно.">
 <meta property="og:image" content="https://mezhlichnostnoe.github.io/games/assets/share.jpg">
 <link rel="preload" href="assets/dela-cyr.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="site.css?v=4a6480004f">
+<link rel="stylesheet" href="site.css?v=04f406dcb3">
 </head>
 <body class="home">
 <header class="top">
@@ -28,7 +28,7 @@
   </div></div>
 </article>
 <main>
-<div class="list">
+<div class="list few">
 <article class="tile" style="--tile:#1b2350;--glow:#ffcf6b">
   <a class="cover" href="hush-hour/index.html?v=2" tabindex="-1" aria-hidden="true"><img src="covers/hush-hour.jpg" alt="" width="1040" height="611"></a>
   <div class="text">
@@ -38,7 +38,7 @@
     <div class="acts"><a class="play" href="hush-hour/index.html?v=2" aria-label="Играть: Тихий час">Играть</a><a href="hush-hour/index.html?v=2&amp;lang=en">На английском</a><button type="button" data-report="Тихий час, версия 2">Нашёл ошибку</button><button type="button" data-reset="hush-hour" hidden>Начать с нуля</button></div>
   </div>
 </article>
-<article class="tile" style="--tile:#1d5b3d;--glow:#d4f25c">
+<article class="tile" style="--tile:#1d5b3d;--glow:#d4f25c" data-private hidden>
   <a class="cover" href="anomaly-zoo/index.html?v=1" tabindex="-1" aria-hidden="true"><img src="covers/anomaly-zoo.jpg" alt="" width="1040" height="611"></a>
   <div class="text">
     <h2><a href="anomaly-zoo/index.html?v=1">Зоопарк аномалий</a></h2>
@@ -47,7 +47,7 @@
     <div class="acts"><a class="play" href="anomaly-zoo/index.html?v=1" aria-label="Играть: Зоопарк аномалий">Играть</a><a href="anomaly-zoo/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Зоопарк аномалий, версия 1">Нашёл ошибку</button><button type="button" data-reset="anomaly-zoo" hidden>Начать с нуля</button></div>
   </div>
 </article>
-<article class="tile" style="--tile:#4a1a63;--glow:#ff8cc6">
+<article class="tile" style="--tile:#4a1a63;--glow:#ff8cc6" data-private hidden>
   <a class="cover" href="cyberclub/index.html?v=1" tabindex="-1" aria-hidden="true"><img src="covers/cyberclub.jpg" alt="" width="1040" height="611"></a>
   <div class="text">
     <h2><a href="cyberclub/index.html?v=1">Киберклуб с нуля</a></h2>
@@ -56,7 +56,7 @@
     <div class="acts"><a class="play" href="cyberclub/index.html?v=1" aria-label="Играть: Киберклуб с нуля">Играть</a><a href="cyberclub/index.html?v=1&amp;lang=en">На английском</a><button type="button" data-report="Киберклуб с нуля, версия 1">Нашёл ошибку</button><button type="button" data-reset="cyberclub" hidden>Начать с нуля</button></div>
   </div>
 </article>
-<article class="tile" style="--tile:#0d4663;--glow:#ffd04a">
+<article class="tile" style="--tile:#0d4663;--glow:#ffd04a" data-private hidden>
   <a class="cover" href="magnet/index.html?v=1" tabindex="-1" aria-hidden="true"><img src="covers/magnet.jpg" alt="" width="1040" height="611"></a>
   <div class="text">
     <h2><a href="magnet/index.html?v=1">Магнитная рыбалка</a></h2>
@@ -105,9 +105,9 @@
 <div class="row"><button class="main" id="mGo">Сменить пароль</button><button type="button" id="mClose">Закрыть</button></div>
 </form>
 </dialog>
-<script src="account.js?v=7cd9f14ad6"></script>
+<script src="account.js?v=a383fc75bb"></script>
 <script>
-const GAMES = [{"id":"night-express","title":"Ночной экспресс","saves":["night-express."]},{"id":"hush-hour","title":"Тихий час","saves":["hush.v2"]},{"id":"anomaly-zoo","title":"Зоопарк аномалий","saves":["anomaly.v1"]},{"id":"cyberclub","title":"Киберклуб с нуля","saves":["club.v1"]},{"id":"magnet","title":"Магнитная рыбалка","saves":["magnet.bay.v1"]}];
+const GAMES = [{"id":"night-express","title":"Ночной экспресс","saves":["night-express."]},{"id":"hush-hour","title":"Тихий час","saves":["hush.v2"]},{"id":"anomaly-zoo","title":"Зоопарк аномалий","saves":["anomaly.v1"],"hidden":true},{"id":"cyberclub","title":"Киберклуб с нуля","saves":["club.v1"],"hidden":true},{"id":"magnet","title":"Магнитная рыбалка","saves":["magnet.bay.v1"],"hidden":true}];
 const $ = id => document.getElementById(id), A = window.SiteAccount, drafts = {};
 A.setGames(GAMES);
 const WHY = {
@@ -121,6 +121,8 @@ const make = (tag, text, on, cls) => { const e = document.createElement(tag); e.
 // Кто вошёл
 function who() {
   const s = A.session(), w = $('who'); w.replaceChildren();
+  // Скрытые игры (hidden в games.json) видят только админы.
+  const all = !!(s && s.admin); document.querySelectorAll('[data-private]').forEach(a => { a.hidden = !all; }); document.querySelector('.list').classList.toggle('few', !all);
   if (!s) { w.append(make('button', 'Войти', () => auth(false)), make('button', 'Регистрация', () => auth(true), 'solid')); return; }
   if (s.admin) { const a = make('a', 'Админка'); a.href = 'admin.html'; w.append(a); }
   const out = make('button', 'Выйти', async () => {

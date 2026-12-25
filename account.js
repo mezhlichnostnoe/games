@@ -101,6 +101,8 @@
   function toast(text) { const [h, r] = box(), t = document.createElement('div'); t.className = 't'; t.setAttribute('role', 'status'); t.textContent = text; r.append(t); setTimeout(() => h.remove(), 7000); }
 
   window.SiteAccount = { session, refresh, login, register, setPassword, logout, rpc, pull, pullAll, reset, NICK, setGames: l => { games = l; } };
+  // Скрытая игра по прямой ссылке открывается только админу. Это заслонка от случайных гостей, а не защита файлов.
+  if (here && here.hidden && !(session() && session().admin)) { document.documentElement.hidden = true; location.replace('../index.html'); return; }
   if (!here || !session()) return;
 
   // ---- внутри игры ----
