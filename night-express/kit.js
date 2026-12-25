@@ -1,6 +1,7 @@
 // Конструктор низкополигональных моделей: много простых тел → одна геометрия с цветом в вершинах (один вызов отрисовки).
 (function () {
   'use strict';
+  if (!Object.hasOwn) Object.hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k); // Safari до 15.4: на нём держатся sound.js и noise.js
   const T = window.THREE;
   const q = new T.Quaternion(), e = new T.Euler(), m = new T.Matrix4(), c = new T.Color();
   let seed = 7;

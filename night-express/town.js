@@ -48,8 +48,12 @@ window.Finds = g => {
       f.obj = add(puppet(def('rider' + f.role, () => M.rider(f.role)))); f.obj.position.set(x, 1.1, z); f.walk = 0;
     }
   }
-  // Поезд подъезжает: разложить добычу вокруг великана
+  // Поезд подъезжает: разложить добычу вокруг великана. Если такой спутник уже подсел по дороге, в городе ждёт другой
   function open() {
+    if (f && f.kind === 'guest' && g.S().riders.some(r => r.role === f.role)) {
+      const { x, y, z } = f.obj.position; town.remove(f.obj); f.objs = f.objs.filter(o => o !== f.obj); f.role = trip.pickRole(g.S().riders.map(r => r.role));
+      f.obj = add(puppet(def('rider' + f.role, () => M.rider(f.role)))); f.obj.position.set(x, y, z);
+    }
     if (!f || f.kind !== 'giant' || f.loot) return;
     f.loot = [['scrap', 2, 0.2], ['coal', 1, 1.0], ['crate', 1, 1.65], ['coal', 1, 2.3], ['scrap', 2, 2.95]].map(([kind, n, a]) => g.lay(kind, n, wx() + cos(a) * 4, f.z + sin(a) * 4));
   }
@@ -104,7 +108,7 @@ window.Finds = g => {
     let n = 0; for (const o of g.foes()) if (o.hp > 0 && hypot(o.x - wx(), o.z - f.z) < 6.5) { g.hurtFoe(o, 1e7); n++; }
     f.bell.rotation.x = 0.25; g.shake(1); g.slow(0.35); play('explode'); play('ram'); boom(wx(), 2, f.z, 300, '#ffd483'); burst(wx(), 0.6, f.z, 26, { color: '#6b6478', a: 0.8, b: 2.6, life: 1.1 }, 8);
     S.noise = max(0, S.noise - 35); for (let i = 0; i < min(5, Math.ceil(n / 2)); i++) g.dropLoot('scrap', wx(), f.z + 2.6);
-    big(n ? L(`Колокол накрыл тварей: ${n}`, `The bell crushed ${n}`) : L('Колокол упал. Стало тише', 'The bell fell. It is quieter now'), '#ffd483');
+    big(n ? L(`Колокол накрыл тварей: ${n}`, `Crushed by the bell: ${n}`) : L('Колокол упал. Стало тише', 'The bell fell. It is quieter now'), '#ffd483');
   }
 
   // Долго и шумно, зато монеты. Начатое не пропадает.
@@ -120,7 +124,7 @@ window.Finds = g => {
       }
       return L('Вскрываю сейф… Шумно!', 'Cracking the safe… It is loud!');
     }
-    return d < 9 ? f.k ? L(`Сейф вскрыт на ${Math.floor(f.k * 100)}%. Вернись и закончи`, `Safe is ${Math.floor(f.k * 100)}% open. Come back to finish`) : L('Сейф: стой рядом, пока не вскроешь', 'A safe: stand by it until it opens') : null;
+    return d < 9 ? f.k ? L(`Сейф вскрыт на ${Math.floor(f.k * 100)}%. Вернись и закончи`, `Lock picked: ${Math.floor(f.k * 100)}%. Come back to finish`) : L('Сейф: стой рядом, пока не вскроешь', 'A safe: stand by it until it opens') : null;
   }
 
   // Человек бежит за героем и замирает от страха, если рядом тварь.
@@ -138,7 +142,7 @@ window.Finds = g => {
     o.position.set(at.x - X, scared ? -0.25 : at.z > -4.3 ? 0.3 : 0, at.z); o.rotation.y = atan2(-dz, dx); for (const { o: leg, l } of o.limbs) leg.rotation.z = v ? sin(f.walk + l.ph) * l.amp : 0;
     if (scared || k > 9) g.edge('find', scared ? L('Страшно!', 'Help!') : L('Подожди!', 'Wait!'), at.x, 3, at.z, scared ? '#ff8a7a' : '#ffd48a');
     if (at.z > -5.4 && at.x > train.x - g.tail() - 1 && at.x < train.x + 2) aboard();
-    return scared ? L('Он боится. Отгони тварь рядом с ним', 'They are scared. Clear the beast nearby') : k > 9 ? L('Не убегай далеко: он отстал', 'Slow down: they fell behind') : L('Веди человека к поезду', 'Lead the survivor to the train');
+    return scared ? L('Он боится. Отгони тварь рядом с ним', 'They\'re scared. Kill the beast next to them') : k > 9 ? L('Не убегай далеко: он отстал', 'Slow down: they fell behind') : L('Веди человека к поезду', 'Lead the survivor to the train');
   }
   function aboard() {
     const o = f.obj; f.done = true; f.objs = f.objs.filter(q => q !== o); town.remove(o);

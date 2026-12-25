@@ -30,16 +30,37 @@
   .stat b { font-size: 19px; font-variant-numeric: tabular-nums; }
   .bar { width: 96px; height: 8px; margin-top: 5px; border-radius: 4px; background: #0009; overflow: hidden; }
   .bar i { display: block; height: 100%; width: 100%; background: #7fd39a; border-radius: 4px; }
+  /* Маленький поезд: паровоз и вагоны, каждый наполнен своей прочностью */
+  #cars { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: flex-end; gap: 3px; height: 22px; margin-top: 3px; }
+  #cars i { position: relative; width: 17px; height: 17px; border-radius: 3px; background: #060a14cc; box-shadow: 0 0 0 1.5px #ffffff3d; overflow: hidden; transition: margin .3s; }
+  #cars i b { position: absolute; left: 0; right: 0; bottom: 0; transition: height .15s; }
+  #cars i.loco { width: 27px; height: 20px; border-radius: 4px 11px 3px 3px; box-shadow: 0 0 0 1.5px #ffd483b0; }
+  #cars i.hurt { box-shadow: 0 0 0 2px #fff, 0 0 9px #ff6a5c; } #cars i.fire { box-shadow: 0 0 0 2px #ff8a3a, 0 0 11px #ff6a1a; animation: carfire .3s infinite alternate; }
+  #cars i.loose { animation: carloose .22s infinite alternate; } #cars i.gone { animation: cargone .45s forwards; }
+  #cars em { position: absolute; inset: 0; background: center / 12px no-repeat; opacity: .92; }
+  #cars .k-iron em { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M6 .6 11 2.4v3.4c0 3-2.2 4.8-5 5.8C3.200 10.600 1 8.800 1 5.800V2.400z' fill='%23101a2c'/%3E%3C/svg%3E"); }
+  #cars .k-guns em { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M4 11V5c0-2 1-3.600 2-4.600C7 1.400 8 3 8 5v6z' fill='%23101a2c'/%3E%3C/svg%3E"); }
+  #cars .k-smith em { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M1 1.500h7v3H6L5.600 11H3.400L3 4.500H1zM9 1.500h2v3H9z' fill='%23101a2c'/%3E%3C/svg%3E"); }
+  #cars .k-coal em { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 9 1 5l3-3.500 4 .5 3 3-.5 4L6 11z' fill='%23101a2c'/%3E%3C/svg%3E"); }
+  #cars .k-bank em { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Ccircle cx='6' cy='6' r='4.800' fill='%23101a2c'/%3E%3Cpath d='M6 3v6M4 6h4' stroke='%23ffd84a' stroke-width='1.500'/%3E%3C/svg%3E"); }
+  #cars .k-storm em { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M7.500.500 2 7h3.200L4 11.500 10 5H6.600z' fill='%23101a2c'/%3E%3C/svg%3E"); }
+  @keyframes carfire { to { box-shadow: 0 0 0 2px #ffd070, 0 0 14px #ff8a3a; } } @keyframes carloose { to { transform: translate(-3px, 1px) rotate(-7deg); box-shadow: 0 0 0 2px #ff5a4a, 0 0 12px #ff5a4a; } } @keyframes cargone { to { transform: translate(-26px, 16px) rotate(-50deg); opacity: 0; } }
   #hud .gap { flex: 1; }
   #hud button { width: 42px; height: 42px; border-radius: 50%; background: #0b1220aa; font-size: 16px; }
   #noise { top: 74px; left: 50%; transform: translateX(-50%); width: min(300px, 70vw); text-align: center; font-size: 13px; text-shadow: 0 2px 6px #000b; transition: opacity .4s; opacity: 0; }
   #noise .bar { width: 100%; }
-  #hint { left: 0; right: 0; bottom: max(34px, env(safe-area-inset-bottom)); text-align: center; font-size: 17px; padding: 0 24px; text-shadow: 0 2px 8px #000d; transition: opacity .4s; }
-  #big { left: 0; right: 0; top: 27%; text-align: center; font-size: clamp(30px, 9vw, 54px); font-weight: 800; text-shadow: 0 4px 24px #000c; opacity: 0; }
+  #hint { left: 0; right: 0; bottom: max(34px, env(safe-area-inset-bottom)); text-align: center; text-wrap: balance; font-size: 17px; padding: 0 24px; text-shadow: 0 2px 8px #000d; transition: opacity .4s; }
+  #big { left: 0; right: 0; top: 27%; padding: 0 16px; text-wrap: balance; line-height: 1.12; text-align: center; font-size: clamp(30px, 9vw, 54px); font-weight: 800; text-shadow: 0 4px 24px #000c; opacity: 0; }
+  #big small { display: block; margin-top: .3em; font-size: clamp(16px, .42em, 24px); font-weight: 700; line-height: 1.25; color: var(--ink); }
+  #big.rule { text-shadow: 0 2px 5px #000d, 0 0 22px #000c; } .film #big.rule { top: 13%; } @media (orientation: portrait) { body:not(.film) #big.rule { top: 35%; } }
+  /* В бою с боссом надписи стоят над ним, сразу под полосой его здоровья */
+  @media (orientation: portrait) { .duel #big { top: max(112px, 14%); font-size: clamp(24px, 7.2vw, 44px); } }
+  @media (max-height: 520px) { #big { top: max(24%, 108px); font-size: clamp(24px, 9vh, 38px); } }
   #title { left: 0; right: 0; top: 9%; text-align: center; transition: opacity .6s; opacity: 0; }
   .menu #title { opacity: 1; }
   .menu #big { top: 30%; font-size: 30px; }
-  #home { left: 0; right: 0; top: 25.5%; padding: 0 26px; text-align: center; font-size: 14px; line-height: 1.35; font-weight: 600; white-space: pre-line; color: #e6ecf8; text-shadow: 0 1px 3px #000, 0 0 10px #000c; opacity: 0; }
+  /* Справа под названием поднимается босс рейса (lurk.js), поэтому строка о доме слева, а на широком экране внизу */
+  #home { left: 24px; right: 38%; top: 25%; text-align: left; font-size: 14px; line-height: 1.35; font-weight: 600; white-space: pre-line; color: #e6ecf8; text-shadow: 0 1px 3px #000, 0 0 10px #000c; opacity: 0; }
   #home::first-line { font-size: 16px; font-weight: 800; color: var(--gold); }
   #title h1 { margin: 0; font-size: clamp(44px, 14vw, 92px); line-height: .95; font-weight: 900; text-shadow: 0 6px 34px #000a; }
   #title h1 span { color: var(--gold); display: block; }
@@ -75,7 +96,7 @@
   @media (orientation: landscape) {
     #depot { left: auto; top: 0; width: min(430px, 48vw); height: auto; border-radius: 18px 0 0 18px; }
     .menu #big { left: 50%; top: 12%; }
-  #home { left: 50%; top: 11%; }
+    #home { left: 24px; right: 52%; top: auto; bottom: 4%; text-align: center; }
   #title { right: 46%; top: 7%; } #title h1 { font-size: min(9vw, 15vh); }
     #start { left: 50%; bottom: 8vh; }
   }
@@ -94,16 +115,39 @@
   body.over #panel.on { animation: show .5s .3s both; } body.lost #panel.on { animation-delay: 1.3s; }
   @keyframes show { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }
     body:not(.over) #panel.on { background: #080d1ab8; }
-    @media (max-aspect-ratio: 1/1) and (max-height: 700px) { body.over #panel { padding-bottom: 3vh; } body.over #panel h2 { font-size: 30px; } body.over #panel p { font-size: 15px; } }
-    @media (min-aspect-ratio: 1/1) and (max-height: 500px) { body.over #panel { left: 46%; padding: 0 16px 20px; } body.over #panel h2 { font-size: 32px; } body.over #panel p { font-size: 15px; margin-bottom: 18px; } }
   #panel div { text-shadow: 0 2px 10px #000c; }
   #panel h2 { font-size: clamp(34px, 10vw, 60px); margin: 0 0 6px; }
-  #panel p { font-size: 17px; margin: 0 0 22px; line-height: 1.5; font-weight: 500; white-space: pre-line; }
+  #panel p { font-size: 17px; margin: 0 0 22px; line-height: 1.5; font-weight: 500; white-space: pre-line; text-wrap: balance; }
   #pCoins { font-size: 30px; font-weight: 800; color: var(--gold); margin: -10px 0 18px; }
-  #pCoins:empty { display: none; }
+  #pCoins:empty, #pMore:empty { display: none; }
+  /* Итоги рейса: карточка внизу, на широком экране справа, чтобы поезд был виден */
+  body.over #panel { padding: 0 14px max(4vh, 14px); }
+  body.over #panel > div { width: min(430px, 100%); padding: 16px 16px 20px; border-radius: 22px; background: #0c1424d6; box-shadow: 0 16px 44px #0009; }
+  body.over #panel h2 { font-size: clamp(27px, 8.2vw, 38px); line-height: 1.1; text-wrap: balance; }
+  body.over #panel p { font-size: 16px; line-height: 1.4; margin: 0 0 12px; }
+  body.over #pCoins { margin: 0 0 14px; } body.over #panel .main { padding: 16px 26px; } body.over #panel .alt { padding: 16px 20px; }
+  #pMore { display: grid; gap: 9px; margin-bottom: 14px; font-size: 15px; line-height: 1.35; font-weight: 500; }
+  .meter { position: relative; display: flex; height: 26px; border-radius: 9px; background: #050912; overflow: hidden; }
+  .meter i { height: 100%; animation: grow .8s 1.6s cubic-bezier(.2, .9, .3, 1) both; } .meter.foe i { background: linear-gradient(#ff7a68, #c93a34); }
+  .meter span { position: absolute; inset: 0; z-index: 1; line-height: 26px; font-weight: 800; font-size: 14px; text-shadow: 0 1px 3px #000, 0 0 5px #000; }
+  @keyframes grow { from { width: 0; } }
+  .legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; margin-top: -3px; } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+  .tip { padding: 8px 12px; border-radius: 12px; background: #ffffff14; text-wrap: balance; } .tip b { color: var(--gold); } .tip.good { background: #2f8a6740; } .tip.good b { color: #8ff0c4; }
+  .pay div { display: flex; justify-content: space-between; padding: 4px 6px; text-align: left; animation: payin .35s calc(.7s + var(--i) * .16s) both; } .pay b { color: var(--gold); font-variant-numeric: tabular-nums; }
+  @keyframes payin { from { opacity: 0; transform: translateX(-14px); } }
+  @media (max-aspect-ratio: 1/1) and (max-height: 700px) { body.over #panel { padding: 0 10px 10px; } body.over #panel > div { padding: 12px 12px 16px; } #pMore { font-size: 14px; gap: 7px; } body.over #pCoins { font-size: 25px; margin-bottom: 10px; } body.over #panel .main { padding: 14px 20px; font-size: 18px !important; } body.over #panel .alt { padding: 14px 16px; font-size: 17px !important; } }
+  @media (min-aspect-ratio: 1/1) { body.over #panel { left: auto; right: 0; width: min(470px, 54vw); align-items: center; padding: 0 16px; } }
+  @media (min-aspect-ratio: 1/1) and (max-height: 500px) { body.over #panel > div { padding: 10px 14px 15px; } body.over #panel h2 { font-size: 25px; } body.over #panel p { font-size: 14px; margin-bottom: 8px; } #pMore { font-size: 13.5px; gap: 6px; margin-bottom: 8px; } .tip { padding: 5px 10px; } .pay div { padding: 1px 6px; } .meter { height: 21px; } .meter span { line-height: 21px; font-size: 13px; } body.over #pCoins { font-size: 22px; margin-bottom: 9px; } body.over #panel .main, body.over #panel .alt { padding: 11px 20px; } }
   #stick { width: 116px; height: 116px; margin: -58px; border-radius: 50%; border: 2px solid #ffffff45; background: #ffffff10; display: none; }
   #stick i { position: absolute; left: 34px; top: 34px; width: 44px; height: 44px; border-radius: 50%; background: #ffffff90; }
   .tag { font-weight: 700; font-size: 14px; line-height: 1.25; text-align: center; white-space: pre; text-shadow: 0 1px 3px #000, 0 0 8px #000c; transform: translate(-50%, -50%); }
+  /* Манометр и вентиль: справа внизу над кнопкой «Пропустить», чтобы не закрывать ни поезд, ни мост */
+  #gauge { display: none; right: 12px; bottom: max(166px, calc(env(safe-area-inset-bottom) + 146px)); flex-direction: column; align-items: center; }
+  #gauge canvas { position: static; width: min(184px, 47vw, 28vh); height: auto; aspect-ratio: 1; filter: drop-shadow(0 10px 18px #000a); }
+  #gauge div { position: relative; width: 84px; height: 84px; margin-top: -14px; } #gauge svg { width: 100%; height: 100%; filter: drop-shadow(0 5px 6px #000a); }
+  #gauge small { position: absolute; left: 50%; top: 100%; transform: translate(-50%, -2px); font-size: 13px; font-weight: 800; letter-spacing: 1px; color: #ffe0a8; text-shadow: 0 1px 4px #000; }
+  #gauge.held svg { filter: drop-shadow(0 0 12px #ffb35c); } #gauge.full svg { filter: drop-shadow(0 0 14px #ffe08a); }
+  @media (max-height: 520px) { #gauge { flex-direction: row-reverse; bottom: 152px; } #gauge canvas { width: 41vh; } #gauge div { width: 66px; height: 66px; margin: 0 -8px 0 0; } .steam #big { right: 238px; } }
   #skip { right: 14px; bottom: max(96px, env(safe-area-inset-bottom)); display: none; pointer-events: auto; font: inherit; color: inherit; border: 0; cursor: pointer; padding: 12px 18px; border-radius: 22px; background: #0b1220b0; }
   #fork { left: 0; right: 0; top: 15%; display: none; justify-content: center; gap: 14px; padding: 0 14px; }
   #fork.on { display: flex; }
@@ -117,7 +161,7 @@
 <div id="vignette" class="ui"></div><div id="red" class="ui"></div>
 <div class="ui strip" style="top:0"></div><div class="ui strip" style="bottom:0"></div>
 <div id="hud" class="ui">
-  <div class="stat"><small id="tHull">Поезд</small><div class="bar"><i id="hull"></i></div></div>
+  <div class="stat"><small id="tHull">Поезд</small><div id="cars"></div></div>
   <div class="stat"><small id="tCoal">Уголь</small><b id="coal">0</b></div>
   <div class="stat"><small id="tScrap">Детали</small><b id="scrap">0</b></div>
   <div class="stat"><small id="tNight">Ночь</small><b id="night">1</b></div>
@@ -135,23 +179,33 @@
 </div>
 <div id="depot" class="ui"><header><span id="dTitle"></span><span id="dCoins"></span></header><div id="ups"></div><button id="dBack" class="main"></button></div>
 <div id="fork" class="ui"><button id="way1"></button><button id="way0"></button></div>
+<div id="gauge" class="ui"><canvas></canvas><div><svg viewBox="-50 -50 100 100"><circle r="37" fill="none" stroke="#7a2418" stroke-width="17"/><circle r="37" fill="none" stroke="#d8482f" stroke-width="12"/><path d="M-36 0H36M-18-31 18 31M18-31-18 31" stroke="#d8482f" stroke-width="9"/><circle r="12" fill="#c98a3a"/><circle r="7" fill="#ffe8b4"/></svg><small></small></div></div>
 <button id="skip" class="ui">Пропустить</button>
 <div id="stick" class="ui"><i></i></div>
 <div id="black" class="ui"></div>
-<div id="panel" class="ui"><div><h2 id="pTitle"></h2><p id="pText"></p><div id="pCoins"></div><div class="buttons"><button id="pBtn" class="main"></button><button id="pBtn2" class="alt"></button></div></div></div>
-<script src="lib/three.js?v=17827cdf06"></script>
-<script src="kit.js?v=17827cdf06"></script>
-<script src="models.js?v=17827cdf06"></script>
-<script src="extras.js?v=17827cdf06"></script>
+<div id="panel" class="ui"><div><h2 id="pTitle"></h2><p id="pText"></p><div id="pMore"></div><div id="pCoins"></div><div class="buttons"><button id="pBtn" class="main"></button><button id="pBtn2" class="alt"></button></div></div></div>
+<script src="lib/three.js?v=931c3ef846"></script>
+<script src="kit.js?v=931c3ef846"></script>
+<script src="models.js?v=931c3ef846"></script>
+<script src="extras.js?v=931c3ef846"></script>
 <!-- extras.js: временные модели, пока их нет в models.js -->
-<script src="sound.js?v=17827cdf06"></script>
-<script src="trip.js?v=17827cdf06"></script>
-<script src="town.js?v=17827cdf06"></script>
-<script src="yard.js?v=17827cdf06"></script>
-<script src="ads.js?v=17827cdf06"></script>
-<script src="meta.js?v=17827cdf06"></script>
-<script src="guide-pics.js?v=17827cdf06"></script>
-<script src="guide.js?v=17827cdf06"></script>
-<script src="main.js?v=17827cdf06"></script>
+<script src="sound.js?v=931c3ef846"></script>
+<script src="noise.js?v=931c3ef846"></script>
+<script src="score.js?v=931c3ef846"></script>
+<script src="roads.js?v=931c3ef846"></script>
+<script src="trip.js?v=931c3ef846"></script>
+<script src="town.js?v=931c3ef846"></script>
+<script src="yard.js?v=931c3ef846"></script>
+<script src="cars.js?v=931c3ef846"></script>
+<script src="lords.js?v=931c3ef846"></script>
+<script src="bosses.js?v=931c3ef846"></script>
+<script src="nights.js?v=931c3ef846"></script>
+<script src="lurk.js?v=931c3ef846"></script>
+<script src="shop.js?v=931c3ef846"></script>
+<script src="ads.js?v=931c3ef846"></script>
+<script src="meta.js?v=931c3ef846"></script>
+<script src="guide-pics.js?v=931c3ef846"></script>
+<script src="guide.js?v=931c3ef846"></script>
+<script src="main.js?v=931c3ef846"></script>
 </body>
 </html>

@@ -16,7 +16,171 @@
     return b.build();
   }
 
+  // Одна сетка на материал. Рисунок и выступы готовятся только при смене местности.
+  function include(b,mesh){
+    if(mesh){const a=mesh.attributes;b.parts.push({pos:a.position.array,nor:a.normal.array,col:a.color.array})}
+    return b;
+  }
+  function finish(s,g){return {solid:s.build(),glow:g.parts.length?g.build():null}}
+  function flap(b,col,a,c,d){
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute([...a,...c,...d,...d,...c,...a],3));
+    b.add(geo,col);
+  }
+  // Центр холки, масштаб наростов, половина ширины спины, центр одного глаза.
+  const marks={
+    walker:[-.14,1.54,.82,.41,.58,1.64,.17],runner:[-.11,1.01,.81,.32,.95,.99,.21],
+    brute:[-.36,2.75,1.9,1.13,1.29,2.37,.31],spitter:[-.28,1.32,.95,.49,.965,1.53,.344],
+    bomber:[-.12,1.59,.83,.52,.836,1,.185],flyer:[-.1,.17,.51,.22,.594,.121,.191],
+    shaman:[-.12,2.46,1.05,.48,.609,2.116,.191]
+  };
+  const coats8=[null,
+    ['#102339','#27517c','#438fb3','#a6e8ff','#efffff','#e0ffff'],
+    ['#180f1a','#38232b','#573430','#923d25','#ff9529','#ff5918'],
+    ['#10272c','#243631','#545d31','#899f37','#e9d899','#adff49'],
+    ['#15111e','#302336','#7f2945','#c3a882','#ffedbd','#ff4361']
+  ];
+  function costume(route,type){
+    const spec=marks[type],pal=coats8[route];if(!spec||!pal)return null;
+    const d=['walker','runner','brute'].includes(type)?Models.foe(type):Models.beast(type);
+    const [x,y,u,w,ex,ey,ez]=spec,[,base,mid,high,tip,fire]=pal;
+    const colors=pal.map(c=>new THREE.Color(c));
+    // Не трогаем цвет мешка плевуна, заряда подрывника и заклинаний шамана.
+    for(const mesh of [d.solid,d.limb,d.glow]){
+      const {color:c,position:p}=mesh.attributes;
+      for(let i=0;i<c.count;i+=3){
+        const a=(p.getX(i)+p.getX(i+1)+p.getX(i+2))/3,b=(p.getY(i)+p.getY(i+1)+p.getY(i+2))/3;
+        const light=(c.getX(i)+c.getY(i)+c.getZ(i))/3;
+        let ix=light<.011?0:light<.036?1:light<.12?2:light<.42?3:4;
+        if(mesh===d.glow){
+          if(Math.abs(a-ex)<.23*u&&Math.abs(b-ey)<.17*u)ix=route===4?0:5;
+          else if(['walker','runner','brute'].includes(type))ix=5;else continue;
+        }else if(mesh===d.solid){
+          if(route===4&&a>ex-.52*u&&b>ey-.38*u)ix=4;
+          else if(b>y+.11*u&&a<ex-.31*u)ix=Math.max(ix,3);
+          else if(route===2&&ix===2&&b<y)ix=1;
+        }
+        const col=colors[ix],f=.85+.25*Math.abs(mesh.attributes.normal.getY(i));
+        for(let j=i;j<i+3;j++)c.setXYZ(j,f*col.r,f*col.g,f*col.b);
+      }
+    }
+    const s=include(K(),d.solid),g=include(K(),d.glow);
+    const at=(a,b,c)=>[x+a*u,y+b*u,c*w];
+    // Ледяной гребень: три разных скола и длинная светлая грань.
+    if(route===1){
+      for(let i=-1;i<=1;i++){
+        const h=i===0?.81:.51;
+        s.cone(.21*u,h*u,4,i?high:tip,{x:x-.14*u,y:y+(h*.5-.16)*u,z:i*w*.58,rz:.49,rx:i*.6,sz:.72});
+        flap(g,fire,at(.02,-.05,i*.61),at(-.11,.04,i*.77),at(-.31,h-.24,i*.91));
+      }
+      for(const k of [-1,1])s.cone(.098*u,.44*u,3,high,{x,y:y-.27*u,z:k*w*.94,rx:PI+k*.28});
+    }
+        if(route===2){
+      // Расщеплённые шлаковые плиты. Излом продолжается на боку.
+      for(const k of [-1,1]){
+        s.cone(.31*u,.68*u,4,base,{x:x-.07*u,y:y+.071*u,z:k*w*.6,rx:k*.66,rz:.72,sx:1.36});
+        flap(g,fire,at(.18,.11,.13*k),at(-.11,.41,.67*k),at(-.29,.02,.61*k));
+        flap(g,tip,at(.12,.02,.6*k),at(-.22,.26,.95*k),at(-.02,-.12,1.17*k));
+        flap(g,fire,at(-.02,-.12,1.17*k),at(-.24,-.38,1.15*k),at(-.13,-.11,1.2*k));
+        g.cone(.092*u,.42*u,3,fire,{x:x-.23*u,y:y+.29*u,z:k*w*.54,rz:.59,rx:k*.24});
+      }
+      flap(g,'#fff299',at(.01,.14,0),at(-.39,.46,.15),at(-.13,.56,-.08));
+    }
+        if(route===3){
+      // Пара кривых сучьев с огоньками, ряска свисает с холки.
+      for(const k of [-1,1]){
+        s.cone(.154*u,.69*u,3,'#775539',{x:x-.13*u,y:y+.12*u,z:k*w*.61,rx:k*.69,rz:.49});
+        s.cone(.096*u,.43*u,3,high,{x:x-.14*u,y:y+.32*u,z:k*w*.83,rz:-.42,rx:k*.28});
+        g.cone(.11*u,.22*u,3,fire,{x:x-.042*u,y:y+.52*u,z:k*w*.93});
+        flap(s,high,at(.19,.05,.55*k),at(-.31,.16,.62*k),at(-.32,-.56,1.18*k));
+        flap(s,'#91b53c',at(.19,.05,.55*k),at(.13,-.38,1.24*k),at(-.21,.08,.78*k));
+      }
+      flap(s,mid,at(.18,0,-.64),at(.18,0,.64),at(-.83,.2,0));
+    }
+        if(route===4){
+      // Лицо спрятано в костяной маске. Две прорези, бивни, разорванный вымпел.
+      for(const k of [-1,1]){
+        s.cone(.153*u,.48*u,3,tip,{x:ex-.105*u,y:ey-.21*u,z:k*ez,rx:PI+k*.36,rz:.21});
+        s.cone(.11*u,.73*u,3,high,{x:x-.05*u,y:y+.16*u,z:k*w*.81,rx:k*.77,rz:.91});
+        for(let i=0;i<2;i++)flap(s,i?'#bf384c':mid,at(.1,.06,.68*k),at(-.34,.21-i*.24,.58*k),at(-.78+i*.18,.39-i*.67,1.05*k));
+        flap(s,tip,at(.04,.05,.83*k),at(-.11,-.56,1.05*k),at(-.15,.04,.94*k));
+      }
+      s.cone(.11*u,.7*u,3,tip,{x:x-.24*u,y:y+.12*u,rz:.92});
+    }
+    // Сжимаем только новые выступы, не смещая корпус, глаза и опоры.
+    d.solid.computeBoundingBox();d.glow.computeBoundingBox();
+    const bounds=d.solid.boundingBox.union(d.glow.boundingBox),top=bounds.max.y;
+    let peak=y;
+    for(const b of [s,g])for(const p of b.parts.slice(1))for(let i=1;i<p.pos.length;i+=3)peak=Math.max(peak,p.pos[i]);
+    const scale=Math.min(1,(top-y)/(peak-y||1));
+    for(const b of [s,g])for(const p of b.parts.slice(1))for(let i=0;i<p.pos.length;i+=3){
+      if(p.pos[i+1]>y)p.pos[i+1]=y+(p.pos[i+1]-y)*scale;
+      for(const j of [0,2]){const axis=j?'z':'x';p.pos[i+j]=Math.min(bounds.max[axis],Math.max(bounds.min[axis],p.pos[i+j]))}
+    }
+    const def=finish(s,g);
+    def.solid.computeVertexNormals();def.glow.computeVertexNormals();
+    return {...d,...def};
+  }
+
   window.Models = {
+    skin(route,type){return route<=4?costume(route,type):null},
+    dress(id,loc){
+      const s=K(),g=K(), spec={coal:[7.5,3.4,5.5,0],shop:[7,3.6,5,2.58],forge:[7.5,3.5,5.5,1.29],depot:[8,4,5.5,1.54]}[id];
+      if(!spec||!['snow','burn','swamp','dead'].includes(loc))return null;
+      const [w,h,d,r]=spec,coal=id==='coal',forge=id==='forge',z=d/2+(coal?.5:forge?.42:.63);
+      const e=h+(coal?.162:forge?.37:.2),peak=forge?-1.45:0,L=forge?4.9:w+.79;
+      if(loc==='snow'){
+        if(coal)s.box(L,.2,2*z,'#dff6ff',{y:h+.61,rx:.121});
+        else{
+          for(const k of [-1,1])s.box(L,.2,Math.hypot(z,r)+.1,'#dff6ff',{x:peak,y:e+r/2+.12,z:k*z/2,rx:k*Math.atan2(r,z)});
+          if(forge)s.box(3,.17,2*z-.15,'#c1deeb',{x:2.47,y:e+.05});
+        }
+        if(id==='depot')s.cone(2.06,1.49,4,'#e8faff',{y:7.19,z:1.79,ry:PI/4});
+        for(let j=-6;j<=6;j++){
+          if(Math.abs(j)<2)continue;
+          const x=j*w/13,l=.23+.17*((j+6)*7%5);
+          s.cone(.141,l,4,'#a8e2fd',{x,y:e-l/2+.07,z,rx:PI});
+          s.rock(.33,'#f4fdff',{x,y:e+.091,z,sy:.58,sx:1.42});
+        }
+      }else if(loc==='burn'){
+        for(let j=-4;j<=4;j++){
+          const x=j*w*.109,y=e+.22+(j%3)*.11;
+          s.box(.47,.32,1.57,'#261e24',{x,y,z:z-.47,rx:.35,ry:.12*j});
+          if(j%2)g.box(.092,.08,1.3,'#ff661d',{x,y:y+.16,z:z-.44,rx:.35});
+        }
+        for(const k of [-1,1]){
+          s.box(2.07,.27,.13,'#442926',{x:k*w*.327,y:1.92,z:d/2+.31,rz:k*.45});
+          for(let i=0;i<3;i++)s.cone(.23,1.6+.28*i,4,'#342429',{x:k*(w/2-.36*i),y:e+.41,z:z-1.38,rz:k*(.43-.34*i)});
+        }
+      }else if(loc==='swamp'){
+        for(let i=0;i<9;i++){
+          const x=(i-4)*w*.11;
+          s.rock(.56,i%2?'#526633':'#739033',{x,y:e+.16,z:z-.19,sx:1.47,sy:.66});
+          if(i===4)continue;
+          s.cone(.185,.86+(i%3)*.39,4,'#809734',{x,y:e-.42,z:z+.045,rx:PI,rz:.15*Math.sin(i)});
+        }
+        for(const k of [-1,1])for(let j=0;j<3;j++){
+          const x=k*(w*.46-.16*(j%2)),y=e-.64-j*.87;
+          s.box(.12,1.09,.12,'#44531f',{x,y,z:z-.22,rz:k*(j%2?.29:-.29)});
+          flap(s,'#a4bd44',[x,y,z-.22],[x+.42*k,y+.12,z],[x+k*.28,y-.42,z+.17]);
+          g.cone(.11,.23,4,'#d5ff71',{x,y:y-.41,z:z-.19});
+        }
+      }else{
+        for(const k of [-1,1]){
+          const x=k*w*.323;
+          for(let i=0;i<3;i++)s.box(.36,1.51,.12,i%2?'#6d4850':'#422f42',{x:x+k*(i*.37-.18),y:1.93+.07*i,z:d/2+.31,rz:k*(i-1)*.15});
+          s.box(1.63,.15,.11,WOOD,{x,y:1.87,z:d/2+.41,rz:k*.57});
+          // Паутина под углами крыши.
+          const a=w/2, thread=(x,y,len,ang)=>s.box(.034,len,.038,'#cbbad2',{x:k*(a-x),y:e-y,z:z+.04,rz:-k*ang});
+          for(let i=0;i<4;i++){
+            const t=i*PI/6;
+            thread(.92*Math.sin(t),.92*Math.cos(t),1.84,t);
+            if(i<3)for(const R of [.83,1.72])thread(.966*R*Math.sin(t+.262),.966*R*Math.cos(t+.262),.52*R,t+1.833);
+          }
+        }
+      }
+      return finish(s,g);
+    },
     loco() {
       const s=K(),g=K(), wine='#922f2b', brass='#fab95d', enamel='#2c4251';
       const drum=(x,y,z,r,len,col,num=12,b=s)=>b.cyl(r,r,len,num,col,{x,y,z,rz:PI/2});
@@ -668,7 +832,8 @@
       }
       return {solid:s.build(),glow:g.build(),limb:l.build(),limbs};
     },
-    boss(n=0) {
+    bossHurt(n){return Models.boss(n,true)},
+    boss(n=0,wounded=false) {
       const s=K(),g=K(),l=K(),limbs=[];
       const pelt='#21182f', mane='#473056', ash='#795677', bone='#e2bfa1', tip='#ffe0a2';
       const hot='#ff502d', eye='#fff067', black='#100e1e';
@@ -695,9 +860,30 @@
         s.cone(.16,.69,5,tip,{x:3.08,y:3.15,z:k*.88,rz:PI-.15});
         s.cone(.52,1.86,5,ash,{x:1.23,y:5.06,z:k*1.26,rx:k*.72,rz:.97});
         s.cyl(.28,.47,1.83,7,bone,{x:1.55,y:5.65,z:k*1.27,rx:k*.78,rz:.81});
+        if(wounded&&k===(n%2?-1:1)){
+          s.cyl(.29,.38,.51,6,'#563341',{x:.99,y:6.06,z:k*1.67,rz:.71,rx:k*.17});
+          g.cyl(.23,.27,.1,6,'#fff2a5',{x:.84,y:6.25,z:k*1.71,rz:.71,rx:k*.17});
+          for(let j=0;j<3;j++)s.cone(.108,.33+j*.12,4,bone,{x:.69+j*.13,y:6.31,z:k*(1.56+.12*j),rz:.84-j*.2});
+        }else{
         s.cone(.319,1.82,6,tip,{x:.51,y:6.55,z:k*1.78,rx:k*.17,rz:.71});
         s.cone(.227,1.12,6,bone,{x:1.25,y:6.5,z:k*1.87,rx:k*.51,rz:-.21});
+        }
+        if(wounded){
+          // Раскрытая пластина на плече и горячая сердцевина под ней.
+          const color=['#ff8d38','#8dffff','#ffed63','#dbff6a','#ff76dd'][n];
+          s.rock(.85,black,{x:.26,y:4.13,z:k*2.14,sy:1.2,sz:.32});
+          g.rock(.52,color,{x:.27,y:4.17,z:k*2.39,sy:1.23,sz:.17,rz:-.56});
+          for(let i=0;i<5;i++){
+            const a=i*1.256+n*.32;
+            const ray=(t,r)=>[.27+r*Math.cos(t),4.17+r*Math.sin(t),k*(2.52-r*.17)];
+            flap(g,color,ray(a-.28,.4),ray(a+.28,.4),ray(a+.14,1.48));
+            s.cone(.28,.97,4,i%2?ash:mane,{x:.27+.82*Math.cos(a),y:4.17+.85*Math.sin(a),z:k*2.27,rx:k*.38,rz:a-1.21});
+          }
+          g.box(1.62,.17,.15,color,{x:2.41,y:4.91,z:k*1.15,rz:-.89,ry:-k*.16});
+          g.box(.79,.13,.14,color,{x:2.27,y:5.34,z:k*.83,rz:.23,ry:-k*.52});
+        }
         for(let j=0;j<4;j++){
+          if(wounded&&j===1)continue;
           const x=.52-.52*j,y=4.5-j*.44,z=k*(1.63-.062*j);
           s.rock(.82,j%2?mane:ash,{x,y,z,sx:1.59,sy:.48,sz:.72,rz:.32});
           g.rock(.45,hot,{x:x+.34,y:y-.09,z:z+k*.498,sx:1.54,sy:.18,sz:.18,rz:.42});

@@ -60,9 +60,9 @@ window.Yard = g => {
     const show = !quiet && !Meta.depot && !fresh.length, role = ROLES[pick], h = at[role], live = h.lit.visible, tall = innerWidth < innerHeight;
     spot.visible = show; spot.position.set(h.x, 3.2, h.z + 2.5); spot.material.color.set(live ? '#ffc46b' : '#bcd6ff'); spot.material.opacity = Math.min(1, turn * 2, (5 - turn) * 2) * (live ? 0.75 : 0.5);
     note.style.opacity = show ? Math.max(0, Math.min(1, turn * 3, (5 - turn) * 3)) : 0;
-    const str = `${WHOSE[role]}${live ? '' : L(': пусто', ': empty')}\n${live ? L(`В начале рейса даёт ${GIVES[role]}`, `Gives ${GIVES[role]} at the start of a run`) : L(`Довези его до победы: будет давать ${GIVES[role]}`, `Bring them to victory: they will give ${GIVES[role]}`)}`;
+    const str = `${WHOSE[role]}${live ? '' : L(': пусто', ': empty')}\n${live ? L(`В начале рейса даёт ${GIVES[role]}`, `Gives ${GIVES[role]} at the start of a run`) : L(`Довези его до победы: будет давать ${GIVES[role]}`, `Finish a run with them to start each run with ${GIVES[role]}`)}`;
     if (str !== said) note.textContent = said = str;
-    if (show && tall) ROLES.forEach((r, i) => tag('yard' + r, trip.ROLES[r].name, at[r].x, 7.4, at[r].z, at[r].lit.visible ? '#ffd9a0' : i === pick ? '#dfe9ff' : '#8fa0bd'));
+    if (show && tall && innerHeight > 700) ROLES.forEach((r, i) => tag('yard' + r, trip.ROLES[r].name, at[r].x, 7.4, at[r].z, at[r].lit.visible ? '#ffd9a0' : i === pick ? '#dfe9ff' : '#8fa0bd'));
   }
   // Касание дома в меню
   function touch(x, y, toScreen) {
