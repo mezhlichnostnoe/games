@@ -9,15 +9,15 @@ window.Meta = (() => {
   // power: здоровье тварей, bossHp: здоровье босса, calm: во сколько раз реже стая лезет в ночь босса, strong: во сколько раз живучее сильный босс (обычно вдвое), coin: множитель монет, special: доли особых тварей в волне.
   // boss: кто ждёт в последнюю ночь. Его приёмы и тело в bosses.js и lords.js, lives: сколько раз его надо победить. В бесконечном боссы сменяются по кругу.
   const LEVELS = [
-    { name: L('Тихая ветка', 'Quiet Line'), home: 'forest', locs: ['forest', 'snow', 'burn'], power: 1, bossHp: 1800, coin: 1, special: {}, tint: [1, 1, 1],
+    { name: L('Тихая ветка', 'Quiet Line'), home: 'forest', locs: ['forest', 'snow', 'burn', 'swamp'], power: 1, bossHp: 1800, coin: 1, special: {}, tint: [1, 1, 1],
       boss: { name: L('Вожак', 'The Alpha') }, foes: L('бродяги, бегуны, громилы', 'Walkers, runners and brutes') },
-    { name: L('Ледяной перегон', 'Frozen Stretch'), home: 'snow', locs: ['snow', 'forest', 'burn'], power: 1.45, bossHp: 2200, coin: 1.5, special: { spitter: 0.11 }, tint: [0.8, 1.05, 1.35],
+    { name: L('Ледяной перегон', 'Frozen Stretch'), home: 'snow', locs: ['snow', 'forest', 'burn', 'swamp'], power: 1.45, bossHp: 2200, coin: 1.5, special: { spitter: 0.11 }, tint: [0.8, 1.05, 1.35],
       boss: { name: L('Ледяной великан', 'The Frost Giant') }, foes: L('новые: ледяные плевуны, замораживают модули', 'New: frost spitters that freeze modules') },
-    { name: L('Горелая линия', 'Scorched Line'), home: 'burn', locs: ['burn', 'snow', 'swamp'], power: 2.15, strong: 1.6, bossHp: 3200, coin: 2.1, special: { bomber: 0.16, spitter: 0.06 }, tint: [1.35, 0.9, 0.8],
+    { name: L('Горелая линия', 'Scorched Line'), home: 'burn', locs: ['burn', 'snow', 'swamp', 'dead'], power: 2.15, strong: 1.6, bossHp: 3200, coin: 2.1, special: { bomber: 0.16, spitter: 0.06 }, tint: [1.35, 0.9, 0.8],
       boss: { name: L('Пепельный змей', 'The Ash Wyrm') }, foes: L('новые: подрывники, взрываются у вагонов', 'New: bombers that explode on contact') },
-    { name: L('Гиблые топи', 'Drowned Marsh'), home: 'swamp', locs: ['swamp', 'burn', 'dead'], power: 3.8, bossHp: 4300, coin: 2.9, special: { flyer: 0.18, bomber: 0.07 }, tint: [0.85, 1.25, 0.9],
+    { name: L('Гиблые топи', 'Drowned Marsh'), home: 'swamp', locs: ['swamp', 'burn', 'dead', 'snow'], power: 3.8, calm: 0.87, bossHp: 4300, coin: 2.9, special: { flyer: 0.18, bomber: 0.07 }, tint: [0.85, 1.25, 0.9],
       boss: { name: L('Болотник', 'The Mire Lord') }, foes: L('новые: летуны, садятся на модули', 'New: flyers that perch on modules') },
-    { name: L('Мёртвый край', 'Dead Lands'), home: 'dead', locs: ['dead', 'swamp', 'snow'], power: 3.2, calm: 1.6, strong: 1, bossHp: 4400, coin: 4, special: { shaman: 0.07, bomber: 0.07, flyer: 0.07, spitter: 0.06 }, tint: [1.15, 0.85, 1.4],
+    { name: L('Мёртвый край', 'Dead Lands'), home: 'dead', locs: ['dead', 'swamp', 'snow', 'burn'], power: 3.2, calm: 1.6, strong: 1, bossHp: 4400, coin: 4, special: { shaman: 0.07, bomber: 0.07, flyer: 0.07, spitter: 0.06 }, tint: [1.15, 0.85, 1.4],
       boss: { name: L('Хозяин Мглы', 'Lord of the Dark'), lives: 2 }, foes: L('новые: шаманы, прикрывают стаю щитом', 'New: shamans that shield the pack') },
     { name: L('Бесконечный путь', 'Endless Track'), endless: true, home: 'forest', locs: ['forest', 'snow', 'burn', 'swamp', 'dead'], power: 2, bossHp: 3700, coin: 2.5, special: { shaman: 0.05, bomber: 0.06, flyer: 0.06, spitter: 0.06 }, tint: [1, 1, 1.1],
       boss: { name: L('Вожак', 'The Alpha') }, foes: L('все твари, каждая ночь труднее прошлой', 'Every beast, each night harder than the last') },

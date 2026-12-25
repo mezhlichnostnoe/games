@@ -159,7 +159,7 @@
     // Винтовка над верстаком: готовые части настоящие, остальные голубым чертежом
     const gunNode = new T.Group(); gunNode.position.set(0, 1.95, -1.25); gunNode.scale.setScalar(1.5); at.rifle.node.add(gunNode);
     const gunHalo = halo('#7fe6ff', 3.4, 0.25); gunHalo.position.set(0, 1.95, -1.3); at.rifle.node.add(gunHalo);
-    const defs = {}, partsOf = lvl => defs[lvl] || (defs[lvl] = rifle(lvl));
+    let flagsDef = null; const defs = {}, partsOf = lvl => defs[lvl] || (defs[lvl] = rifle(lvl));
     let gun = null; // { lvl, parts: [{ real, ghost, grow }] }
     function layGun(lvl) {
       if (gun && gun.lvl === lvl) return; if (gun) for (const p of gun.parts) gunNode.remove(p.real, p.ghost);
@@ -190,7 +190,7 @@
       clearSale(); const s = S(), n = s.wagons, full = n >= CAR_X.length; if (full && plainAt() < 0) return; s.offer = s.offer || cars.offer();
       at.wagon.x = full ? -13 : min(-13, g.STOP - g.tail() - 2.3); at.wagon.node.position.x = at.wagon.x;
       sale = { kind: s.offer, full, gap: full ? 0 : 40, obj: null, x: at.wagon.x - 4.9 }; if (full) return;
-      const o = sale.obj = new T.Group(); o.add(model(cars.body(s.offer)), model(flags())); for (const w of g.wheels) { const q = new T.Mesh(g.wheelGeo(w.r), g.solidMat); q.position.set(w.x, w.y, w.z); q.r = w.r; q.castShadow = true; o.add(q); }
+      const o = sale.obj = new T.Group(); o.add(model(cars.body(s.offer)), model(flagsDef || (flagsDef = flags()))); for (const w of g.wheels) { const q = new T.Mesh(g.wheelGeo(w.r), g.solidMat); q.position.set(w.x, w.y, w.z); q.r = w.r; q.castShadow = true; o.add(q); }
       o.position.set(sale.x - sale.gap, 0.3, 0); town.add(o);
     }
     // Поезд встал: мастера на местах, вагон выкатывают

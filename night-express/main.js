@@ -366,6 +366,7 @@
   // У каждого рейса свой босс (bosses.js), в бесконечном они сменяются по кругу. Вожак рисуется вместе со стаей, wolf[1]: он же после половины здоровья.
   const wolf = [drawKit(M.boss(0), 2)]; Object.assign(FOE.boss, wolf[0]);
   let lordAt = 0;
+  const LAIR = ['forest', 'snow', 'burn', 'swamp', 'dead']; // чья земля: в ночь босса тоннель выводит сюда
   function castBoss(night) {
     lords.cast(lordAt = lvl.endless ? (Math.ceil(night / NIGHTS) - 1) % 5 : Meta.index);
     if (wolf[1] === undefined) { const def = ask('bossHurt', 0); wolf[1] = def ? drawKit(def, 2) : null; }
@@ -469,7 +470,7 @@
   const puffMesh = new T.InstancedMesh(new T.IcosahedronGeometry(0.5, 0), new T.MeshLambertMaterial({ transparent: true, opacity: 0.62, depthWrite: false }), PUFFS);
   const sparkMesh = new T.InstancedMesh(new T.OctahedronGeometry(0.5), new T.MeshBasicMaterial({ fog: false }), PUFFS);
   for (const im of [puffMesh, sparkMesh]) { im.frustumCulled = false; im.count = 0; for (let i = 0; i < PUFFS; i++) im.setColorAt(i, tmpC.set('#fff')); scene.add(im); }
-  function puff(x, y, z, o = {}) { if (puffs.length < 400) puffs.push({ x, y, z, vx: 0, vy: 1, vz: 0, t: 0, life: 1, a: 0.3, b: 1.4, color: '#8d9ab3', spark: false, g: 0, ...o }); }
+  function puff(x, y, z, o = {}) { if (puffs.length < 400) puffs.push({ x, y, z, vx: 0, vy: 1, vz: 0, t: 0, life: 1, a: 0.3, b: 1.4, color: '#8d9ab3', spark: false, g: 0, r: R(6.28), tone: R(0.86, 1.16), ...o }); }
   function burst(x, y, z, n, o, force = 3) { for (let i = 0; i < n; i++) { const a = R(6.28); puff(x, y, z, { vx: cos(a) * R(force), vz: sin(a) * R(force), vy: R(0.3, force), life: R(0.35, 0.8), ...o }); } }
   function drawPuffs(dt) {
     let a = 0, b = 0;
@@ -480,7 +481,7 @@
       if (p.y < 0.05 && p.g) { p.y = 0.05; p.vy *= -0.4; }
       const k = p.t / p.life, s = lerp(p.a, p.b, k) * (k > 0.7 ? (1 - k) / 0.3 : 1), im = p.spark ? sparkMesh : puffMesh, n = p.spark ? b++ : a++;
       if (n >= PUFFS) continue;
-      put(im, n, p.x, p.y, p.z, p.t * 2 + i, s); im.setColorAt(n, tmpC.set(p.color));
+      tmpM.compose(tmpV.set(p.x, p.y, p.z), tmpQ.setFromEuler(tmpE.set(p.r * 3, p.r + p.t * 1.6, 0)), tmpS.set(s, p.spark ? s : s * 0.86, s)); im.setMatrixAt(n, tmpM); tmpC.set(p.color); if (!p.spark) tmpC.multiplyScalar(p.tone); im.setColorAt(n, tmpC);
     }
     puffMesh.count = min(a, PUFFS); sparkMesh.count = min(b, PUFFS);
     for (const im of [puffMesh, sparkMesh]) { im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
@@ -621,7 +622,7 @@
   const restart = () => fade(depart);
   const toMenu = depot => fade(() => { paused = false; syncSound(); reset(); go('menu'); Meta.openDepot(depot); });
   function go(next) {
-    mode = next; modeT = 0;
+    mode = next; modeT = 0; if (next !== 'drive') lurk.unwatch();
     document.body.classList.toggle('menu', next === 'menu'); document.body.classList.toggle('over', next === 'end' || next === 'lost'); document.body.classList.toggle('lost', next === 'lost');
     $('panel').classList.remove('on'); document.body.classList.remove('duel');
     film(['arrive', 'dawn'].includes(next));
@@ -629,11 +630,12 @@
     if (next === 'menu') tune('menu', 'drive'); else if (next === 'drive' || next === 'arrive') tune('road', 'drive'); else if (next === 'dawn') tune('dawn', 'none'); else if (next !== 'end' || !window.Sound || !(window.Sound.scenes || []).includes('dawn')) snd('scene', { raid: 'town', chase: 'night', end: 'none', lost: 'none' }[next]);
     if (next === 'drive') { setupRoad(); if (bossNight(S.night)) { score('prepare', TUNES[lordAt]); score('prepare', 'win'); } else score('prepare', 'dawn'); }
     if (next === 'dawn') score('play', bossNight(S.night) ? 'win' : 'dawn'); else if (next === 'menu') score('play', 'menu'); else if (next === 'drive' || next === 'end') score('settle'); else score('stop', next === 'lost' ? 1.5 : 0.6); // рассвет доигрывает уже в дороге
+    if (next === 'arrive' || next === 'dawn') melt();
     if (next === 'arrive') { cars.calm(); finds.open(); clearRoad(); for (const f of foes) hurtFoe(f, 1e9); play('horn'); play('brake'); nights.omen(); }
     if (next === 'raid') {
       // away: герой появляется у кабины, поэтому уехать можно, только если он от неё отходил.
       Object.assign(S, { noise: 0, horde: false, spawnT: 5, delivered: 0, search: null, board: 0, away: false });
-      Object.assign(hero, { x: townX + 7.2, z: -4.6, rot: PI / 2, hp: 5, vx: 0, vz: 0, safe: 0 });
+      Object.assign(hero, { x: townX + 7.2, z: -4.6, rot: PI / 2, hp: 5, vx: 0, vz: 0, safe: 0, cold: 0 });
       hint(L('Собери уголь: без него поезд не тронется', 'Gather coal: the train won\'t move without it')); play('arrive'); shop.arrive();
     }
     if (next === 'chase') {
@@ -692,7 +694,7 @@
   }
   const addNoise = n => { S.noise = min(100, S.noise + n * (1 - 0.09 * lv('quiet'))); };
   // Ледяной сгусток: летит в модуль или в героя
-  const iceMat = new T.MeshBasicMaterial({ color: '#a8ecff', fog: false }), iceGeo = new T.OctahedronGeometry(0.34), blockMat = new T.MeshBasicMaterial({ color: '#a8ecff', transparent: true, opacity: 0.5, depthWrite: false }), gooMat = new T.MeshBasicMaterial({ color: '#b4f04a', fog: false }), slimeMat = new T.MeshBasicMaterial({ color: '#8fd03a', transparent: true, opacity: 0.62, depthWrite: false });
+  const iceMat = new T.MeshBasicMaterial({ color: '#a8ecff', fog: false }), iceGeo = new T.OctahedronGeometry(0.34), blockGeo = new T.IcosahedronGeometry(1.05, 0), blockMat = new T.MeshBasicMaterial({ color: '#a8ecff', transparent: true, opacity: 0.5, depthWrite: false }), gooMat = new T.MeshBasicMaterial({ color: '#b4f04a', fog: false }), slimeMat = new T.MeshBasicMaterial({ color: '#8fd03a', transparent: true, opacity: 0.62, depthWrite: false });
   // kind 'goo': тина Болотника. Работает как лёд, но зелёная
   function spit(f, slot, kind) {
     const obj = new T.Mesh(iceGeo, kind ? gooMat : iceMat); if (kind) obj.scale.setScalar(1.7); scene.add(obj);
@@ -701,8 +703,10 @@
   function freeze(i, sec, kind) {
     const m = slots[i]; if (!m || m.warm > 0) return;
     m.ice = max(m.ice || 0, sec); m.goo = !!kind; play(kind ? 'crack' : 'ice'); burst(train.x + SLOTS[i], ROOF + 1, 0, 8, { spark: true, color: kind ? '#c8ff5a' : '#c8f6ff', a: 0.25, b: 0.04, g: 7 }, 4);
-    if (!m.block) { m.block = new T.Mesh(new T.IcosahedronGeometry(1.05, 0), blockMat); m.block.position.y = 0.8; m.obj.add(m.block); } m.block.material = kind ? slimeMat : blockMat;
+    if (!m.block) { m.block = new T.Mesh(blockGeo, blockMat); m.block.position.y = 0.8; m.obj.add(m.block); } m.block.material = kind ? slimeMat : blockMat;
   }
+  // Рассвет и станция: лёд и слизь сходят с пушек сразу, глыба под солнцем не стоит
+  function melt() { slots.forEach((m, i) => { if (!m) return; m.jam = 0; if (m.ice > 0) { m.ice = 0; burst(train.x + SLOTS[i], ROOF + 1, track(train.x + SLOTS[i]), 9, { spark: true, color: m.goo ? '#c8ff5a' : '#c8f6ff', a: 0.28, b: 0.04, g: 8, vx: train.v }, 4); } if (m.block) { m.obj.remove(m.block); m.block = null; } }); }
   function moveBolts(dt) {
     for (const b of S.bolts) {
       b.k += dt / 0.8; const k = min(1, b.k), train3 = b.slot !== undefined, tx = train3 ? train.x + SLOTS[b.slot] : b.tx, ty = train3 ? ROOF + 0.8 : 0.6, tz = train3 ? 0 : b.tz;
@@ -777,8 +781,9 @@
     townX = x - 1000;
     // Большой завал виден за 80 м, поэтому засада раньше: сначала твари, потом куча на рельсах
     const far = Meta.index ? 16 : 0; addRoad('mail', x + 75, k); S.ambush = x + (far ? 50 : 85); addRoad('wall', x + 150 + far); addRoad('mail', x + 178 + far, -k);
-    // Перед боссом стрелка решает, с кем драться: обычный или вдвое крепче и дороже.
-    fork = { x: x + 235 + far, ways: lvl.locs.filter(id => id !== S.loc).sort(() => R() - 0.5).slice(0, 2), boss: bossNight(S.night), pick: 0, set: false, dark: 0 };
+    // Перед боссом стрелка решает, с кем драться: обычный или вдвое крепче и дороже. Оба пути ведут в его логово, поэтому раньше его землю не предлагаем.
+    const den = LAIR[lordAt], boss = bossNight(S.night);
+    fork = { x: x + 235 + far, ways: boss ? [den, den] : lvl.locs.filter(id => id !== S.loc && id !== den).sort(() => R() - 0.5).slice(0, 2), boss, pick: 0, set: false, dark: 0 };
     const card = i => (fork.boss ? { mark: i ? '#ff5a4a' : '#9fdcff', name: i ? L('Сильный босс', 'Strong boss') : L('Обычный босс', 'Regular boss'), note: (i ? L('здоровья вдвое, бьёт сильнее', 'twice the health, hits harder') : lord().name) + L(`, за него ${Math.round(bossPay(i) * lvl.coin)}`, `, pays ${Math.round(bossPay(i) * lvl.coin)}`), coin: 1 } : LOC[fork.ways[i]]);
     branch.visible = true; branch.position.x = fork.x;
     portals.forEach((p, i) => {
@@ -799,11 +804,11 @@
     S.loc = fork.ways[fork.pick]; clearRoad(); dawn = 0; foes = []; fallen = []; wearSkins(); puffs.length = 0; S.ambush = 0;
     for (const s of shells) scene.remove(s.obj); shells = [];
     S.exit = train.x + 5;
-    const p = portals[2]; p.visible = true; p.position.set(S.exit, 0, 0); p.rotation.y = PI; p.halo.material.color.set(LOC[S.loc].mark);
-    addRoad('mail', S.exit + 72, 1); const at = S.exit + 80 + trip.plan(S.exit + 80);
+    const p = portals[2]; p.visible = true; p.position.set(S.exit, 0, 0); p.rotation.y = PI; p.halo.material.color.set(LOC[S.loc].mark); const den = bossNight(S.night) ? 18 : 0; if (den) lurk.watch(lordAt, S.exit, S.hard); // в логове камера дольше смотрит на портал, поэтому дорога начинается дальше
+    addRoad('mail', S.exit + 72 + den, 1); const at = S.exit + 80 + den + trip.plan(S.exit + 80 + den);
     addRoad('mail', at + 24, -1); placeTown(at + 110);
     for (const b of belts) b.update(train.x, true);
-    cam.snap = true; $('black').style.opacity = 0; big(LOC[S.loc].name, LOC[S.loc].mark); play('horn');
+    cam.snap = true; $('black').style.opacity = 0; if (bossNight(S.night)) big(L('Логово', 'The lair'), '#ff7a6a', lord().name); else big(LOC[S.loc].name, LOC[S.loc].mark); play('horn');
   }
   // Пропуск дороги за рекламу. Один ролик действует на всю дорогу: до стрелки, а после выбора пути сразу к городу.
   let adOn = false, held = false; // held: паузу попросила площадка
@@ -1171,7 +1176,7 @@
     const last = bossNight(S.night), wave = min(last ? DUEL.wave : 1, S.chase / CHASE);
     S.spawnT -= dt;
     if (S.spawnT <= 0 && (last ? !S.bossDead && !S.rising : S.chase < CHASE)) {
-      S.spawnT = lerp(0.85, 0.3, wave) * (last ? DUEL.calm * (lvl.calm || 1) * (S.hard ? 0.9 : 1) * (1 + STOKE.rest * S.heat) : 1) * (sin(S.chase * 0.55) > 0.55 ? 0.45 : 1.1) * R(0.6, 1.4) / LOC[S.loc].foes / nights.foes / (1 + 0.1 * (min(S.night, 6) - 1)); // волны с передышками
+      S.spawnT = lerp(0.85, 0.3, wave) * (last ? DUEL.calm * (lvl.calm || 1) * (S.hard ? 0.9 : 1) * (1 + STOKE.rest * S.heat) : 1) * (sin(S.chase * 0.55) > 0.55 ? 0.45 : 1.1) * R(0.6, 1.4) / (last ? 1.12 : LOC[S.loc].foes) / nights.foes / (1 + 0.1 * (min(S.night, 6) - 1)); // волны с передышками
       const type = waveType(wave), side = R() < 0.5 ? -1 : 1;
       if (R() < 0.75) spawn(type, train.x - tail() - R(20, 28), side * R(1, 13)); else spawn(type, train.x - R(4, tail() - 4), side * R(20, 25));
     }
@@ -1493,7 +1498,7 @@
   const cam = { p: V(0, 0, 0), l: V(0, 0, 0), snap: true, pan: 0 }, panV = V(0, 0, 0);
   // Отправление: камера стоит у депо, поезд уходит из кадра
   const leaving = () => mode === 'drive' && S.night === 1 && !S.exit && modeT < 2.5 && train.x < 40;
-  const atExit = () => mode === 'drive' && S.exit && train.x < S.exit + 30;
+  const atExit = () => mode === 'drive' && S.exit && train.x < S.exit + (bossNight(S.night) ? 42 : 30);
   function view() {
     const tall = innerWidth < innerHeight, low = !tall && innerHeight < 500, x = train.x, k = tall ? 1.18 : 1, q = tail() / 30; // low: телефон боком, итоги справа, поезд слева
     switch (mode) {
@@ -1509,6 +1514,10 @@
         return tall ? [x + 3 + sway, 11, 22, x - 11, 2.4, -5, 2] : [x + 5 + sway, 10, 19, x - 5, 3.4, -6, 2];
       }
       case 'drive': {
+        if (atExit() && bossNight(S.night)) { // логово: на высоком экране босс встаёт над горой, на широком за поездом. Чем уже экран, тем сильнее камера повёрнута к боссу
+          if (tall) return [S.exit + 25, 3.2, 14, S.exit - 2, 8.6, -2, 9]; const a = innerWidth / innerHeight, w = clamp((2.4 - a) / 1.07, 0, 1), far = clamp((1.33 - a) * 12, 0, 4);
+          return [S.exit + 22 + far, 3.2, 12 + far, S.exit - 3 + w * 4.3, 6.2, -5 - w * 4.7, 9];
+        }
         if (atExit()) return [S.exit + 21 * k, 4.4, 11 * k, S.exit - 1, 3.6, 0, 9];
         if (leaving()) return tall ? [4, 10, 21, max(-10 + x * 0.35, x - tail() * 0.45 - 2), 2.4, -5, 2.4] : // в узком экране камера провожает последний вагон взглядом
            [6, 9, 18, -6 + x * 0.4, 2.8, -5, 2];
@@ -1593,8 +1602,8 @@
     trip.animate(dt);
     const ch = loco.def.chimney;
     S.smoke = (S.smoke || 0) + dt * (3 + train.v * 0.9);
-    const gale = mode === 'chase', thin = mode === 'drive' && trip.aside; // thin: слева от пути что-то происходит, дым не должен это закрывать. В погоне ветер сносит дым вбок, чтобы он не закрывал машиниста и модули
-    while (S.smoke > 1) { S.smoke--; const sx = train.x + ch[0], sz = track(sx); puff(sx, ch[1] + 0.3, sz + R(-0.1, 0.1), { vx: train.v * 0.35, vy: R(2.4, 3.6), vz: gale ? R(-9.5, -7.5) : R(-0.4, 0.4), a: 0.5, b: gale ? 1.7 : thin ? 1.1 : 2.6, life: gale ? 1.2 : thin ? 0.8 : 1.9, color: S.hull < S.max * 0.35 ? '#4a4452' : '#9aa7c0' }); if (train.v > 6 && R() < 0.3) puff(sx, ch[1], sz, { spark: true, color: '#ffa04a', a: 0.14, b: 0.02, vx: train.v * 0.5, vy: 4, vz: R(-1, 1), life: 0.9 }); }
+    const gale = mode === 'chase', bend = !!fork && train.x > fork.x - 70, thin = mode === 'raid' || mode === 'drive' && (trip.aside || bend); // thin: слева от пути что-то происходит или впереди стрелка, дым не должен это закрывать. В городе камера сверху, и дым летит прямо на неё. На ходу лёгкий ветер относит его за машиниста, в погоне сносит вбок, чтобы не закрывать машиниста и модули
+    while (S.smoke > 1) { S.smoke--; const sx = train.x + ch[0], sz = track(sx); puff(sx, ch[1] + 0.3, sz + R(-0.1, 0.1), { vx: train.v * R(0.31, 0.39), vy: R(2.3, 3.8), vz: gale ? R(-9.8, -7.2) : (bend ? 0 : -2.4 * min(1, train.v / 7)) + R(-0.6, 0.6), a: R(0.36, 0.6), b: gale ? R(1.2, 2.2) : thin ? R(0.6, 1.5) : R(1.7, 3), life: gale ? 1.2 : thin ? R(0.6, 0.95) : R(1.6, 2.1), color: S.hull < S.max * 0.35 ? '#4a4452' : '#9aa7c0' }); if (train.v > 6 && R() < 0.3) puff(sx, ch[1], sz, { spark: true, color: '#ffa04a', a: 0.14, b: 0.02, vx: train.v * 0.5, vy: 4, vz: R(-1, 1), life: 0.9 }); }
 
     if (dt > 0) {
       foes = foes.filter(f => f.hp > 0 && f.x > train.x - 95);
@@ -1622,6 +1631,7 @@
     hero.kick = max(0, (hero.kick || 0) - dt);
     for (const { o, l } of hero.obj.limbs) o.rotation.z = sin(hero.walk + l.ph) * l.amp * min(1, hv / 4);
     hero.obj.children[0].position.y = abs(sin(hero.walk)) * 0.07 * min(1, hv / 4); hero.obj.children[0].rotation.z = -hero.kick * 1.5;
+    if (mode !== 'raid') hero.safe = 0; // укусили перед самой посадкой: на крыше уже не мигает
     hero.obj.visible = hero.safe <= 0 || sin(clock * 40) > -0.3;
     heroLight.position.set(hero.x, hero.obj.position.y + 2.6, hero.z + 0.6);
     if (mode !== 'raid') { progress.visible = false; cabRing.visible = false; }

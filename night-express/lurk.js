@@ -58,8 +58,17 @@ window.Lurk = g => {
   const place = () => SPOT[innerWidth < innerHeight ? 'tall' : 'wide'], smooth = v => v * v * (3 - 2 * v);
   // Рёв: глаза вспыхивают, тело подаётся вперёд
   function roar(power = 1) { if (cur < 0 || shut) return; flash = power; voice(WHO[cur].roar, 'boss'); }
+  // Логово: в ночь босса поезд выезжает из тоннеля, а он поднимается из-за горы и рычит вслед. x: где портал
+  let post = null;
+  function watch(i, x, hard) { unwatch(); rigs[i] = rigs[i] || make(i); post = { i, x, hard, t: 0, roared: false, at: DEN[i] }; }
+  function unwatch() { if (post) rigs[post.i].o.visible = false; post = null; }
+  function guard(dt, now) {
+    const p = post, [dx, dy, dz, yaw] = p.at[innerWidth < innerHeight ? 0 : 1]; p.t += dt; shut = torn = false; blink = 1; flash = max(0, flash - dt * 0.7);
+    if (!p.roared && p.t > 0.95) { p.roared = true; flash = 1; voice(WHO[p.i].roar, 'boss'); g.shake(0.45); }
+    if (train.x > p.x + 75) return unwatch(); draw(p.i, smooth(clamp((p.t - 0.2) / 0.8, 0, 1)), now, p.x + dx, dz, yaw, p.hard, dy);
+  }
   function step(dt, mode, time, now) {
-    clock = now; const near = abs(train.x) < 60, menu = mode === 'menu'; if (menu) cycle += dt;
+    if (post) return guard(dt, now); clock = now; const near = abs(train.x) < 60, menu = mode === 'menu'; if (menu) cycle += dt;
     const want = menu && near ? who() : -1;
     if (cur !== want || !near) {
       // Уходит: из меню быстро, при отправлении медленно тает в тумане позади поезда
@@ -67,16 +76,21 @@ window.Lurk = g => {
       k = near ? max(0, k - dt * (menu ? 3.2 : 0.42)) : 0; if (!k) { if (cur >= 0) rigs[cur].o.visible = false; cur = want; hold = menu ? 0.35 : 0; if (cur >= 0) { rigs[cur] = rigs[cur] || make(cur); } }
     } else if (cur >= 0) { if ((hold -= dt) < 0) { const was = k; k = min(1, k + dt * 0.8); if (k > 0.97 && was <= 0.97 && !shut) flash = 0.6; } roared = false; }
     flash = max(0, flash - dt * 0.9); if (cur < 0) return;
-    const r = rigs[cur], w = WHO[cur], s = smooth(k), [px, pz] = place(), i = Meta.index; if (menu) { shut = Meta.level.endless ? Meta.save.open < 6 : i >= Meta.save.open; torn = !shut && !!Meta.save.won[cur]; }
-    r.o.visible = k > 0.01; POSE[cur](r, now); if (r.wounds) r.wounds.visible = torn;
-    const air = cur === 2, deep = air ? 0 : -(w.name + 2) * (1 - s); r.o.position.set(px, deep + (air ? (1 - s) * 11 : 0), pz);
-    r.o.rotation.y = (px < -5 ? -1.05 : -1.35) + sin(now * 0.3) * 0.06; r.o.rotation.z = flash * -0.07; r.o.scale.setScalar(w.size * (1 + flash * 0.05));
-    if ((blink -= dt) < -0.16) blink = R(2.6, 6);
+    const [px, pz] = place(), i = Meta.index; if (menu) { shut = Meta.level.endless ? Meta.save.open < 6 : i >= Meta.save.open; torn = !shut && !!Meta.save.won[cur]; }
+    if ((blink -= dt) < -0.16) blink = R(2.6, 6); draw(cur, smooth(k), now, px, pz, px < -5 ? -1.05 : -1.35, false);
+  }
+  // i: кто, s: насколько вышел из тумана, yaw: куда смотрит, hard: сильный бой, глаза красные
+  function draw(i, s, now, px, pz, yaw, hard, py = 0) {
+    const r = rigs[i], w = WHO[i]; r.o.visible = s > 0.001; POSE[i](r, now); if (r.wounds) r.wounds.visible = torn;
+    const air = i === 2, deep = air ? 0 : -(w.name + 2) * (1 - s); r.o.position.set(px, py + deep + (air ? (1 - s) * 11 : 0), pz);
+    r.o.rotation.y = yaw + sin(now * 0.3) * 0.06; r.o.rotation.z = flash * -0.07; r.o.scale.setScalar(w.size * (1 + flash * 0.05));
     const lid = shut ? 0 : blink < 0 ? 0.08 : 1, fire = shut ? 0.03 : (0.75 + sin(now * 2.3) * 0.12 + flash * 0.9) * (0.25 + 0.75 * lid) * (air ? s : 1);
-    r.fire.color.setScalar(fire); if (torn) r.fire.color.multiply(HURT); const d = DIM[shut ? 'shut' : 'live'], f = (1 + flash * 0.5) * (shut ? 1 : w.lit || 1); r.skin.color.setRGB(d[0] * f, d[1] * f, d[2] * f);
-    for (const h of r.halos) { h.material.opacity = shut ? 0 : (0.5 + sin(now * 2.3) * 0.08 + flash * 0.3) * lid * s; h.material.color.set(torn ? '#ff3b46' : w.color); h.scale.setScalar(w.glow * (1 + flash * 0.4)); }
+    r.fire.color.setScalar(fire); if (torn || hard) r.fire.color.multiply(HURT); const d = DIM[shut ? 'shut' : 'live'], f = (1 + flash * 0.5) * (shut ? 1 : w.lit || 1); r.skin.color.setRGB(d[0] * f, d[1] * f, d[2] * f);
+    for (const h of r.halos) { h.material.opacity = shut ? 0 : (0.5 + sin(now * 2.3) * 0.08 + flash * 0.3) * lid * s; h.material.color.set(torn || hard ? '#ff3b46' : w.color); h.scale.setScalar(w.glow * (1 + flash * 0.4)); }
   }
   const HURT = new T.Color(1, 0.55, 0.5);
+  // Где стоит в логове относительно портала: вбок, вверх, вглубь, поворот. На высоком экране встаёт над горой, на широком за поездом
+  const DEN = [[[-5, 12, -5, -0.6], [8.4, 0.2, -15.2, -0.95]], [[-14, 13.5, -12, -0.6], [9.4, 0, -14, -0.95]], [[-10, 12, -8, -0.6], [9.2, 0, -14, -0.95]], [[-13, 16, -11, -0.6], [9.4, 0, -14, -0.95]], [[-14, 15, -12, -0.6], [9.2, 0, -14, -0.95]]];
   const NAMES = Meta.LEVELS.slice(0, 5).map(l => l.boss.name);
   let seen = '', under = 0;
   // Имя над головой: на высоком экране сразу под названием игры, на узком боком ниже кнопок. У закрытого рейса имени нет, пока до него не доехали.
@@ -93,5 +107,5 @@ window.Lurk = g => {
     if (flash < 0.3) { roar(); g.shake(0.35); } return true;
   }
   // zone: просека, чтобы лес не закрывал босса
-  return { step, names, touch, roar, spot, zone: (x, z) => (z < -16 && z > -34 && x > -23 && x < -5) || (z < -4 && z > -34 && x > -5 && x < 13), get state() { return { cur, k, shut, torn, flash, visible: cur >= 0 && !!rigs[cur] && rigs[cur].o.visible }; } };
+  return { step, names, touch, roar, spot, watch, unwatch, get post() { return post; }, zone: (x, z) => (!!post && z < -2 && z > -34 && x > post.x - 19 && x < post.x + (innerWidth < innerHeight ? 11 : 26)) || (z < -16 && z > -34 && x > -23 && x < -5) || (z < -4 && z > -34 && x > -5 && x < 13), get state() { return { cur, k, shut, torn, flash, visible: cur >= 0 && !!rigs[cur] && rigs[cur].o.visible }; } };
 };
