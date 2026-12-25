@@ -4,7 +4,7 @@
   const HOUSES = typeof module !== 'undefined' ? { pond: require('./houses/pond.js'), garage: require('./houses/garage.js'), rock: require('./houses/rock.js'), owl: require('./houses/owl.js') } : root.HOUSES, unfold = typeof module !== 'undefined' ? require('./floors.js') : root.unfold;
   for (const k in HOUSES) unfold(HOUSES[k]);
   // need: сколько заказов прошлого уровня надо пройти. Пустой список — дома ещё не построены.
-  const LEVELS = [{ need: 0, ids: ['pond', 'garage', 'rock'] }, { need: 1, ids: root.location && !/[?&]owl/.test(root.location.search) ? [] : ['owl'] }, { need: 2, ids: [] }, { need: 2, ids: [] }];
+  const LEVELS = [{ need: 0, ids: ['pond', 'garage', 'rock'] }, { need: 1, ids: ['owl'] }, { need: 2, ids: [] }, { need: 2, ids: [] }];
   const passed = (done, i) => LEVELS[i].ids.filter(id => done[id] && done[id].win).length;
   const isOpen = (done, i) => i === 0 || (LEVELS[i].ids.length > 0 && passed(done, i - 1) >= LEVELS[i].need);
   root.ORDERS = { houses: HOUSES, levels: LEVELS, passed, isOpen, ids: LEVELS.flatMap(l => l.ids) };

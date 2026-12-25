@@ -118,6 +118,8 @@
   };
 
   // ---------- двор и улица ----------
+  // Лампа двора на стене: два прожектора и глазок датчика. wz — координата стены, чтобы лампа срезалась вместе с ней.
+  const flood = (b, wz) => { const o = q => Object.assign({ wz }, q); b.box(0.2, 0.24, 0.06, 0xdfe5e8, o({ y: 2.4, z: 0.03, r: 0.02 })).cyl(0.028, 0.028, 0.44, 10, 0x9aa4ad, o({ y: 2.44, z: 0.1, rz: PI / 2 })); for (const s of [-1, 1]) b.cyl(0.075, 0.11, 0.15, 18, 0x3a4256, o({ x: s * 0.2, y: 2.42, z: 0.17, rx: -1.05, ry: s * 0.25 })).cyl(0.092, 0.092, 0.012, 18, 0xfff4d6, o({ x: s * 0.215, y: 2.375, z: 0.24, rx: -1.05, ry: s * 0.25, glow: 0.35 })); b.cyl(0.045, 0.055, 0.1, 14, 0xf4f6f8, o({ y: 2.24, z: 0.09 })).orb(0.05, 0x23272f, o({ y: 2.18, z: 0.1 })); };
   const Y = {
     tree(b, s, seed, fine) { if (fine) b.lathe([[0, 0], [0.34, 0], [0.22, 0.16], [0.16, 0.6], [0.13, 1.4], [0.15, 2.1], [0, 2.1]].map(q => new T.Vector2(q[0] * s, q[1] * s)), 14, 0x6a4a34, { tint: (x, y, z) => (Math.floor((Math.atan2(x, z) + 4) * 3.2) % 2 ? 0x6a4a34 : 0x573a28) }); else b.cyl(0.13 * s, 0.22 * s, 2 * s, 8, 0x5b4030, { y: 1 * s }); const G = [0x2f6b46, 0x3a7d4f, 0x2a5f45]; for (let i = 0; i < 7; i++) { const a = i * 2.4 + seed, r = i ? 0.75 * s : 0; b[fine ? 'puff' : 'rock']((i ? 0.85 : 1.25) * s, G[(i + seed) % 3], { x: Math.sin(a) * r, z: Math.cos(a) * r, y: (2.5 + (i % 3) * 0.45) * s, det: 1, ry: a }); } },
     bush(b, x, z, s) { const G = [0x33744a, 0x3f8a55, 0x2c6644]; for (let i = 0; i < 4; i++) { const a = i * 1.7 + x; b.puff(0.36 * s, G[i % 3], { x: x + Math.sin(a) * 0.28 * s, z: z + Math.cos(a) * 0.22 * s, y: 0.28 * s + (i % 2) * 0.12, det: 1, ry: a }); } if (((x * 10) | 0) % 2) for (let i = 0; i < 5; i++) b.ball(0.045, 0xf29ac0, { x: x + Math.sin(i * 1.9) * 0.36 * s, z: z + Math.cos(i * 1.9) * 0.32 * s, y: 0.5 * s + (i % 2) * 0.1 }); },
@@ -140,7 +142,7 @@
   const cache = {};
   window.Models = {
     F, Y, L, make, // F мебель, Y двор, L добыча; ещё модели в things.js, фургон в van.js, люди в people.js
-    U: { prof, knob, front, bands, cabinet, shelf, lampShade, GOLD, CREAM, OAK, OAK2, STEEL, BLACK, WHITE }, police,
+    flood, U: { prof, knob, front, bands, cabinet, shelf, lampShade, GOLD, CREAM, OAK, OAK2, STEEL, BLACK, WHITE }, police,
     loot(k) { if (!cache[k]) { const b = make(); L[k](b); cache[k] = b.build(); } return cache[k]; },
     get lootNames() { return Object.keys(L); },
     star() { const s = new T.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.05 : 0.11, a = i * PI / 5; s[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); } return new T.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false }); },
