@@ -4,7 +4,7 @@
 @font-face { font-family: Onest; font-weight: 400 700; src: url(assets/onest-cyr.woff2) format("woff2"); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+2116; font-display: swap; }
 @font-face { font-family: Onest; font-weight: 400 700; src: url(assets/onest-lat.woff2) format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122; font-display: swap; }
 
-:root { color-scheme: dark; --bg: #1e2b4a; --card: #2b3b61; --field: #18233e; --ink: #f6f1e4; --soft: #bcc7de; --line: rgb(188 199 222 / .2); --edge: #8293b8; --go: #ffb655; --go2: #ffc97f; --dark: #1a2138; --ring: #ffe39c; --bad: #ffb5a3; }
+:root { color-scheme: dark; --bg: #0c1322; --card: #1d2944; --field: #121b30; --ink: #f6f1e4; --soft: #bcc7de; --line: rgb(188 199 222 / .2); --edge: #8293b8; --go: #ffb655; --go2: #ffc97f; --dark: #1a2138; --ring: #ffe39c; --bad: #ffb5a3; }
 * { box-sizing: border-box; }
 html { background: var(--bg); }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 Onest, "Segoe UI", system-ui, sans-serif; }
@@ -30,16 +30,33 @@ button:disabled { opacity: .6; cursor: default; }
 .who .solid:hover { background: #fff; }
 .home .top { position: absolute; z-index: 2; inset: 0 0 auto; max-width: 1240px; margin: 0 auto; padding: 24px 32px; }
 
-/* Главная игра во всю ширину */
-.hero { position: relative; display: flex; align-items: center; min-height: clamp(560px, 86vh, 800px); overflow: hidden; }
-.hero .cover { position: absolute; inset: 0; }
-.hero .cover img { width: 112%; max-width: none; height: 100%; margin-left: -12%; object-fit: cover; object-position: 0 62%; }
-.hero .cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 74%, var(--bg)), linear-gradient(var(--bg), transparent 26%), linear-gradient(90deg, transparent 46%, rgb(30 43 74 / .82) 64%); }
-.hero .hold { position: relative; width: 100%; max-width: 1240px; margin: 0 auto; padding: 96px 32px 48px; pointer-events: none; }
-.hero .text { width: 42%; margin-left: auto; pointer-events: auto; }
-.hero h2 { margin-bottom: 16px; font-size: clamp(38px, 4.7vw, 62px); line-height: 1.04; }
-.hero p { max-width: 30em; font-size: 18px; }
-.hero .meta { margin-bottom: 20px; color: #d3dbec; font-size: 15px; }
+/* Первый экран: две игры на равных, граница косая. Под мышью половина растёт. */
+.duo { --cut: 7vw; display: flex; height: 100vh; height: 100svh; min-height: 600px; overflow: hidden; }
+.half { position: relative; display: flex; flex: 1 1 0; align-items: flex-end; min-width: 0; overflow: hidden; transition: flex-grow .6s cubic-bezier(.2, .8, .2, 1); }
+.half + .half { margin-left: calc(var(--cut) * -1); clip-path: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%); }
+.half .cover, .half .cover img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.half .cover img { height: 80%; object-fit: cover; transition: transform 1.2s cubic-bezier(.2, .8, .2, 1); }
+.half .cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(rgb(12 19 34 / .75), transparent 20%), linear-gradient(transparent 36%, rgb(12 19 34 / .85) 64%, var(--bg) 79%); }
+.half .text { position: relative; width: 100%; max-width: 600px; padding: 0 32px 6vh max(32px, calc(50vw - 588px)); box-sizing: content-box; pointer-events: none; animation: rise .9s ease-out both; }
+.half .text a, .half .text button { pointer-events: auto; }
+.half + .half .text { padding-left: calc(var(--cut) + 16px); animation-delay: .12s; }
+.half .text > * { max-width: 480px; }
+.half h2 { margin-bottom: 14px; font-size: clamp(36px, 4.6vw, 72px); line-height: 1; }
+.half .text .meta { margin-bottom: 18px; color: #d3dbec; font-size: 15px; }
+.half .play { flex-basis: auto; min-width: 200px; margin-right: 8px; min-height: 58px; }
+@media (hover: hover) and (min-width: 1001px) and (prefers-reduced-motion: no-preference) { .half:hover { flex-grow: 1.35; } .half:hover .cover img { transform: scale(1.05); } }
+
+/* Облёт: сцена стоит на месте, пока прокрутка везёт камеру. Кадры рисует скрипт в page.html. */
+.ride { position: relative; height: 380vh; }
+.stage { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; background: var(--bg) 45% 50% / cover; }
+.stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(var(--bg), transparent 16%), linear-gradient(transparent 55%, rgb(12 19 34 / .6) 84%, var(--bg)); }
+.name { position: absolute; z-index: 1; top: 28px; left: 5vw; margin: 0; color: var(--glow); font-size: 18px; font-weight: 700; }
+.say { position: absolute; z-index: 1; left: 5vw; bottom: 10vh; margin: 0; max-width: 11em; font: 400 clamp(32px, 5vw, 76px)/1.04 Dela, Onest, sans-serif; filter: drop-shadow(0 2px 18px rgb(12 19 34 / .85)); opacity: 0; visibility: hidden; }
+.say.right { left: auto; right: 5vw; max-width: 9em; }
+.say p { margin: 0 0 24px; }
+.go { display: inline-flex; align-items: center; justify-content: center; min-width: 220px; min-height: 60px; border-radius: 14px; background: var(--glow); color: var(--dark); font: 700 18px Onest, sans-serif; text-decoration: none; }
+.go:hover { filter: brightness(1.1); }
 
 /* Кнопки у игр */
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; }
@@ -47,10 +64,10 @@ button:disabled { opacity: .6; cursor: default; }
 .acts a:hover, .acts button:hover { text-decoration-color: currentColor; }
 .acts .play { flex-basis: 100%; justify-content: center; min-height: 54px; border-radius: 14px; background: var(--glow); color: var(--dark); font-size: 18px; font-weight: 700; text-decoration: none; transition: filter .15s; }
 .acts .play:hover { filter: brightness(1.1); }
-.hero .play { flex-basis: auto; min-width: 220px; margin-right: 8px; min-height: 58px; }
 
 /* Остальные игры */
-.home main { padding-top: 8px; }
+.home main { padding-top: 40px; scroll-margin-top: 0; }
+.more { margin-bottom: 28px; font-size: clamp(30px, 4vw, 52px); }
 .list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
 .tile { display: flex; flex-direction: column; border-radius: 22px; overflow: hidden; background: var(--tile); transition: transform .25s; }
 .tile .cover { position: relative; display: block; overflow: hidden; }
@@ -61,6 +78,20 @@ button:disabled { opacity: .6; cursor: default; }
 .tile .meta { margin-bottom: 18px; color: inherit; opacity: .82; }
 .tile .acts { margin-top: auto; }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) { .tile:hover { transform: translateY(-5px); } .tile:hover .cover img { transform: scale(1.05); } }
+/* Эффекты: объём за мышью, блик, огни за окном, плавное появление. Наклон задаёт скрипт в page.html (--x, --y от -1 до 1). */
+.half .play, .tile .play { box-shadow: 0 8px 28px -8px var(--glow); }
+.tile { position: relative; box-shadow: 0 18px 40px -24px #000; }
+.tile::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .25s; border: 1px solid rgb(255 255 255 / .16); background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgb(255 255 255 / .16), transparent 60%); }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .tile:hover { transform: perspective(900px) rotateX(calc(var(--y, 0) * -5deg)) rotateY(calc(var(--x, 0) * 6deg)) translateY(-6px); box-shadow: 0 30px 60px -28px #000, 0 0 50px -22px var(--glow); transition: transform .1s, box-shadow .25s; }
+  .tile:hover::after { opacity: 1; }
+  .tile:hover .cover img { transform: scale(1.05); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) { .tile { animation: lift linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; } }
+}
+@keyframes rise { from { opacity: 0; translate: 0 28px; } }
+@keyframes lift { from { translate: 0 36px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 /* Окна */
@@ -84,13 +115,9 @@ dialog .check { display: flex; align-items: center; gap: 10px; min-height: 44px;
 dialog .link { margin-top: 8px; text-decoration-color: var(--edge); }
 
 @media (max-width: 1000px) {
-  .hero { display: block; min-height: 0; }
-  .hero .cover { position: relative; inset: auto; display: block; height: min(116vw, 60vh); min-height: 330px; }
-  .hero .cover img { width: 100%; margin-left: 0; object-position: 17% 100%; }
-  .hero .cover::after { background: linear-gradient(transparent 72%, var(--bg)), linear-gradient(var(--bg), transparent 32%); }
-  .hero .hold { margin-top: -34px; padding: 0 32px 40px; }
-  .hero .text { width: auto; }
-  .hero h2 { margin-bottom: 12px; }
+  .duo { --cut: 6vw; flex-direction: column; min-height: 760px; }
+  .half + .half { margin: calc(var(--cut) * -1) 0 0; clip-path: polygon(0 var(--cut), 100% 0, 100% 100%, 0 100%); }
+  .half .text, .half + .half .text { max-width: none; padding: 0 32px 40px; box-sizing: border-box; }
   .list { grid-template-columns: 1fr 1fr; }
   .tile:last-child:nth-child(odd) { grid-column: 1 / -1; flex-direction: row; align-items: stretch; }
   .tile:last-child:nth-child(odd) .cover { flex: 1.1; }
@@ -115,10 +142,14 @@ dialog .link { margin-top: 8px; text-decoration-color: var(--edge); }
   .top { gap: 0 12px; }
   .who { gap: 0 14px; font-size: 16px; }
   .who .solid { padding: 0 12px; }
-  .hero .hold { padding: 0 16px 36px; }
-  .hero h2 { font-size: clamp(32px, 10.4vw, 46px); }
-  .hero p { font-size: 17px; }
-  .hero .play { flex-basis: 100%; margin-right: 0; }
+  .duo { min-height: 580px; }
+  .half .text, .half + .half .text { padding: 0 16px 14px; }
+  .half:first-child .text { padding-bottom: calc(var(--cut) + 14px); }
+  .half h2 { margin-bottom: 10px; font-size: clamp(28px, 9.4vw, 44px); }
+  .half p { display: none; }
+  .half .play { flex-basis: 100%; margin-right: 0; min-height: 52px; }
+  .say, .say.right { left: 16px; right: 16px; }
+  .name { left: 16px; top: 18px; }
   .list { grid-template-columns: 1fr; gap: 20px; }
   .tile:last-child:nth-child(odd) { flex-direction: column; }
   .tile:last-child:nth-child(odd) .cover::after { inset: 70% 0 -1px; background: linear-gradient(transparent, var(--tile)); }
@@ -127,3 +158,4 @@ dialog .link { margin-top: 8px; text-decoration-color: var(--edge); }
   dialog textarea { min-height: 96px; }
   .row button { flex: 1 1 auto; padding: 0 12px; }
 }
+@media (prefers-reduced-motion: reduce) { .ride { display: none; } .half .text { animation: none; } }

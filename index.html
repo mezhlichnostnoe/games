@@ -6,38 +6,57 @@
 <meta name="robots" content="noindex">
 <title>Наши игры</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ffb655'/%3E%3Cpath d='M12 9l11 7-11 7z' fill='%231a2138'/%3E%3C/svg%3E">
-<meta name="theme-color" content="#1e2b4a">
+<meta name="theme-color" content="#0c1322">
 <meta property="og:title" content="Наши игры">
 <meta property="og:description" content="Браузерные игры. Открывай и играй, скачивать ничего не нужно.">
 <meta property="og:image" content="https://mezhlichnostnoe.github.io/games/assets/share.jpg">
 <link rel="preload" href="assets/dela-cyr.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="site.css?v=04f406dcb3">
+<link rel="stylesheet" href="site.css?v=26915f552f">
 </head>
 <body class="home">
 <header class="top">
 <h1>Наши игры</h1>
 <div class="who" id="who"></div>
 </header>
-<article class="hero" style="--tile:#1e2b4a;--glow:#ffb655">
-  <a class="cover" href="night-express/index.html?v=7" tabindex="-1" aria-hidden="true"><img src="assets/hero.jpg" alt="" width="2200" height="1100" fetchpriority="high"></a>
-  <div class="hold"><div class="text">
+<div class="duo"><article class="half" style="--tile:#1e2b4a;--glow:#ffb655">
+  <a class="cover" href="night-express/index.html?v=7" tabindex="-1" aria-hidden="true"><img src="assets/train/14.webp" alt="" width="1600" height="900" style="object-position:42% 50%" fetchpriority="high"></a>
+  <div class="text">
     <h2><a href="night-express/index.html?v=7">Ночной экспресс</a></h2>
     <p>Веди поезд через ночь: собирай уголь в брошенных городах, ставь пушки на крыши вагонов и отбивайся от погони до рассвета.</p>
     <p class="meta">Делаем сейчас<br>Версия 7 от 26 декабря</p>
     <div class="acts"><a class="play" href="night-express/index.html?v=7" aria-label="Играть: Ночной экспресс">Играть</a><a href="night-express/index.html?v=7&amp;lang=en">На английском</a><button type="button" data-report="Ночной экспресс, версия 7">Нашёл ошибку</button><button type="button" data-reset="night-express" hidden>Начать с нуля</button></div>
-  </div></div>
+  </div>
 </article>
-<main>
-<div class="list few">
-<article class="tile" style="--tile:#1b2350;--glow:#ffcf6b">
-  <a class="cover" href="hush-hour/index.html?v=3" tabindex="-1" aria-hidden="true"><img src="covers/hush-hour.jpg" alt="" width="1040" height="611"></a>
+<article class="half" style="--tile:#1b2350;--glow:#ffcf6b">
+  <a class="cover" href="hush-hour/index.html?v=3" tabindex="-1" aria-hidden="true"><img src="assets/van/40.webp" alt="" width="1600" height="900" style="object-position:48% 50%" fetchpriority="high"></a>
   <div class="text">
     <h2><a href="hush-hour/index.html?v=3">Тихий час</a></h2>
     <p>Проберись ночью в чужой дом, вынеси добычу в фургон и уезжай, пока никто не проснулся.</p>
     <p class="meta">Делаем сейчас, 4 уровня и 12 домов<br>Версия 3 от 26 декабря</p>
     <div class="acts"><a class="play" href="hush-hour/index.html?v=3" aria-label="Играть: Тихий час">Играть</a><a href="hush-hour/index.html?v=3&amp;lang=en">На английском</a><button type="button" data-report="Тихий час, версия 3">Нашёл ошибку</button><button type="button" data-reset="hush-hour" hidden>Начать с нуля</button></div>
   </div>
-</article>
+</article></div>
+<section class="ride" style="--tile:#1e2b4a;--glow:#ffb655" data-dir="train" data-focus="0.38 0.4 0.42 0.45 0.5 0.45 0.45 0.53 0.62" aria-label="Ночной экспресс">
+  <div class="stage" style="background-image:url(assets/train/s/0.webp)">
+    <canvas aria-hidden="true"></canvas>
+    <p class="name">Ночной экспресс</p>
+    <p class="say" data-at="-.1 .3">Собирай уголь в брошенных городах</p>
+    <p class="say right" data-at=".38 .64">Ставь пушки на крыши вагонов</p>
+    <div class="say" data-at=".74 1.1"><p>Доживи до рассвета</p><a class="go" href="night-express/index.html?v=7" aria-label="Играть: Ночной экспресс">Играть</a></div>
+  </div>
+</section>
+<section class="ride" style="--tile:#1b2350;--glow:#ffcf6b" data-dir="van" data-focus="0.5 0.5 0.5 0.48 0.45 0.4 0.35 0.42 0.45" aria-label="Тихий час">
+  <div class="stage" style="background-image:url(assets/van/s/0.webp)">
+    <canvas aria-hidden="true"></canvas>
+    <p class="name">Тихий час</p>
+    <p class="say" data-at="-.1 .3">Проберись в чужой дом</p>
+    <p class="say right" data-at=".38 .64">Вынеси добычу в фургон</p>
+    <div class="say" data-at=".74 1.1"><p>Уезжай, пока все спят</p><a class="go" href="hush-hour/index.html?v=3" aria-label="Играть: Тихий час">Играть</a></div>
+  </div>
+</section>
+<main id="games" hidden>
+<h2 class="more">Ещё игры</h2>
+<div class="list">
 <article class="tile" style="--tile:#1d5b3d;--glow:#d4f25c" data-private hidden>
   <a class="cover" href="anomaly-zoo/index.html?v=1" tabindex="-1" aria-hidden="true"><img src="covers/anomaly-zoo.jpg" alt="" width="1040" height="611"></a>
   <div class="text">
@@ -122,7 +141,7 @@ const make = (tag, text, on, cls) => { const e = document.createElement(tag); e.
 function who() {
   const s = A.session(), w = $('who'); w.replaceChildren();
   // Скрытые игры (hidden в games.json) видят только админы.
-  const all = !!(s && s.admin); document.querySelectorAll('[data-private]').forEach(a => { a.hidden = !all; }); document.querySelector('.list').classList.toggle('few', !all);
+  const all = !!(s && s.admin); document.querySelectorAll('[data-private]').forEach(a => { a.hidden = !all; }); $('games').hidden = !document.querySelector('.tile:not([hidden])');
   if (!s) { w.append(make('button', 'Войти', () => auth(false)), make('button', 'Регистрация', () => auth(true), 'solid')); return; }
   if (s.admin) { const a = make('a', 'Админка'); a.href = 'admin.html'; w.append(a); }
   const out = make('button', 'Выйти', async () => {
@@ -201,6 +220,33 @@ $('rCopy').onclick = async () => {
   try { await navigator.clipboard.writeText(report()); $('rCopy').textContent = 'Скопировано'; }
   catch { $('rText').value = report(); $('rText').select(); $('rCopy').textContent = 'Скопируй выделенное вручную'; }
 };
+// Облёты: прокрутка листает кадры. Сначала грузим каждый восьмой, потом остальные, рисуем ближайший готовый.
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.querySelectorAll('.ride').forEach(box => {
+  const cv = box.querySelector('canvas'), x = cv.getContext('2d'), says = [...box.querySelectorAll('.say')].map(e => [e, ...e.dataset.at.split(' ').map(Number)]), focus = box.dataset.focus.split(' ').map(Number);
+  const small = Math.min(innerWidth, 1.6 * innerHeight) < 900, N = small ? 48 : 96, pics = [], part = v => Math.max(0, Math.min(1, v));
+  let now = 0, shown = '', raf = 0;
+  const goal = () => part(-box.getBoundingClientRect().top / (box.offsetHeight - innerHeight));
+  const near = i => { for (let d = 0; d < N; d++) { if (pics[i - d]) return i - d; if (pics[i + d]) return i + d; } return -1; };
+  const draw = () => {
+    raf = 0; const to = goal(); now += (to - now) * .16; if (Math.abs(to - now) < .0008) now = to;
+    const i = near(Math.round(now * (N - 1))), key = i + ' ' + cv.width + ' ' + cv.height;
+    if (i >= 0 && key !== shown) { shown = key; const p = pics[i], s = Math.max(cv.width / p.width, cv.height / p.height), w = p.width * s, h = p.height * s, f = now * (focus.length - 1), k = Math.min(focus.length - 2, f | 0), c = focus[k] + (focus[k + 1] - focus[k]) * (f - k); x.drawImage(p, Math.max(cv.width - w, Math.min(0, cv.width / 2 - w * c)), (cv.height - h) / 2, w, h); }
+    for (const [e, a, b] of says) { const o = Math.min(part((now - a) / .05), part((b - now) / .05)); e.style.opacity = o; e.style.visibility = o ? 'visible' : 'hidden'; e.style.transform = `translateY(${(1 - o) * (now < (a + b) / 2 ? 40 : -40)}px)`; }
+    if (now !== to) wake();
+  };
+  const wake = () => { raf = raf || requestAnimationFrame(draw); };
+  const size = () => { const d = Math.min(devicePixelRatio || 1, 1.5); cv.width = cv.clientWidth * d; cv.height = cv.clientHeight * d; shown = ''; wake(); };
+  const order = [...new Set([8, 4, 2, 1].flatMap(s => Array.from({ length: Math.ceil(N / s) }, (_, i) => i * s)))];
+  const load = async () => { while (order.length) { const i = order.shift(), p = new Image(); p.src = `assets/${box.dataset.dir}/${small ? 's/' : ''}${i}.webp`; try { await p.decode(); pics[i] = p; wake(); } catch {} } };
+  // Кадры второй игры грузятся, когда до неё остался один экран.
+  const eye = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { eye.disconnect(); for (let i = 0; i < 6; i++) load(); } }, { rootMargin: '100% 0px' }); eye.observe(box);
+  addEventListener('scroll', wake, { passive: true }); addEventListener('resize', size); size();
+});
+// Объём за мышью: только мышь и только если не просили меньше движения.
+if (matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) document.querySelectorAll('.tile').forEach(el => {
+  el.onpointermove = e => { const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; for (const [k, v] of [['--x', x / r.width * 2 - 1], ['--y', y / r.height * 2 - 1], ['--mx', x + 'px'], ['--my', y + 'px']]) el.style.setProperty(k, v); };
+  el.onpointerleave = () => ['--x', '--y'].forEach(k => el.style.removeProperty(k));
+});
 $('rClose').onclick = () => $('report').close();
 </script>
 </body>
