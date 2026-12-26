@@ -3,7 +3,7 @@
 window.Nights = g => {
   'use strict';
   const { T, L, R, V, scene, sky, train, clamp, lerp, ease, play, voice, pop, big, puff, burst, boom, tracer, halo, tag, cars, lords, ROOF, SLOTS, glowMat } = g;
-  const { min, max, sin, cos, hypot, PI } = Math, S = () => g.S(), route = () => Meta.index, tall = () => innerWidth < innerHeight;
+  const { min, max, abs, sin, cos, hypot, PI } = Math, S = () => g.S(), route = () => Meta.index, tall = () => innerWidth < innerHeight;
   const tones = o => { for (const k in o) o[k] = new T.Color(o[k]); return o; };
   // foes: сколько тварей, run: их скорость, rate: скорострельность пушек, pay: плата за рассвет, moon и hemi: сколько остаётся света
   const KINDS = {
@@ -153,7 +153,8 @@ window.Nights = g => {
     drops.forEach(([x, y, z, k], i) => { const h = 27 - ((y + t * 31 * k) % 27), wx = wrap(x - t * 5 * k, cx, 80), wz = wrap(z, cz, 62), j = i * 6; p[j] = wx; p[j + 1] = h; p[j + 2] = wz; p[j + 3] = wx + lean; p[j + 4] = h + 1.25 * k; p[j + 5] = wz; }); rainGeo.attributes.position.needsUpdate = true;
   }
   const RED = new T.Color('#e8260f'), WHITE = new T.Color('#cfe8ff'), DISC = new T.Color('#dcebff'), WAVE = [new T.Color('#6dffc0'), new T.Color('#b48aff')], tmp = new T.Color();
-  let amount = 0, look = null, far = 2;
+  let amount = 0, look = null, far = 2, damp = 0, heard = 0; // damp: обычный дождик, без грозы: в топях всегда, в лесу через ночь-другую
+  const drizzle = s => (document.body.classList.contains('depot') ? 0 : s.loc === 'swamp' ? 0.4 : s.loc === 'forest' && (s.night * 7 + Meta.index * 3) % 5 < 2 ? 0.5 : 0);
   // k: насколько уже рассвело. Зовётся после того, как main.js поставил обычные цвета местности.
   function paint(dt, k) {
     const s = S(), own = kind(), mode = g.mode(), to = own && ['arrive', 'raid', 'chase', 'dawn', 'lost'].includes(mode) ? 1 : 0, li = g.light; if (to) look = own;
@@ -170,14 +171,14 @@ window.Nights = g => {
       if (is('stars') && dt && R() < dt * 7 && mode === 'raid') puff(g.look().x + R(-14, 14), R(8, 13), g.look().z + R(-16, 8), { spark: true, color: '#ffe9b0', a: 0.24, b: 0.05, vx: -1.5, vy: -R(3, 5), life: 1.8 });
     }
     const red = is('blood'); li.moonCore.scale.setScalar(1 + red * 1.7); li.moonDisc.scale.setScalar(78 * (1 + red * 1.1)); if (red) { li.moonCore.material.color.lerp(RED, red); li.moonDisc.material.color.lerp(RED, red); li.moonDisc.material.opacity = 0.9 - red * 0.35; }
-    veil.forEach((m, i) => { const u = m.material.uniforms; u.a.value = is('aurora') * 0.95; u.t.value = t + i * 7; m.visible = u.a.value > 0.02; }); pour(is('storm'));
+    veil.forEach((m, i) => { const u = m.material.uniforms; u.a.value = is('aurora') * 0.95; u.t.value = t + i * 7; m.visible = u.a.value > 0.02; }); damp = lerp(damp, drizzle(s) * (1 - k), ease(0.8, dt)); const wet = max(is('storm'), damp); pour(wet); if (abs(wet - heard) > 0.02 || (!wet && heard)) { heard = wet; if (window.Sound && window.Sound.rain) window.Sound.rain(wet); }
     if (flash > 0.01) { const f = flash * (0.75 + 0.25 * sin(t * 70)); li.hemi.intensity += f * 2.6; li.moon.intensity += f * 1.6; for (const c of [li.top, li.low, li.fog]) c.lerp(WHITE, f * 0.42); }
   }
   // Начало погони: камера на миг показывает небо над поездом
   const LOOK = 2.1;
   const view = (t, x) => (!st || S().chase > LOOK ? null : t ? [x + 13, 5, 17, x - 9, 7.1, -9, 5] : [x + 13, 3, 16, x - 9, 6.8, -9, 5]);
 
-  return {
+  return { get rain() { return max(damp, st && st.kind === 'storm' ? amount : 0); },
     KINDS, STORM, STAR, plan, omen, begin, step, stop, hint, paint, view, star, get st() { return st; }, get stars() { return stars; }, get on() { return st ? st.kind : ''; }, get amount() { return amount; }, get lift() { return look ? amount * 3 : 0; }, // lift: насколько поднять взгляд на въезде, чтобы было видно небо
     get name() { const k = kind(); return k ? k.name : ''; }, get color() { const k = kind(); return k ? k.color : ''; },
     get foes() { return (st && KINDS[st.kind].foes) || 1; }, get run() { return (st && KINDS[st.kind].run) || 1; }, get rate() { return (st && KINDS[st.kind].rate) || 1; }, get shot() { return (st && KINDS[st.kind].shot) || ''; }, get pay() { const k = kind(); return (k && k.pay) || 1; },

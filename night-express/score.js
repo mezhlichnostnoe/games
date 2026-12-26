@@ -1,4 +1,4 @@
-// Музыка боссов, рассвета и меню. Считается кодом, без файлов: у каждого босса свой темп, лад и голоса. Временная: появится сцена boss (или boss1…boss5), dawn или menu в Sound.scenes, и здешняя замолчит сама.
+// Запасная музыка боссов, рассвета и меню. Считается кодом, без файлов: у каждого босса свой темп, лад и голоса. Есть запись в tracks.js (Sound.scenes), и здешняя молчит, не считается и не занимает память. Играет у пятого босса, записи для него нет, и везде, если tracks.js не загрузился.
 // Рисуется заранее в отдельном потоке, к выходу босса дорожка уже готова. Потока не дали или не успели: играет прежняя музыка погони. Проверка без колонок: qa/noise3d.cjs
 window.Score = (() => {
   'use strict';
@@ -197,11 +197,11 @@ window.Score = (() => {
   let ctx = null, out = null, queue = [], busy = '', now = null, asked = null, off = typeof Worker !== 'function' || (navigator.hardwareConcurrency || 4) < 3, url = ''; // на двух ядрах расчёт мешал бы самой игре
   // Дорожки считаются по одной. Поток не запустился: больше не пробуем
   function pump() {
-    if (busy || off || !ctx || !queue.length) return; const kind = busy = queue.shift(); let w = null;
+    queue = queue.filter(k => !theirs(k)); if (busy || off || !ctx || !queue.length) return; const kind = busy = queue.shift(); let w = null;
     const done = s => { if (w) w.terminate(); busy = ''; if (!s) { off = true; return; } const buf = a => { const b = ctx.createBuffer(2, s.len, SR); a.forEach((c, i) => b.copyToChannel(c, i)); return b; }; ready.set(kind, { main: buf(s.main), heat: s.heat && buf(s.heat), once: s.once }); if (asked && asked.kind === kind) { const a = asked; asked = null; if (performance.now() < a.till) start(kind, a.o); } pump(); };
     try { url = url || URL.createObjectURL(new Blob([`const compose = ${compose}; onmessage = e => { const s = compose(e.data, ${SR}); postMessage(s, [...s.main, ...(s.heat || [])].map(a => a.buffer)); };`], { type: 'text/javascript' })); w = new Worker(url); w.onmessage = e => done(e.data); w.onerror = e => { if (e.preventDefault) e.preventDefault(); done(null); }; w.postMessage(kind); } catch { done(null); }
   }
-  function prepare(kind) { if (off || theirs(kind) || ready.has(kind) || busy === kind || queue.includes(kind)) return; if (!SCENE[kind]) { for (const k of ready.keys()) if (SCENE[k] !== 'dawn') ready.delete(k); queue = queue.filter(k => SCENE[k] === 'dawn'); } queue.push(kind); pump(); } // в памяти только один босс
+  function prepare(kind) { for (const k of ready.keys()) if (theirs(k) && !(now && now.kind === k)) ready.delete(k); if (off || theirs(kind) || ready.has(kind) || busy === kind || queue.includes(kind)) return; if (!SCENE[kind]) { for (const k of ready.keys()) if (SCENE[k] !== 'dawn') ready.delete(k); queue = queue.filter(k => SCENE[k] === 'dawn'); } queue.push(kind); pump(); } // в памяти только один босс
   function start(kind, o) {
     const s = ready.get(kind), t = ctx.currentTime + 0.02, g = ctx.createGain(), hot = ctx.createGain(), rate = o.rate || 1, list = [[s.main, g], [s.heat, hot]].filter(q => q[0]).map(([b, to]) => { const n = ctx.createBufferSource(); n.buffer = b; n.loop = !s.once; n.playbackRate.value = rate; n.connect(to); n.start(t); return n; });
     hot.connect(g); g.connect(out); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(LEVEL[kind] || 0.215, t + (kind === 'menu' ? 0.8 : 0.03)); hot.gain.value = (o.heat || 0) * HOT; now = { kind, g, hot, list, heat: o.heat || 0, rate }; if (o.start) o.start();

@@ -9,13 +9,14 @@ window.Trip = g => {
   let ev = null, last = ''; const gauge = window.Gauge(L);
 
   // Дыра в земле под мостом: материалы земли, насыпи и рельсов не рисуются между x и y.
-  const hole = { value: new T.Vector2(1, 0) }, fallen = { value: new T.Vector2(1, 0) };
+  const hole = window.Arts ? window.Arts.U.hole : { value: new T.Vector2(1, 0) }, fallen = { value: new T.Vector2(1, 0) };
   function cut(mat, range) {
     const was = mat.onBeforeCompile;
     mat.onBeforeCompile = s => {
       was(s); s.uniforms.cutX = range;
-      s.vertexShader = 'varying float vCutX;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCutX = (modelMatrix * vec4(position, 1.)).x;');
-      s.fragmentShader = 'uniform vec2 cutX;\nvarying float vCutX;\n' + s.fragmentShader.replace('void main() {', 'void main() {\nif (vCutX > cutX.x && vCutX < cutX.y) discard;');
+      s.vertexShader = 'varying vec2 vCut;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = (modelMatrix * vec4(position, 1.)).xz;');
+      // Край обрыва рваный, под насыпью ровный
+      s.fragmentShader = 'uniform vec2 cutX;\nvarying vec2 vCut;\n' + s.fragmentShader.replace('void main() {', 'void main() {\nfloat torn = smoothstep(2.6, 5., abs(vCut.y)) * (.95 + .5 * sin(vCut.y * .83 + cutX.x) + .3 * sin(vCut.y * 2.1 + 1.7 + cutX.x * 2.) + .16 * sin(vCut.y * 5.3)); if (cutX.y > cutX.x && vCut.x > cutX.x - torn && vCut.x < cutX.y + torn) discard;');
     };
   }
   cut(g.groundMat, hole); cut(g.bedMat, hole); cut(g.railMat, fallen);
@@ -76,9 +77,8 @@ window.Trip = g => {
     }
     if (kind === 'bridge') {
       const a = ev.a = x + 128 + rookie; ev.b = a + HOLE; Object.assign(ev, { p: 0.12, pv: 0, c: 0.5, w: STEAM.wide[Meta.index], fill: 0, hot: 0, ph: R(6.28) });
-      const pit = add(model(prop('ravine'))); pit.position.x = a;
-      const stone = [S.loc + '_rock', 'forest_rock'].find(n => window.Arts && window.Arts.has(n)); // каменные выступы на обоих берегах
-      if (stone) add(model(def('banks' + S.loc, () => ({ solid: window.Arts.pile(Array.from({ length: 64 }, (_, i) => { const side = i % 2, k = (i >> 1) % 16, low = i >> 5, w = 3.4 + (i * 7 % 5) * 0.6; return [stone, { x: side ? HOLE + 0.6 : -0.6, y: -1.2 - w * 1.4 - low * 6 - (i * 5 % 4) * 0.6, z: (k - 7.5) * 6.4 + low * 3, sx: w * 0.8, sy: w * 1.15, sz: w * 1.2, ry: i * 2.1, c: low ? '#6a6a74' : '#a0a0aa' }]; })), glow: null })))).position.x = a;
+      if (window.Arts && window.Gorge) { const deep = window.Gorge(HOLE, S.loc); for (const geo of [deep.rock, ...deep.piers]) { const o = add(mesh(geo, solidMat)); o.position.x = a; o.frustumCulled = o.castShadow = false; } add(deep.river).position.set(a + HOLE / 2, deep.deep - 0.4, 0); }
+      else add(model(prop('ravine'))).position.x = a;
       ev.parts = Array.from({ length: PARTS }, (_, i) => { const o = add(model(prop('bridge'))); o.position.x = a + (i + 0.5) * HOLE / PARTS; o.v = 0; if (i % 2) for (const z of [-2.2, 2.2]) { const h = halo('#ff6420', 3.6, 0.34); h.position.set(0, 0.9, z); o.add(h); } return o; });
       hole.value.set(a, ev.b);
     }
@@ -263,7 +263,7 @@ window.Trip = g => {
   }
   function reset() { end(); const S = g.S(); if (S) for (const r of S.riders) train.group.remove(r.obj); }
   return {
-    ROLES, pickRole, about, board, shift, plan, step, animate, end, reset, speed, press, view,
+    HOLE, ROLES, pickRole, about, board, shift, plan, step, animate, end, reset, speed, press, view,
     get now() { return ev; }, STEAM, get aside() { return mood() && !['bridge', 'trader'].includes(ev.kind); },
     // Цель для пушек поезда, когда тварей рядом нет
     prey: x => (mood() && more[ev.kind] && more[ev.kind].prey ? more[ev.kind].prey(ev, x) : null),

@@ -22,14 +22,19 @@
         c.set(color).multiplyScalar(1 - vary + rnd() * vary * 2);
         for (let k = 0; k < 3; k++) c.toArray(col, (i + k) * 3);
       }
-      this.parts.push({ pos: g.attributes.position.array, nor: g.attributes.normal.array, col });
+      this.parts.push({ pos: g.attributes.position.array, nor: g.attributes.normal.array, col, kind: o.kind || 0 }); // kind: материал для Arts.rich, 10 камень и лёд
       return this;
     }
     box(w, h, d, color, o) { return this.add(new T.BoxGeometry(w, h, d), color, o); }
     cyl(r1, r2, h, n, color, o) { return this.add(new T.CylinderGeometry(r1, r2, h, n), color, o); }
-    cone(r, h, n, color, o) { return this.add(new T.ConeGeometry(r, h, n), color, o); }
+    cone(r, h, n, color, o) { return this.add(new T.ConeGeometry(r, h, n), color, { kind: 10, ...o }); }
     ball(r, color, o) { return this.add(new T.IcosahedronGeometry(r, 1), color, o); }
-    rock(r, color, o) { return this.add(new T.IcosahedronGeometry(r, 0), color, o); }
+    // Глыба: шар, сколотый плоскостями, поэтому каждая своей формы
+    rock(r, color, o) {
+      const g = new T.IcosahedronGeometry(r, 1), p = g.attributes.position, v = new T.Vector3(), cuts = Array.from({ length: 8 }, () => [new T.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(), r * (0.62 + rnd() * 0.25)]);
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).multiplyScalar(1.12 + 0.1 * Math.sin(v.x * 5.1 / r + v.y * 3.7 / r) * Math.sin(v.z * 4.3 / r + 1)); for (const [n, h] of cuts) { const k = v.dot(n) - h; if (k > 0) v.addScaledVector(n, -k * 0.9); } p.setXYZ(i, v.x, v.y, v.z); }
+      return this.add(g, color, { kind: 10, ...o });
+    }
     ring(r, tube, color, o) { return this.add(new T.TorusGeometry(r, tube, 5, 14), color, o); }
     // Двускатная крыша: ширина по x, высота, глубина по z, конёк вдоль x.
     prism(w, h, d, color, o) {
@@ -47,6 +52,7 @@
         for (const p of this.parts) { a.set(p[key], at); at += p[key].length; }
         g.setAttribute(name, new T.BufferAttribute(a, 3));
       }
+      if (this.parts.some(p => p.kind)) { const mark = new Uint8Array(total / 3 * 4); let at = 0; for (const p of this.parts) for (let i = 0; i < p.pos.length / 3; i++, at += 4) mark[at] = p.kind; g.setAttribute('mark', new T.BufferAttribute(mark, 4)); }
       return g;
     }
   }

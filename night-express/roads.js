@@ -87,14 +87,14 @@
       const stone = [loc + '_rock', 'forest_rock'].find(n => window.Arts && window.Arts.has(n));
       if (stone) { // скала из тех же камней, что лежат у дороги: стена, уступы, осыпь
         const list = [], put = (x, y, z, s, up, i, c) => list.push([stone, { x, y, z, sx: s, sy: s * up, sz: s, ry: i * 2.4, rx: (i % 3 - 1) * 0.12, c }]);
-        for (let i = 0; i < 16; i++) { const x = i * 9, h = i * 7 % 5; put(x, -1, -24 - i % 3 * 2, 9 + h, 1.35 + h * 0.14, i, '#6d6d78'); put(x + 4, -0.6, -17.5 - i % 2 * 1.5, 5.4 + i % 3 * 0.7, 1.15 + h * 0.08, i + 5, '#a4a4ae'); put(x + 1, 0, -12.6 - i % 3 * 0.5, 2.2 + i % 4 * 0.45, 0.95, i + 9, '#d6d6dc'); put(x + 5.5, 0, -10.2 - i % 2 * 0.7, 0.9 + i % 3 * 0.3, 0.9, i + 2, '#fff'); }
+        for (let i = 0; i < 16; i++) { const x = i * 9; if (!window.Gorge) { const h = i * 7 % 5; put(x, -1, -24 - i % 3 * 2, 9 + h, 1.35 + h * 0.14, i, '#6d6d78'); put(x + 4, -0.6, -17.5 - i % 2 * 1.5, 5.4 + i % 3 * 0.7, 1.15 + h * 0.08, i + 5, '#a4a4ae'); } put(x + 1, 0, -12.6 - i % 3 * 0.5, 2.2 + i % 4 * 0.45, 0.95, i + 9, '#d6d6dc'); put(x + 5.5, 0, -10.2 - i % 2 * 0.7, 0.9 + i % 3 * 0.3, 0.9, i + 2, '#fff'); }
         return { solid: window.Arts.pile(list), glow: null };
       }
       return kit(s => { const c = STONE[loc] || STONE.forest; for (let i = 0; i < 13; i++) { const x = i * 11, h = 9 + (i * 7 % 5) * 1.6; s.cone(8.5, h * 1.5, 6, c[0], { x, y: h * 0.62, z: -23 - (i % 3) * 2, ry: i, sx: 1.25 }).rock(5.4, c[1], { x: x + 3, y: 2.4 + i % 3, z: -16.5 - (i % 2) * 1.5, ry: i * 1.7, sy: 1.25 }).rock(3.1, c[1], { x: x - 3, y: 1.1, z: -12.4, ry: i }).rock(3.4, c[2], { x: x + 1, y: h * 0.86, z: -18.5, ry: i * 2.2, sy: 0.55 }).rock(1.3, c[2], { x: x + 5, y: 0.5, z: -10, ry: i * 3 }); } });
     }
     const rocks = {
       len: 215, title: [L('Камнепад!', 'Rockfall!'), '#ffb35c'], sound: 'crash', ok: () => true,
-      plan(ev, x) { const loc = g.S().loc, o = add(model(def('cliff' + loc, () => cliff(loc)))); o.position.x = x + 26; ev.keep = x + 182; ev.n = ROCKS.n[route()] + (night() > 3 ? 1 : 0); ev.sent = ev.broke = ev.fell = 0; ev.next = 1.3; },
+      plan(ev, x) { const loc = g.S().loc, o = add(model(def('cliff' + loc, () => cliff(loc)))); o.position.x = x + 26; if (window.Gorge && window.Arts) { const wall = add(new T.Mesh(def('wall' + loc, () => window.Gorge.cliff(136, loc)), solidMat)); wall.position.x = x + 26; wall.receiveShadow = true; wall.frustumCulled = false; } ev.keep = x + 182; ev.n = ROCKS.n[route()] + (night() > 3 ? 1 : 0); ev.sent = ev.broke = ev.fell = 0; ev.next = 1.3; },
       step(ev, dt) {
         const B = g.lords(), C = g.cars(), S = g.S(); if (R() < dt * 16) puff(train.x + R(-26, 22), R(5, 13), R(-20, -13), { a: 0.7, b: 2.6, color: '#8a8496', life: 1.2, vy: -2 });
         if (ev.sent < ev.n && (ev.next -= dt) <= 0) {

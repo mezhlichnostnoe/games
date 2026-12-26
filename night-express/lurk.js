@@ -6,7 +6,7 @@ window.Lurk = g => {
   const T = window.THREE, { M, L, R, scene, train, halo, voice, tag, solidMat, glowMat, clamp, lerp, ease } = g, { sin, cos, abs, max, min, PI, atan2, hypot } = Math;
   // size: рост в меню, eyes: точка глаза относительно головы, color: их цвет, roar: голос, name: на какой высоте подпись, glow: сияние вокруг глаз, lit: насколько тело светлее обычного
   const WHO = [
-    { size: 1.6, eyes: [3.3, 4.53, 0.72], color: '#ff7a3a', roar: 'boss', name: 12.4, glow: 5 },
+    { size: 1.6, eyes: [2.98, 4.6, 0.46], color: '#ff7a3a', roar: 'boss', name: 12.4, glow: 3 },
     { size: 1.42, eyes: [1.16, 0.24, 0.42], color: '#8ff0ff', roar: 'giantRoar', name: 12.8, glow: 3.4 },
     { size: 1.4, eyes: [1.1, 0.5, 0.52], color: '#ff9a2a', roar: 'wyrmRoar', name: 13, glow: 3, lit: 1.5 },
     { size: 1.5, eyes: [2.9, 1.5, 0.75], color: '#c8ff5a', roar: 'mireRoar', name: 11.6, glow: 4 },
@@ -14,7 +14,7 @@ window.Lurk = g => {
   ];
   // Где стоит: на высоком экране правее названия, за домами, на широком над карточкой рейса
   const SPOT = { tall: [-15.8, -26], wide: [5.4, -27] };
-  const DIM = { live: [0.34, 0.37, 0.52], shut: [0.05, 0.06, 0.1] }, rigs = [];
+  const HEAD = new T.Matrix4(), DIM = { live: [0.34, 0.37, 0.52], shut: [0.05, 0.06, 0.1] }, rigs = [];
   let cur = -1, k = 0, hold = 0.5, flash = 0, blink = 0, shut = false, torn = false, roared = false, cycle = 0, clock = 0;
 
   function make(i) {
@@ -39,7 +39,7 @@ window.Lurk = g => {
   }
   // Живёт: дышит, водит головой, шевелит руками. Те же шарниры, что в бою, только спокойно.
   const POSE = [
-    (r, t) => { if (r.live) { const c = (flash > 0.25 ? 'roar' : 'idle') + (torn ? 'T' : ''); r.live.row(c, flash > 0.25 ? (1 - flash) * 1.6 : t); r.live.pose.needsUpdate = true; return; } r.body.forEach((b, n) => { b.visible = torn === !!n; b.rotation.z = sin(t * 1.1) * 0.02; b.legs.forEach(({ m, l }) => { m.rotation.z = (l.rest || 0) + sin(t * 1.1 + l.ph) * 0.05; }); }); },
+    (r, t) => { if (r.live) { const c = (flash > 0.25 ? 'roar' : 'idle') + (torn ? 'T' : ''); r.live.row(c, flash > 0.25 ? (1 - flash) * 1.6 : t); r.live.pose.needsUpdate = true; r.live.bone('head', HEAD); r.halos.forEach((h, n) => h.position.set(WHO[0].eyes[0] + 0.25, WHO[0].eyes[1], WHO[0].eyes[2] * (n ? -1 : 1)).applyMatrix4(HEAD)); return; } /* сияние глаз идёт за головой: в рыке она поднята */ r.body.forEach((b, n) => { b.visible = torn === !!n; b.rotation.z = sin(t * 1.1) * 0.02; b.legs.forEach(({ m, l }) => { m.rotation.z = (l.rest || 0) + sin(t * 1.1 + l.ph) * 0.05; }); }); },
     (r, t) => {
       r.torso.rotation.set(sin(t * 0.7) * 0.03, 0, sin(t * 1.1) * 0.04); r.head.rotation.set(0, sin(t * 0.45) * 0.28, 0.1);
       r.arms.forEach((a, i) => { const s = i ? -1 : 1; a.rotation.set(-s * (0.42 + sin(t * 1.1) * 0.04), 0, 0.4 + sin(t * 1.1 + i * 2.4) * 0.14); a.fore.rotation.z = 0.7 + sin(t * 1.1 + i) * 0.12; });
@@ -96,14 +96,14 @@ window.Lurk = g => {
   }
   const HURT = new T.Color(1, 0.55, 0.5);
   // Где стоит в логове относительно портала: вбок, вверх, вглубь, поворот. На высоком экране встаёт над горой, на широком за поездом
-  const DEN = [[[-5, 12, -5, -0.6], [8.4, 0.2, -15.2, -0.95]], [[-14, 13.5, -12, -0.6], [9.4, 0, -14, -0.95]], [[-10, 12, -8, -0.6], [9.2, 0, -14, -0.95]], [[-13, 16, -11, -0.6], [9.4, 0, -14, -0.95]], [[-14, 15, -12, -0.6], [9.2, 0, -14, -0.95]]];
+  const DEN = [[[-5, 12, -5, -0.6], [8.4, 0.2, -15.2, -0.95]], [[-14, 13.5, -12, -0.6], [9.4, 0, -14, -0.95]], [[-10, 12, -8, -0.6], [9.2, 0, -14, -0.95]], [[-13, 16, -11, -0.6], [8.6, 3, -15.2, -0.95]], [[-14, 15, -12, -0.6], [9.2, 0, -14, -0.95]]];
   const NAMES = Meta.LEVELS.slice(0, 5).map(l => l.boss.name);
   let seen = '', under = 0;
   // Имя над головой: на высоком экране сразу под названием игры, на узком боком ниже кнопок. У закрытого рейса имени нет, пока до него не доехали.
   function names(quiet) {
     if (quiet || cur < 0 || k < 0.75 || Meta.depot) return; const [px, pz] = place(), tall = innerWidth < innerHeight, str = shut ? '???' : NAMES[cur] + (torn ? ' ×2' : ''), p = g.toScreen(px, tall ? 9 : WHO[cur].name, pz);
     if (seen !== innerWidth + 'x' + innerHeight) { seen = innerWidth + 'x' + innerHeight; under = document.querySelector('#title h1').getBoundingClientRect().bottom; }
-    if (tall) p.y = under + 13; else if (p.x + str.length * 4.4 > innerWidth - 124) p.y = max(p.y, 64);
+    if (tall) p.y = under + 13; else if (p.x + str.length * 4.4 > innerWidth - 176) p.y = max(p.y, 64);
     tag('lurk', str, 0, 0, 0, shut ? '#8fa0bd' : torn ? '#ff9a8a' : '#ffb0a0', p);
   }
   // Где на экране его голова. Касание: рычит

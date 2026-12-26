@@ -97,7 +97,7 @@ window.Bosses = g => {
   }
 
   // ---------- Куски льда, камня и плаща: летят и гаснут ----------
-  const BITS = 40, bitGeo = { ice: new T.IcosahedronGeometry(0.62, 0) }, bitMesh = new T.InstancedMesh(bitGeo.ice, new T.MeshLambertMaterial({ emissive: '#12283a' }), BITS); bitMesh.frustumCulled = false; bitMesh.castShadow = true; bitMesh.count = 0; scene.add(bitMesh);
+  const BITS = 40, bitMat = solidMat.clone(), bitMesh = new T.InstancedMesh(window.Kit.make().rock(0.6, '#fff', { sx: 1.25, sy: 0.7 }).build(), bitMat, BITS); bitMat.emissive.set('#0a1620'); bitMesh.frustumCulled = false; bitMesh.castShadow = true; bitMesh.count = 0; scene.add(bitMesh);
   const m4 = new T.Matrix4(), q4 = new T.Quaternion(), e4 = new T.Euler(), v4 = new T.Vector3(), s4 = new T.Vector3(), c4 = new T.Color(), UP = new T.Vector3(0, 1, 0); for (let i = 0; i < BITS; i++) bitMesh.setColorAt(i, c4.set('#fff'));
   let bits = [];
   function chunks(x, y, z, n, vx, color = ['#a4def6', '#e2f7ff', '#7fc4ea'], power = 7) { for (let i = 0; i < n; i++) bits.push({ x: x + R(-0.8, 0.8), y: y + R(-1, 1.6), z: z + R(-1.6, 1.6), vx: vx + R(-3, 5), vy: R(3, power + 2), vz: R(-power, power), s: R(0.6, 1.9), t: 0, life: R(1.1, 1.9), spin: R(4, 11), color: color[i % color.length] }); if (bits.length > BITS) bits.splice(0, bits.length - BITS); }

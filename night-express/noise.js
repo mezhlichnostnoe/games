@@ -54,6 +54,7 @@ window.Noise = (() => {
       ...times(12, (i, u) => ({ wave: 'white', cut: ['highpass', 4600], len: 0.018, vol: 0.12 + u * 0.12, at: Math.sqrt(u) * 1.9 + R(0, 0.08) }))],
     omen: () => [...[196, 207.6, 293.7].map((f, i) => ({ wave: 'triangle', f, len: 2.9, vol: 0.075, fm: [4.6 + i * 0.4, 2.4], env: [0, 0, 0.35, 1, 0.6, 0.7, 1, 0] })), { wave: 'white', f: [0, 420, 0.45, 1500, 1, 380], q: 2.2, len: 2.8, vol: 0.11, env: [0, 0, 0.4, 1, 1, 0] },
       ...[110, 221, 277.5, 441, 661].map((f, i) => ({ wave: 'sine', f, len: 2.4 / (1 + i * 0.3), vol: 0.12 / (1 + i * 0.45), at: 0.05 }))],
+    caw: () => [0, 0.3, 0.58].flatMap((at, i) => [{ wave: 'sawtooth', f: [0, 470 - i * 25, 0.18, 590, 1, 400], forms: [[1150, 4, 1], [1900, 5, 0.75], [2900, 6, 0.35]], am: [62, 0.7, 'triangle'], drive: 2.4, len: 0.2, vol: 0.3 - i * 0.07, at }, { wave: 'white', f: [0, 1700, 1, 1200], len: 0.17, vol: 0.13, at }]),
     howl: () => [...wolf(0.9, 0, 0.17, 1.7), ...wolf(1.14, 0.42, 0.11, 1.35), ...wolf(0.77, 0.7, 0.11, 1.6), ...wolf(1.32, 1.05, 0.07, 1.1), ...wolf(0.98, 1.3, 0.06, 1.2)],
     starFall: () => [{ wave: 'sine', f: [0, 2350, 1, 860], len: 1.25, vol: 0.05, fm: [11, 34], env: [0, 0, 0.25, 1, 1, 0] }, { wave: 'sine', f: [0, 3130, 1, 1180], len: 1.1, vol: 0.026, at: 0.06, env: [0, 0, 0.3, 1, 1, 0] }, { wave: 'white', f: [0, 6400, 1, 2100], q: 4, len: 1.25, vol: 0.1, env: [0, 0, 0.35, 1, 1, 0] }],
     starHit: () => [...[1046.5, 1318.5, 1568, 2093, 2637].map((f, i) => ({ wave: 'sine', f, len: 0.7 - i * 0.05, vol: 0.085 - i * 0.008, at: i * 0.04 })), { wave: 'white', cut: ['highpass', 4200], len: 0.13, vol: 0.2 }, { wave: 'sine', f: [0, 190, 1, 60], len: 0.18, vol: 0.28 }],
@@ -95,23 +96,26 @@ window.Noise = (() => {
     swarm: () => [...times(5, (i, u) => { const f = R(105, 170); return beast({ f: [0, f, 0.2, f * 1.6, 1, f * 0.6], len: R(0.45, 0.8), vol: 0.26, at: u * 1 + R(0, 0.1), mouth: R(0.95, 1.2), rough: 36, tear: 0.34, hiss: 0.3, deep: 0.3 }); }).flat(), ...times(6, (i, u) => ({ wave: 'white', f: R(500, 1000), q: 2.2, len: 0.045, vol: 0.3, at: 0.1 + u * 1.3 + R(0, 0.1) }))],
   };
   // make рисует звук целиком. Высота каждый раз чуть другая, чтобы повтор не резал слух
-  const WET = { howl: 1, thunder: 0.7, omen: 0.5, giantRoar: 0.6, wyrmRoar: 0.6, mireRoar: 0.4, lordRise: 0.5, bossHurt: 0.45, boss: 0.4, explode: 0.35, bossDie: 0.6, bossRise: 0.6, rockfall: 0.5, cannon: 0.7, uncouple: 0.45, dent: 0.3, starHit: 0.4, starFall: 0.4, fullSteam: 0.35, iceWall: 0.35, eyes: 0.6, breath: 0.25, broken: 0.2 }; // сколько эха
-  const LOUD = { boss: 0.75, explode: 0.5, crash: 0.9, thunder: 0.5, omen: 0.75, howl: 0.75, giantRoar: 0.6, wyrmRoar: 0.8, mireRoar: 0.8, lordRise: 0.62, bossDie: 0.55, bossWake: 0.6, bossRise: 0.72, iceWall: 0.5, breath: 0.6, rockfall: 0.42, cannon: 0.52, dent: 0.7, blackout: 0.5, overheat: 0.75 }; // громче прежних звуков только рёв
+  const WET = { howl: 1, caw: 0.9, thunder: 0.7, omen: 0.5, giantRoar: 0.6, wyrmRoar: 0.6, mireRoar: 0.4, lordRise: 0.5, bossHurt: 0.45, boss: 0.4, explode: 0.35, bossDie: 0.6, bossRise: 0.6, rockfall: 0.5, cannon: 0.7, uncouple: 0.45, dent: 0.3, starHit: 0.4, starFall: 0.4, fullSteam: 0.35, iceWall: 0.35, eyes: 0.6, breath: 0.25, broken: 0.2 }; // сколько эха
+  const LOUD = { boss: 0.75, explode: 0.5, crash: 0.9, thunder: 0.5, omen: 0.75, howl: 0.75, giantRoar: 0.6, wyrmRoar: 0.8, mireRoar: 0.8, lordRise: 0.62, bossDie: 0.55, bossWake: 0.6, bossRise: 0.64, iceWall: 0.5, breath: 0.6, rockfall: 0.42, cannon: 0.52, dent: 0.7, blackout: 0.5, overheat: 0.75 }; // громче прежних звуков только рёв
   const make = (ctx, out, name, t = ctx.currentTime) => { const k = R(0.955, 1.045), loud = LOUD[name] || 1, wet = WET[name], to = ctx.createGain(); to.connect(out); if (wet) { const send = ctx.createGain(); send.gain.value = wet; to.connect(send).connect(room(ctx, out)); } for (const o of KIT[name]()) voice(ctx, to, t, o, k, loud); };
 
   // ---------- Подключение к window.Sound ----------
   const S = window.Sound, old = S && { ...S }, own = n => !!(old.knows && old.knows(n)), LIMIT = { boss: 0.4, explode: 0.14, crash: 0.13, gnaw: 0.17, furnace: 0.2, broken: 0.25, thunder: 0.3, starFall: 0.5, creak: 0.5, rockfall: 0.3, rubble: 0.12, cannon: 0.2, bossHurt: 1, howl: 1.5 };
-  let ctx = null, bus, master, muted = false, paused = false, live = []; const last = new Map();
+  let ctx = null, bus, master, tune, fx, level = [1, 1], shower = null, wetness = 0, muted = false, paused = false, live = []; const last = new Map();
   function gate() { if (!ctx) return; master.gain.value = muted || paused ? 0 : 0.76; if (paused) ctx.suspend().catch(() => {}); else if (ctx.state === 'suspended') ctx.resume().catch(() => {}); }
   function unlock() {
     if (ctx) { if (!paused && ctx.state === 'suspended') ctx.resume().catch(() => {}); return; } const Audio = window.AudioContext || window.webkitAudioContext; if (!Audio) return;
-    try { ctx = new Audio(); [bus, master] = chain(ctx); gate(); if (window.Score) window.Score.attach(ctx, bus); setTimeout(() => { bank(ctx); room(ctx, bus); }, 80); } catch { ctx = null; } // шумы и эхо готовим заранее, чтобы первый рёв не дёрнул картинку
+    try { ctx = new Audio(); [bus, master] = chain(ctx); [tune, fx] = level.map(v => { const g = ctx.createGain(); g.gain.value = v; g.connect(bus); return g; }); gate(); if (window.Score) window.Score.attach(ctx, tune); setTimeout(() => { bank(ctx); room(ctx, fx); if (wetness) S.rain(wetness); }, 80); } catch { ctx = null; } // шумы и эхо готовим заранее, чтобы первый рёв не дёрнул картинку
   }
   // Тот же выход, что в sound.js: сжатие пиков и общая громкость
   function chain(ctx) { const bus = ctx.createDynamicsCompressor(), master = ctx.createGain(); bus.threshold.value = -15; bus.knee.value = 10; bus.ratio.value = 6; bus.attack.value = 0.003; bus.release.value = 0.16; bus.connect(master).connect(ctx.destination); master.gain.value = 0.76; return [bus, master]; }
   if (S) Object.assign(S, {
     knows: n => own(n) || Object.hasOwn(KIT, n),
-    play(n, d) { if (own(n) || !Object.hasOwn(KIT, n)) return old.play(n, d); if (!ctx || muted || paused || ctx.state !== 'running') return; const t = ctx.currentTime; if (t - (last.has(n) ? last.get(n) : -10) < (LIMIT[n] || 0.1)) return; live = live.filter(e => e > t); if (live.length > 7 && !WET[n]) return; live.push(t + 1); last.set(n, t); make(ctx, bus, n); }, // сразу много звуков: мелкие пропускаем
+    play(n, d) { if (own(n) || !Object.hasOwn(KIT, n)) return old.play(n, d); if (!ctx || muted || paused || ctx.state !== 'running') return; const t = ctx.currentTime; if (t - (last.has(n) ? last.get(n) : -10) < (LIMIT[n] || 0.1)) return; live = live.filter(e => e > t); if (live.length > 7 && !WET[n]) return; live.push(t + 1); last.set(n, t); make(ctx, fx, n); }, // сразу много звуков: мелкие пропускаем
+    // Дождь: ровный шорох, громкость от 0 до 1
+    rain(a) { wetness = a; if (!ctx) return; if (!shower && a > 0.02) { const n = ctx.createBufferSource(), hi = ctx.createBiquadFilter(), lo = ctx.createBiquadFilter(), g = ctx.createGain(); n.buffer = bank(ctx).white; n.loop = true; hi.type = 'highpass'; hi.frequency.value = 700; lo.type = 'lowpass'; lo.frequency.value = 4200; g.gain.value = 0; n.connect(hi).connect(lo).connect(g).connect(fx); n.start(); shower = g; } if (shower) shower.gain.setTargetAtTime(a * 0.034, ctx.currentTime, 0.6); },
+    volume(m, s) { level = [m, s]; old.volume && old.volume(m, s); if (ctx) { tune.gain.value = m; fx.gain.value = s; } },
     unlock() { old.unlock && old.unlock(); unlock(); }, setMuted(v) { muted = !!v; old.setMuted && old.setMuted(v); gate(); }, pause() { paused = true; old.pause && old.pause(); gate(); }, resume() { paused = false; old.resume && old.resume(); gate(); },
   });
   return { NAMES: Object.keys(KIT), make, chain };
