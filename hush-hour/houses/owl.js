@@ -3,12 +3,12 @@
 (function (root) {
   'use strict';
   const H = {
-    id: 'owl', level: 2, stars: 3, W: 34, D: 28, box: [8, 3.6, 28.2, 15.2], target: 3200, jewelCost: 420, mid: { x: 14.6, z: 10 },
+    id: 'owl', level: 2, stars: 3, lockup: 'hand', W: 34, D: 28, box: [8, 3.6, 28.2, 15.2], target: 3200, jewelCost: 420, mid: { x: 14.6, z: 10 },
     style: { out: 0x8a5f52, pat: 5, trim: 0xf1ece0, shutter: [0x2c4a5e, 0x3f6278], roof: 0x4a5f86, door: 0xd9a03a, fence: [0x55606e, 0x434d5a], gable: 0xe9e0cc },
     roofs: [[22, 6, 28.2, 15.2, 1.5, 'z']], chimney: [10.6, 8.1, 7.2],
     rooms: [
       { id: 'kitchen', r: [8.2, 3.8, 13, 8.4], floor: 'tile', paint: 0x6f9a8c, pat: 3, cur: [0xf4efe2, 0xe0a531] },
-      { id: 'living', r: [8.2, 8.6, 13, 15], floor: 'wood', paint: 0x4f6f8f, pat: 1, cur: [0xd9a441, 0xf6e8c8] },
+      { id: 'living', r: [8.2, 8.6, 13, 15], floor: 'wood', paint: 0x4f6f8f, pat: 1, rich: true, cur: [0xd9a441, 0xf6e8c8] },
       { id: 'hall', r: [13.2, 3.8, 16.6, 15], floor: 'dark', paint: 0xb9794f, pat: 1 },
       { id: 'bath', r: [16.8, 3.8, 22, 6.8], floor: 'bath', paint: 0x7fb0b8 },
       { id: 'work', r: [16.8, 7, 22, 10.6], floor: 'dark', paint: 0x5a4a6e, pat: 1 },
@@ -18,10 +18,10 @@
     walls: [
       { dir: 'h', at: 3.6, from: 8, to: 22.2, open: [{ t: 'win', id: 'wKitchen', from: 10, to: 11.6 }, { t: 'door', id: 'back', from: 13.6, to: 14.6, lock: true }, { t: 'win', id: 'wBath', from: 18, to: 18.8, small: true }] },
       { dir: 'v', at: 8, from: 3.6, to: 15.2, open: [{ t: 'win', id: 'wLivingW', from: 9.8, to: 11.2 }] },
-      { dir: 'h', at: 15, from: 8, to: 28.2, open: [{ t: 'win', id: 'wLiving', from: 9.8, to: 12.2 }, { t: 'door', id: 'front', from: 14.2, to: 15.2, lock: true }, { t: 'win', id: 'wDining', from: 18.4, to: 20.6 }, { t: 'win', id: 'wGardenS', from: 23.8, to: 26.8 }] },
+      { dir: 'h', at: 15, from: 8, to: 28.2, open: [{ t: 'win', id: 'wLiving', from: 9.8, to: 12.2 }, { t: 'door', id: 'front', from: 14.2, to: 15.2, lock: true }, { t: 'win', id: 'wDining', from: 18.4, to: 20.6, alarm: true }, { t: 'win', id: 'wGardenS', from: 23.8, to: 26.8, alarm: true }] },
       { dir: 'v', at: 22, from: 3.6, to: 15.2, open: [{ t: 'door', id: 'dGarden', from: 12.8, to: 13.8 }] },
       { dir: 'h', at: 6, from: 22.2, to: 28.2, open: [{ t: 'win', id: 'wGardenN', from: 24, to: 26.4 }] },
-      { dir: 'v', at: 28, from: 6, to: 15.2, open: [{ t: 'win', id: 'wGardenE', from: 8.6, to: 11.4 }] },
+      { dir: 'v', at: 28, from: 6, to: 15.2, open: [{ t: 'win', id: 'wGardenE', from: 8.6, to: 11.4, alarm: true }] },
       { dir: 'v', at: 13, from: 3.8, to: 15, open: [{ t: 'door', id: 'dKitchen', from: 6.8, to: 7.8 }, { t: 'arch', id: 'aLiving', from: 12.4, to: 14.2 }] },
       { dir: 'h', at: 8.4, from: 8.2, to: 13, open: [{ t: 'door', id: 'dKitLiv', from: 8.4, to: 9.4 }] },
       { dir: 'v', at: 16.6, from: 3.8, to: 15, open: [{ t: 'door', id: 'dBath', from: 3.9, to: 4.9 }, { t: 'door', id: 'dWork', from: 9.2, to: 10.2, lock: true, room: 'work' }, { t: 'arch', id: 'aDining', from: 11.8, to: 13.4 }] },
@@ -59,10 +59,10 @@
     truck: { drop: { x: 16.8, z: 23.7, r: 1.35 }, cab: { x: 11.6, z: 22.25 }, start: { x: 17.6, z: 21.9 } },
     phone: { x: 16.4, z: 10.9, a: 3, stand: { x: 15.75, z: 10.9, a: 1 } },
     boxes: { wire: { x: 7.85, z: 8.6, a: 3, stand: { x: 7.4, z: 8.6, a: Math.PI / 2 } }, power: { x: 20.8, z: 3.45, a: 2, stand: { x: 20.8, z: 2.95, a: 0 } } },
-    // a — куда светит: 0 к улице, 1 вправо, 2 к заднему забору, 3 влево. Восточная сторона у зимнего сада остаётся тёмной: там можно пройти в полный рост.
+    // a — куда светит: 0 к улице, 1 вправо, 2 к заднему забору, 3 влево. Восточная сторона у зимнего сада остаётся тёмной: там можно пройти в полный рост, зато восточное и южное окна сада с датчиками.
     floods: [{ id: 'flS', x: 17.2, z: 15.35, a: 0, r: 4.8, look: [19.5, 14.3] }, { id: 'flW', x: 7.85, z: 6.4, a: 3, r: 4.6, look: [8.9, 10.5] }, { id: 'flN', x: 15.9, z: 3.45, a: 2, r: 4.6, look: [10.8, 4.8] }],
     keys: [{ id: 'mat', x: 14.7, z: 15.75 }, { id: 'pot', x: 15.1, z: 3.1 }],
-    exit: { x: 30.3, z: 21.8 }, giftWins: ['wKitchen', 'wLivingW', 'wLiving', 'wGardenN', 'wGardenE'], ajar: ['dKitchen', 'dKitLiv', 'dGarden'],
+    exit: { x: 30.3, z: 21.8 }, giftWins: ['wKitchen', 'wLivingW', 'wLiving', 'wGardenN'], ajar: ['dKitchen', 'dKitLiv', 'dGarden'],
     // use: что у него нельзя украсть незаметно; stroll: куда он ходит размяться
     beds: { sofa: { x: 11.1, z: 11.95, a: 2, y: 0.42, use: ['bigtv', 'console'], glow: 'tv', ear: 0.7, stroll: ['kitchen', 'dining', 'garden'], out: { x: 11.1, z: 11.1 } } },
     folk: [{ kind: 'owl', at: 'desk', nap: [55, 80], naps: [80, 120] }, { kind: 'burly', at: 'master', nap: [170, 240], naps: [150, 220] }, { kind: 'gamer', at: 'sofa', nap: [25, 45], naps: [30, 45] }],

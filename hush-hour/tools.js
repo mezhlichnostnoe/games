@@ -5,7 +5,7 @@
   const TOOLS = {
     bag: { cost: [1200, 5600, 19000], bag: [6, 8, 10, 12] },
     shoes: { cost: [1700, 4800, 15000], step: [1, 0.86, 0.74, 0.62] },
-    picks: { cost: [900, 4200, 13000], pick: [1, 0.68, 0.48, 0.32], hush: [1, 0.85, 0.7, 0.55] },
+    picks: { cost: [900, 4200, 13000], pick: [1, 0.68, 0.48, 0.32], hush: [1, 0.85, 0.7, 0.55], ear: [1, 1.2, 1.4, 1.7], lift: [7.5, 6.6, 5.8, 5] }, // ear: дольше длится щелчок сейфа; lift: сколько секунд поднимать рольставню
     scope: { cost: [1500, 5000, 16000] }, // 1 — замки, датчики, щиток; 2 — вход, оставленный хозяевами; 3 — самое ценное и ключи
     jam: { cost: [2200, 5400, 16000], jam: [0, 1, 2, 4] },
     gloves: { cost: [1900, 5200, 15000], hearts: [4, 5, 6, 7], ko: [1, 1.2, 1.4, 1.7] },
@@ -19,7 +19,7 @@
   ];
   function tune(up) {
     const v = (k, f) => TOOLS[k][f][lvl(up, k)];
-    return { bag: v('bag', 'bag'), step: v('shoes', 'step'), pick: v('picks', 'pick'), hush: v('picks', 'hush'), scope: lvl(up, 'scope'), jam: v('jam', 'jam'), hearts: v('gloves', 'hearts'), ko: v('gloves', 'ko'), police: v('radio', 'police'), near: v('radio', 'near') };
+    return { bag: v('bag', 'bag'), step: v('shoes', 'step'), pick: v('picks', 'pick'), hush: v('picks', 'hush'), ear: v('picks', 'ear'), lift: v('picks', 'lift'), scope: lvl(up, 'scope'), jam: v('jam', 'jam'), hearts: v('gloves', 'hearts'), ko: v('gloves', 'ko'), police: v('radio', 'police'), near: v('radio', 'near') };
   }
   root.TOOLS = { list: TOOLS, names: NAMES, paints: PAINTS, tune, level: lvl, price: (up, k) => TOOLS[k].cost[lvl(up, k)] };
   if (typeof module !== 'undefined') module.exports = root.TOOLS;

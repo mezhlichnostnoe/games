@@ -18,9 +18,10 @@
       const L = { i: h.levels.length, id: F.id, y: F.y, dx, x0, x1: Math.round((x0 + box[2] - box[0] + 2) * 1e4) / 1e4, box, room0: h.rooms.length, roofs: F.roofs || [], style: F.style || {}, ...list }; h.levels.push(L); h.GW = L.x1;
       for (const k in list) h[k] = h[k].concat(list[k]);
       const at = p => [X(p[0]), ...p.slice(1)], pt = o => ({ ...o, x: X(o.x) });
-      h.creaks = h.creaks.concat((F.creaks || []).map(rect)); h.big = h.big.concat((F.big || []).map(pt)); h.jewel = h.jewel.concat((F.jewel || []).map(at)); h.places = h.places.concat((F.places || []).map(at)); if (F.route) h.route = (h.route || []).concat(F.route.map(at));
+      h.creaks = h.creaks.concat((F.creaks || []).map(rect)); h.big = h.big.concat((F.big || []).map(pt)); h.jewel = h.jewel.concat((F.jewel || []).map(at)); h.places = h.places.concat((F.places || []).map(at)); if (F.route) h.route = (h.route || []).concat(F.route.map(at)); for (const k of ['cams', 'motions']) if (F[k]) h[k] = (h[k] || []).concat(F[k].map(pt));
       h.beds = { ...h.beds }; for (const k in F.beds || {}) h.beds[k] = { ...pt(F.beds[k]), out: pt(F.beds[k].out) }; h.spots = { ...h.spots }; for (const k in F.spots || {}) h.spots[k] = pt(F.spots[k]);
       for (const q of F.roomKeys || []) { const mine = (h.roomKeys = (h.roomKeys || []).slice()).findIndex(o => o.door === q.door), a = q.at.map(at); if (mine < 0) h.roomKeys.push({ door: q.door, at: a }); else h.roomKeys[mine] = { door: q.door, at: h.roomKeys[mine].at.concat(a) }; }
+      if (F.safe) h.safe = { ...pt(F.safe), loot: F.safe.loot.map(pt), notes: [] }; if (F.notes) h.notes = (h.notes || []).concat(F.notes.map(at)); // записка с кодом может лежать на любом этаже
       h.ajar = (h.ajar || []).concat(F.ajar || []);
     }
     // Лестница идёт вдоль дома, верхним концом на север: так её видно с камеры. Нижняя половина принадлежит нижнему этажу, верхняя верхнему.

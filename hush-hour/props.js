@@ -33,6 +33,8 @@
       const wz = Z - 0.1; b.box(1.16, 0.6, 0.04, 0x6b4526, { x, y, z: Z + 0.02, r: 0.014, wz }).box(1.08, 0.52, 0.02, 0x182b57, { x, y, z: Z + 0.036, r: 0, wz }); for (const s of [-1, 1]) for (const r of [0.225, 0.15, 0.075]) b.add(new T.TorusGeometry(r, 0.0028, 4, 40), 0x6f9fd8, { x: x + s * 0.26, y, z: Z + 0.048, wz, glow: 0.15 });
       for (let i = 0; i < 44; i++) { const r = 0.215 * Math.sqrt((i + 0.5) / 44), a = i * 2.4, s = i % 2 ? 1 : -1; b.orb(i % 7 ? 0.0055 : 0.011, i % 3 ? 0xf4f1ea : 0xffd45e, { x: x + s * 0.26 + Math.sin(a) * r, y: y + Math.cos(a) * r, z: Z + 0.05, wz, glow: 0.5 }); }
     },
+    wclock(b, x, y, Z, i = 0) { const q = make(); M.wclock[i % 3](q); for (const p of q.parts) for (let k = 2; k < p.ext.length; k += 3) p.ext[k] = Z - 0.1; b.put(q, x, y, Z); },
+    hood(b, x, y, Z) { const wz = Z - 0.1; b.box(0.84, 0.08, 0.46, STEEL, { x, y: y + 0.04, z: Z + 0.24, r: 0.01, wz }).box(0.3, 0.7, 0.26, STEEL, { x, y: y + 0.42, z: Z + 0.14, r: 0.01, wz }); },
     banner(b, x, y, Z, c, c2) { const wz = Z - 0.1; b.pill(0.014, 0.5, OAK2, { x, y: y + 0.26, z: Z + 0.03, rz: PI / 2, wz }).add(flat([[-0.2, 0.25], [0.2, 0.25], [0.2, -0.2], [0, -0.32], [-0.2, -0.2]], 0.012), c, { x, y, z: Z + 0.02, wz }).add(M.shapes.star(0.1, 0.006), c2, { x, y: y + 0.03, z: Z + 0.033, wz }); },
   };
   // На полу и мебели: (сборщик в начале координат, доп. значение)
@@ -64,6 +66,18 @@
   };
   // Дом → [на стенах, на полу]. На полу: вид, x, z, поворот, цвета.
   const SET = {
+    keeper: [
+      [['clock', 9.36, 1.66, 4.8, 0x3f8f7a], ['pic', 12.5, 1.58, 4.8, 0.5, 0.42, 0xd98a72, 0xfff0c4], ['hooks', 15.4, 1.62, 4.8], ['pic', 18.1, 1.62, 4.8, 0.4, 0.4, 0x6f9fb0, 0xffe7a0], ['pic', 20.4, 1.62, 4.8, 0.4, 0.46, 0xc9a05a, 0xf3b6a0], ['pic', 24.6, 1.62, 4.8, 0.62, 0.46, 0x5f94a6, 0xffd772], ['pic', 8.72, 1.6, 9.4, 0.42, 0.5, 0x86a86f, 0xffd772], ['clock', 12.2, 1.62, 9.4, 0xc9543c], ['plates', 15.65, 1.56, 7], ['board', 17.2, 1.6, 10.2], ['pic', 18.72, 1.6, 10.2, 0.42, 0.5, 0xd9a05a, 0xfff0c4], ['pic', 21.8, 1.66, 9.2, 0.36, 0.36, 0x7f8fc0, 0xffd772], ['mirror', 21.28, 1.5, 12.2], ['pegs', 24, 1.56, 9.2, 1.9], ['poster', 25.45, 1.5, 9.2, 0xe9ab3a, 0x23262f, 'car']],
+      [['bowl', 13.8, 6.4], ['shoes', 15.95, 14.72, PI / 2], ['boots', 14.75, 5.05, PI / 2], ['umbrella', 18.95, 14.7], ['laundry', 18.95, 5.05], ['can', 14.75, 9.4, 0.4], ['cone', 14.75, 8.95], ['cushions', 12.6, 11.1, 0.3, 0x2f7a78, 0xe5c063], ['paper', 23, 10.05], ['cable', 23.4, 11.6, 0.2], ['games', 11.9, 10.2, 0.3], ['shoes', 23.05, 6.4, 0, 0x3f6f78], ['mat', 20.75, 13.6, 0, 0xc98a5a], ['towel', 15.4, 5.95, 0.3, 0x3f8f8a]],
+    ],
+    chef: [
+      [['hood', 10.76, 1.56, 3.8], ['clock', 9.42, 1.72, 3.8, 0xc9543c], ['pic', 12.35, 1.66, 3.8, 0.44, 0.4, 0xd9a05a, 0xfff0c4], ['pic', 11.8, 1.62, 9.2, 0.7, 0.5, 0xc98a6a, 0xfff0c4], ['pic', 7.2, 1.62, 9.2, 0.44, 0.5, 0x86a86f, 0xffd772], ['pic', 10.35, 1.66, 9.2, 0.34, 0.4, 0x6f9fb0, 0xf3b6a0], ['hooks', 16.75, 1.62, 3.8], ['mirror', 16.75, 1.5, 9.2], ['pic', 17.4, 1.62, 9.2, 0.42, 0.5, 0xd98a72, 0xfff0c4], ['pic', 22.9, 1.72, 8.6, 0.72, 0.5, 0x4f7f9a, 0xffd772], ['pic', 26.8, 1.66, 8.6, 0.5, 0.42, 0xc9a05a, 0xf3b6a0], ['pic', 22.6, 1.66, 3.8, 0.62, 0.46, 0xc98a9a, 0xfff0c4], ['mirror', 24.2, 1.62, 3.8], ['mirror', 26.6, 1.62, 3.8]],
+      [['bowl', 13.75, 8.55], ['shoes', 15.05, 9.6, 0], ['umbrella', 14.65, 14.6], ['boots', 14.65, 7, 0], ['cushions', 25.1, 11.75, 0.4, 0x8e3b46, 0xe5c063], ['paper', 24.95, 9.4], ['vinyl', 19.25, 13.6, PI / 2], ['laundry', 26.05, 8.05], ['mat', 26.95, 5.1, PI / 2, 0xc98a5a], ['shoes', 20.95, 5.1, 0.2, 0x3f3a44], ['clothes', 24, 6.4, 0.2], ['towel', 25.95, 7.3, 0.2, 0xc9543c]],
+    ],
+    'chef:down': [
+      [['pic', 14.6, 1.62, 4.8, 0.34, 0.44, 0x8a5a3a, 0xffd772], ['pic', 9.75, 1.6, 9.6, 0.42, 0.5, 0xc9a05a, 0xfff0c4], ['board', 12.45, 1.6, 9.6], ['clock', 13.55, 1.72, 9.6, 0x3f6f5a], ['poster', 19.4, 1.5, 4.8, 0x8e3b46, 0xffd45e, 'star'], ['poster', 23.7, 1.5, 4.8, 0x23324a, 0xf2b23e, 'car'], ['neon', 21.8, 1.7, 10.6, 0x6fffb0, 'star'], ['pic', 19.2, 1.62, 10.6, 0.6, 0.46, 0x86a86f, 0xffd772], ['banner', 18.1, 1.55, 10.6, 0x2f5f56, 0xf4e9c8], ['clock', 20.4, 1.66, 10.6, 0xc9543c]],
+      [['can', 16.95, 5.15, 0.3], ['boots', 15.45, 6.2, 0], ['laundry', 15.5, 10.05], ['paper', 11.35, 10], ['cushions', 19.4, 9.2, 0.4, 0x5a3a7a, 0xe5c063], ['soda', 22.1, 7.45], ['pizza', 20.3, 6.9, 0.3], ['games', 23.6, 5.7, 0.4], ['soda', 21.5, 13.6], ['vinyl', 16.4, 14.05, 0]],
+    ],
     owl: [
       [['clock', 12.42, 1.66, 3.8, 0xe2a63a], ['pic', 9.45, 1.62, 3.8, 0.4, 0.46, 0xd98a72, 0xfff0c4], ['pic', 12.66, 1.72, 8.6, 0.36, 0.44, 0x5f94a6, 0xffd772], ['pic', 9.86, 1.6, 8.6, 0.36, 0.46, 0xd9a05a, 0xfff0c4], ['hooks', 15.65, 1.62, 3.8], ['pic', 20.5, 1.66, 3.8, 0.36, 0.36, 0x6f9fb0, 0xffe7a0], ['pic', 21.2, 1.66, 3.8, 0.36, 0.36, 0xc9a0c8, 0xfff0c4], ['mirror', 17.4, 1.5, 3.8], ['board', 19.1, 1.6, 7], ['poster', 17.45, 1.5, 7, 0x1f3359, 0xffd45e, 'star'], ['pic', 17.6, 1.6, 10.8, 0.46, 0.4, 0x86a86f, 0xffd772], ['pic', 18.4, 1.6, 10.8, 0.46, 0.4, 0xc98a6a, 0xfff0c4], ['pic', 19.9, 1.58, 10.8, 0.62, 0.48, 0x4f7f9a, 0xffd772], ['clock', 21.1, 1.62, 10.8, 0x3f7f94], ['banner', 23.35, 1.55, 6.2, 0x3f8f6a, 0xffe7a0], ['pic', 26.95, 1.6, 6.2, 0.44, 0.44, 0xe0a24a, 0xfff0c4]],
       [['bowl', 12.35, 8.1], ['cushions', 12.4, 14.35, 0.4, 0x2f5a8a, 0xe2a63a], ['games', 9.75, 9.05, 0.3], ['shoes', 13.5, 14.5], ['shoes', 13.5, 14.05, 0.1, 0x3f6f78], ['umbrella', 16.3, 14.72], ['mat', 21.05, 5.1, PI / 2, 0x7fae9a], ['laundry', 19.8, 6.42], ['paper', 18.15, 7.4], ['palm', 23.25, 14.45], ['palm', 26.7, 6.85, 1.3], ['palm', 27.45, 10.2, 0.6], ['towel', 26.35, 13.2, 0.3, 0x3f8f8a], ['ball', 23.2, 7.1]],
@@ -85,13 +99,24 @@
       [['glass', 11.55, 4.06], ['cushions', 5.75, 5.85], ['cushions', 12.75, 10.05, 0.4, 0xc4302b, 0xe5c063], ['vinyl', 11.55, 13.85, 0], ['pizza', 6.1, 16.4, 0.3], ['soda', 6.7, 16.6], ['bowl', 11.2, 11.9], ['boots', 19.5, 9.35, 0], ['boots', 19.5, 7.3, 0, 0x2a2a34], ['mat', 20.5, 5.05, PI / 2, 0xc04a6a], ['laundry', 22.25, 5.95], ['cable', 24.4, 14, 0.2], ['cable', 27.7, 14.6, 1.1], ['soda', 25.7, 14.1], ['vinyl', 23.35, 15.9, 0.2], ['cushions', 29.4, 7.6, 0, 0x6a2f6a, 0xe5c063], ['shoes', 25.6, 5.2, 2.2, 0xe98aa6], ['paper', 24.95, 13.7], ['games', 18.4, 4.9, 1.2], ['palm', 12.7, 11.2], ['palm', 22.1, 16.9, 1.3], ['towel', 15.5, 13.2, 0.5], ['towel', 16.65, 12.3, 0, 0x3f8f8a]],
     ],
   };
+  // Те же вещи, но сделанные в Blender: описание для Rich.merge или null.
+  const DEF = { mat: [0x6fa3b0], shoes: [0x8a4a34], boots: [0x6a2f2a], soda: [0xd2463a], towel: [0xe07a4a], cushions: [0xe0a24a, 0x2f5f8a] }, swap = (from, to) => { const c = {}; let n = 0; from.forEach((h, i) => { if (to[i] !== undefined && to[i] !== h) { c[h] = to[i]; n++; } }); return n ? c : undefined; };
+  const richFloor = (k, x, z, a, o) => { const R = window.Rich, id = R.has(k) && (k === 'cushions' || k === 'games') ? k : R.has('p_' + k) ? 'p_' + k : null; return id && { k: id, x, z, ry: a, c: DEF[k] && swap(DEF[k], o) }; };
+  const ART = [2, 5, 3, 8, 6, 0, 4, 1, 7]; let hung = 0;
+  const richWall = (k, x, a) => {
+    const R = window.Rich, dish = k === 'dishes', y = dish ? 0 : a[0], Z = dish ? a[0] : a[1], o = a.slice(dish ? 1 : 2), at = (id, more) => (R.has(id) ? Object.assign({ k: id, x, y, z: Z, wz: Z - 0.1 }, more) : null);
+    if (k === 'pic') return at('pic' + ART[hung++ % ART.length], { sx: o[0] / 0.47, sy: o[1] / 0.55 }); if (k === 'poster') return at('w_poster_' + (o[2] || 'bolt'), { c: swap([0x203448, 0xe0c050], o) }); if (k === 'hood') return at('hood'); if (k === 'neon') return at('w_neon_' + o[1], { c: swap([0xff5fd0], o) });
+    if (k === 'wclock') return at('wclock' + (o[0] || 0), { y: y + 0.22 }) || at('w_wclock' + (o[0] || 0)); if (k === 'clock') return at('w_clock', { c: swap([0xd2463a], o) }); if (k === 'banner') return at('w_banner', { c: swap([0xc4302b, 0xf4e9c8], o) }); return at('w_' + k, k === 'pegs' && o[0] ? { sx: o[0] / 2.4 } : {});
+  };
   // Лампа на тумбочке под светящимся абажуром.
   const bedLamp = (b, x, y, z, c) => b.cyl(0.05, 0.07, 0.03, 16, 0xc9a24a, { x, y: y - 0.25, z }).cyl(0.01, 0.01, 0.2, 8, 0xc9a24a, { x, y: y - 0.15, z }).orb(0.035, 0x4f8fa8, { x, y: y - 0.2, z }).cyl(0.08, 0.13, 0.17, 22, c, { x, y, z });
+  const setOf = (h, q) => SET[h.id + (q.id && ':' + q.id)] || (window.Decor ? window.Decor(h, q) : [[], []]);
   window.Props = {
     // q — этаж: у верхнего и подвала свой список, координаты в нём настоящие, без сдвига участка.
-    walls(h, b, q) { for (const [k, x, ...a] of (SET[h.id + (q.id && ':' + q.id)] || [[]])[0]) WALL[k](b, x + q.dx, ...a); },
-    floor(h, f, q) { for (const [k, x, z, a = 0, ...o] of (SET[h.id + (q.id && ':' + q.id)] || [[], []])[1]) { const p = make(); FLOOR[k](p, ...o); f.put(p, x + q.dx, 0, z, a); } this.lamps(f, q); },
+    // own(…) — забрал ли вещь себе другой строитель
+    walls(h, b, q, own) { for (const [k, x, ...a] of setOf(h, q)[0]) if (!(own && own(k, x + q.dx, ...a))) WALL[k](b, x + q.dx, ...a); },
+    floor(h, f, q, own) { for (const [k, x, z, a = 0, ...o] of setOf(h, q)[1]) { if (own && own(k, x + q.dx, z, a, o)) continue; const p = make(); FLOOR[k](p, ...o); f.put(p, x + q.dx, 0, z, a); } this.lamps(f, q); },
     lamps(f, L) { for (const q of L.bulbs) if (q[2] > 0.75 && q[2] < 0.84) bedLamp(f, q[1], q[2], q[3], q[5]); },
-    neon: { WALL, FLOOR },
+    neon: { WALL, FLOOR }, richFloor, richWall, fresh() { hung = 0; },
   };
 })();

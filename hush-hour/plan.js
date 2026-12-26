@@ -48,7 +48,7 @@
         const item = { id: o.id, dir: w.dir, from: o.from, to: o.to, at: w.at, r, x: horiz ? mid : w.at + C / 2, z: horiz ? w.at + C / 2 : mid };
         if (o.t === 'win') {
           this.windows.push(Object.assign(item, { small: !!o.small, up: this.col[Math.round(item.x / C)] > 0, open: false, alarm: !!o.alarm }));
-          this.fill(r, k => { this.wall[k] = 2; this.high[k] = 9; });
+          item.lo = o.tall ? 2 : 9; this.fill(r, k => { this.wall[k] = 2; this.high[k] = item.lo; }); // окно в пол: через него видно и присевшего
         } else {
           cuts.push(o);
           if (o.t === 'door') {
@@ -160,8 +160,12 @@
         }
       }
     }
+    // Рольставня опустилась или поднялась: опущенная не пускает ни человека, ни взгляд, ни свет.
+    bar(o, on) {
+      if (!!o.bar === on) return; o.bar = on; if (o.want === undefined) { this.fill(o.r, k => { this.high[k] = on ? 27 : o.lo; }); this.stamp++; } else { o.shut = undefined; this.setDoor(o); }
+    }
     setDoor(d) { // после движения двери обновить преграду
-      const shut = d.open < 0.5;
+      const shut = d.open < 0.5 || !!d.bar;
       if (d.shut === shut) return;
       d.shut = shut; this.stamp++;
       this.fill(d.r, k => { this.high[k] = shut ? 21 : 0; });
@@ -198,7 +202,7 @@
           if (!dx && !dz) continue;
           const q = k + dz * nx + dx; if (q < 0 || q >= this.n || !walk[q] || done[q] === run) continue;
           if (dx && dz && (!walk[k + dx] || !walk[k + dz * nx])) continue;
-          const d = this.part[q]; if (no && d >= 0 && this.doors[d].lock) continue;
+          const d = this.part[q]; if (no && d >= 0 && (this.doors[d].lock || this.doors[d].bar)) continue;
           const c = g[k] + (dx && dz ? 1.414 : 1) + (d >= 0 && this.doors[d].open < 0.5 ? 0.6 : 0) + (fear ? fear[q] : 0);
           if (mark[q] !== run || c < g[q]) { mark[q] = run; g[q] = c; f[q] = c + H(q); from[q] = k; push(q); }
         }
@@ -240,7 +244,7 @@
       };
       for (let i = 0; i < 2; i++) {
         for (const s of this.solids) if (o.x > s.x0 - R && o.x < s.x1 + R && o.z > s.z0 - R && o.z < s.z1 + R) fix(s);
-        if (doors) for (const d of this.doors) if (d.open < 0.55) { const s = { x0: d.r[0], z0: d.r[1], x1: d.r[2], z1: d.r[3] }; if (o.x > s.x0 - R && o.x < s.x1 + R && o.z > s.z0 - R && o.z < s.z1 + R) fix(s); }
+        if (doors) for (const d of this.doors) if (d.open < 0.55 || d.bar) { const s = { x0: d.r[0], z0: d.r[1], x1: d.r[2], z1: d.r[3] }; if (o.x > s.x0 - R && o.x < s.x1 + R && o.z > s.z0 - R && o.z < s.z1 + R) fix(s); }
       }
       o.x = clamp(o.x, L.x0 + 1, L.x1 - 1); o.z = clamp(o.z, 1.3, this.house.D - 1);
     }
@@ -249,7 +253,7 @@
   // Свет ламп на той же сетке: стены и закрытые двери его держат, окна пропускают часть.
   class Light {
     constructor(plan) {
-      this.plan = plan; this.lamps = plan.house.lamps.map(l => ({ ...l, on: !!l.city, map: null, stamp: 0 }));
+      this.plan = plan; this.lamps = plan.house.lamps.map(l => ({ ...l, on: !!l.city || !!l.fire, map: null, stamp: 0 }));
       this.total = new Float32Array(plan.n * 3); this.stamp = 0; this.dirty = true; this.ver = 0; // ver растёт при каждой смене света, по нему картинка узнаёт о ней
     }
     get(id) { return this.lamps.find(l => l.id === id); }

@@ -143,8 +143,8 @@
   window.Models = {
     F, Y, L, make, // F мебель, Y двор, L добыча; ещё модели в things.js, фургон в van.js, люди в people.js
     flood, U: { prof, knob, front, bands, cabinet, shelf, lampShade, GOLD, CREAM, OAK, OAK2, STEEL, BLACK, WHITE }, police,
-    loot(k) { if (!cache[k]) { const b = make(); L[k](b); cache[k] = b.build(); } return cache[k]; },
-    get lootNames() { return Object.keys(L); },
+    loot(k) { const r = window.Rich && window.Rich.loot(k); if (r) return window.Rich.geo(r); if (!cache[k]) { const b = make(); (L[k] || window.Lux.trinket(k))(b); cache[k] = b.build(); } return cache[k]; },
+    get lootNames() { return [...new Set([...Object.keys(L), ...window.Lux.loot])]; },
     star() { const s = new T.Shape(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 0.05 : 0.11, a = i * PI / 5; s[i ? 'lineTo' : 'moveTo'](Math.sin(a) * r, Math.cos(a) * r); } return new T.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false }); },
   };
 })();

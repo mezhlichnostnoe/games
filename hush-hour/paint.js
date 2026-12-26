@@ -33,6 +33,7 @@
     roof: (tone = 0x8d4b52) => canvas(512, 512, (g, w, h) => { g.fillStyle = shade(tone, 0.28); g.fillRect(0, 0, w, h); for (let r = 0; r < 8; r++) for (let i = -1; i < 8; i++) { const x = i * 64 + (r % 2) * 32 + 2, y = r * 64, k = 0.7 + rnd() * 0.5, q = g.createLinearGradient(0, y, 0, y + 60); q.addColorStop(0, shade(tone, k * 0.7)); q.addColorStop(0.75, shade(tone, k)); q.addColorStop(1, shade(tone, k * 1.35)); g.fillStyle = q; g.beginPath(); g.roundRect(x, y, 60, 60, [4, 4, 24, 24]); g.fill(); } speck(g, w, h, 900, 0.05); }),
     concrete: () => canvas(512, 512, (g, w, h) => { g.fillStyle = '#8b8d92'; g.fillRect(0, 0, w, h); for (let i = 0; i < 26; i++) { const r = 30 + rnd() * 80, x = rnd() * w, y = rnd() * h, k = g.createRadialGradient(x, y, 0, x, y, r), c = rnd() < 0.5 ? '60,62,70' : '170,172,178'; k.addColorStop(0, `rgba(${c},.16)`); k.addColorStop(1, `rgba(${c},0)`); g.fillStyle = k; g.fillRect(x - r, y - r, 2 * r, 2 * r); } speck(g, w, h, 2600, 0.07); g.strokeStyle = 'rgba(40,42,50,.55)'; g.lineWidth = 3; g.strokeRect(0, 0, w, h); for (let i = 0; i < 5; i++) { g.strokeStyle = 'rgba(40,42,50,.3)'; g.lineWidth = 1.4; g.beginPath(); let x = rnd() * w, y = rnd() * h; g.moveTo(x, y); for (let k = 0; k < 6; k++) g.lineTo(x += rnd() * 50 - 25, y += rnd() * 50 - 18); g.stroke(); } }),
     check: () => tiles(1024, 4, (i, j) => ((i + j) % 2 ? 0xe9e6df : 0x2c3038), false),
+    marble: () => tiles(1024, 2, (i, j) => ((i + j) % 2 ? 0xe9e4d8 : 0xdcd5c6), true),
     deck: () => canvas(512, 512, (g, w, h) => { const n = 8, H = h / n; for (let r = 0; r < n; r++) { const k = 0.8 + rnd() * 0.32, y = r * H; g.fillStyle = shade(0xa8794c, k); g.fillRect(0, y, w, H); for (let i = 0; i < 12; i++) { g.strokeStyle = `rgba(60,34,16,${0.08 + rnd() * 0.16})`; g.lineWidth = 1 + rnd() * 1.6; const a = y + rnd() * H; g.beginPath(); g.moveTo(0, a); g.bezierCurveTo(w * 0.3, a + 5, w * 0.7, a - 5, w, a); g.stroke(); } g.fillStyle = 'rgba(16,10,6,.9)'; g.fillRect(0, y, w, 6); g.fillStyle = 'rgba(255,220,170,.18)'; g.fillRect(0, y + 6, w, 3); g.fillStyle = 'rgba(40,40,46,.8)'; for (const x of [18, w / 2 + 18]) for (const e of [0.3, 0.75]) { g.beginPath(); g.arc(x, y + H * e, 3.4, 0, 7); g.fill(); } } }),
   };
 
@@ -40,7 +41,7 @@
   const U = {
     uSize: { value: new T.Vector2(34, 28) }, uVis: { value: null }, uLamp: { value: null }, uBox: { value: new T.Vector4() }, uReveal: { value: 0 }, uIn: { value: 0 }, uMe: { value: new T.Vector3() }, uTime: { value: 0 },
     uNoise: { value: new T.Vector4(0, 0, 1, 0) }, uNoiseOn: { value: 1 }, uRings: { value: Array.from({ length: MAXR }, () => new T.Vector4()) }, uRingC: { value: Array.from({ length: MAXR }, () => new T.Vector3()) },
-    uAO: { value: null }, uBlob: { value: Array.from({ length: 4 }, () => new T.Vector4()) }, uLP: { value: Array.from({ length: 7 }, () => new T.Vector4()) }, uGloss: { value: 1 },
+    uAO: { value: null }, uBlob: { value: Array.from({ length: 6 }, () => new T.Vector4()) }, uLP: { value: Array.from({ length: 7 }, () => new T.Vector4()) }, uGloss: { value: 1 },
     uPolice: { value: new T.Vector3() }, uLid: { value: 0 },
     uOff: { value: new T.Vector3() }, uReg: { value: new T.Vector4(0, 34, 1.7, 0) }, uGone: { value: 0 }, uEye: { value: 0.9 }, // этаж: сдвиг его участка на общей сетке, границы участка, растворён ли он; высота глаз
   };
@@ -52,7 +53,7 @@
     #endif
     vW = (modelMatrix * wp4).xyz + uOff; vWN = normalize(mat3(modelMatrix) * wn3); vExt = ext;`;
   const FRAG = `varying vec3 vW; varying vec3 vWN; varying vec3 vExt;
-    uniform vec2 uSize; uniform sampler2D uVis, uLamp, uAO; uniform vec4 uBlob[4], uLP[7]; uniform float uGloss; uniform vec4 uBox, uNoise, uReg; uniform vec3 uOff; uniform float uGone, uEye, uReveal, uIn, uTime, uNoiseOn, uLid; uniform vec3 uMe, uPolice; uniform vec4 uRings[${MAXR}]; uniform vec3 uRingC[${MAXR}];
+    uniform vec2 uSize; uniform sampler2D uVis, uLamp, uAO; uniform vec4 uBlob[6], uLP[7]; uniform float uGloss; uniform vec4 uBox, uNoise, uReg; uniform vec3 uOff; uniform float uGone, uEye, uReveal, uIn, uTime, uNoiseOn, uLid; uniform vec3 uMe, uPolice; uniform vec4 uRings[${MAXR}]; uniform vec3 uRingC[${MAXR}];
     #ifdef CHAR
       uniform float uFade; uniform vec3 uFlash;
     #endif
@@ -68,7 +69,7 @@
     float edgeGlow = 0.;
     float melt(vec2 p, vec2 c, float t) { float k = min(1., distance(p, c) / 24.) * .9 + vn(p * 1.1) * .07 + vn(p * 4.) * .03 - t * 1.1 + .05; if (k < 0.) discard; return smoothstep(.035, .0, k) * step(.001, t) * .35; }`;
   const HEAD = `
-    #if defined(WALL) || defined(CUT)
+    #if defined(WALL) || defined(CUT) || defined(PANEL)
       float raise = vExt.z < 0. ? 0. : smoothstep(.05, .8, uMe.z - vExt.z) * uIn;
       #ifdef CUT
         if (vW.y > mix(3.2, mix(.6, 2.02, raise), uReveal)) discard;
@@ -111,26 +112,55 @@
       { float along = abs(N.x) > .5 ? vW.z : vW.x; float side = step(abs(N.y), .5);
         if (vExt.y > .5 && vExt.y < 1.5) alb *= 1. + side * (.09 * sign(sin(along * 15.7)) * step(1.0, vW.y) - .22 * step(vW.y, .98) + .3 * smoothstep(.03, .0, abs(vW.y - 1.)));
         else if (vExt.y > 1.5 && vExt.y < 2.5) alb *= 1. - side * .35 * smoothstep(.035, .0, abs(fract(vW.y / .22) - .06) * .22) ;
+        else if (vExt.y > 8.5) { // простые обои над панелью: 9 ромбики с точкой, 10 полосы, 11 гладкая краска над плиткой
+          float sh = clamp(texture2D(uAO, nP / uSize).r / .72, 0., 1.), p = 0.; vec2 q;
+          if (vExt.y < 9.5) { q = vec2(along / .3, vW.y / .3); vec2 c = abs(fract(q) - .5); float d = c.x + c.y, e = length(fract(q + .5) - .5); p = .16 * (smoothstep(.02, .012, abs(d - .5)) + smoothstep(.09, .075, e) - .55 * smoothstep(.05, .04, e)) + .1 * smoothstep(.07, .055, length(c)); }
+          else if (vExt.y < 10.5) { float f = fract(along / .24); p = .09 * step(.5, f) - .045 + .1 * smoothstep(.016, .008, abs(abs(f - .75) - .17)) + .13 * smoothstep(.03, .018, length(vec2((f - .25) * .24, (fract(vW.y / .12) - .5) * .12))); }
+          else p = .05 * (vn(vec2(along, vW.y) * 3.) - .5) + .03 * (vn(vec2(along, vW.y) * 40.) - .5);
+          alb *= 1. + side * (p + .025 * (vn(vec2(along * 110., vW.y * 6.)) - .5)); alb *= mix(1., mix(sh, 1., smoothstep(.2, 2.2, vW.y) * .7), side); alb *= 1. - side * .28 * smoothstep(.09, .0, vW.y - .88); }
+        else if (vExt.y > 7.5) { // шёлковые обои: полосы с узором, тень от соседних стен и мебели
+          vec2 q = vec2(along / .34, vW.y / .34); float st = step(.5, fract(q.x)), sil = .03 * (vn(vec2(along * 130., vW.y * 5.)) - .5); vec2 c = vec2(abs(fract(q.x * 2.) - .5) * .17, abs(fract(q.y + .5 * step(1., mod(q.x, 2.))) - .5) * .34);
+          float d = c.x * 1.5 + c.y, m = smoothstep(.062, .056, d) - smoothstep(.040, .034, d) + smoothstep(.022, .016, d) + smoothstep(.016, .011, length(c - vec2(0., .088))) + smoothstep(.012, .008, length(c - vec2(.026, .064)));
+          alb *= 1. + side * (sil + .07 * st - .035 + .26 * m * st + .10 * smoothstep(.006, .003, abs(abs(fract(q.x * 2.) - .5) * .17 - .076)));
+          float sh = clamp(texture2D(uAO, nP / uSize).r / .72, 0., 1.); alb *= mix(1., mix(sh, 1., smoothstep(.2, 2.2, vW.y) * .7), side); alb *= 1. - side * .28 * smoothstep(.09, .0, vW.y - .88); }
         else if (vExt.y > 6.5) { vec2 q = abs(fract(vec2(along, vW.y) / .4) - .5); float m = max(q.x, q.y), a = step(q.y, q.x); vec2 f = fract(vec2(along, vW.y) / .4) - .5; float up2 = step(.5, fract(floor(along / .4) * .5 + floor(vW.y / .4) * .5)); float t = fract((up2 > .5 ? f.x : f.y) * 5.); alb *= 1. - side * (.42 * smoothstep(.18, .5, abs(t - .5)) + .35 * smoothstep(.46, .5, m) + 0. * a); }
         else if (vExt.y > 5.5) { float c = fract(along / .42), g2 = smoothstep(.09, .06, abs(c - .5)); alb *= 1. + side * (.16 * g2 - .34 * smoothstep(.03, .0, abs(abs(c - .5) - .1)) + .05 * (vn(vec2(along * 18., vW.y * 1.3)) - .5)); }
         else if (vExt.y > 4.5) { float row = floor(vW.y / .13), sh = .5 * step(.5, fract(row * .5)); vec2 q = vec2(along / .36 + sh, vW.y / .13), f = fract(q); float mo = max(step(f.x, .045), step(f.y, .12)), v = h21(floor(q) + 3.7); alb = mix(alb, mix(alb * (.78 + .4 * v), vec3(.62, .58, .53), mo), side); }
         else if (vExt.y > 3.5) { float up = step(1., vW.y); vec2 q = vec2(along / .34, vW.y / .4), c = abs(fract(q + vec2(0., .5 * step(.5, fract(q.x * .5)))) - .5); float d = c.x + c.y * 1.1; alb *= 1. + side * up * (.2 * smoothstep(.2, .15, d) - .1 * smoothstep(.05, .0, abs(d - .3)) + .05 * sign(sin(along * 9.24))); vec2 b = abs(fract(vec2(along / .62, .5)) - .5); alb *= 1. + side * (1. - up) * (-.16 - .3 * smoothstep(.03, .0, abs(max(b.x, abs(vW.y - .52) * .9) - .4)) ) + side * .4 * smoothstep(.035, .0, abs(vW.y - 1.)); }
         else if (vExt.y > 2.5) { vec2 q = fract(vec2(along, vW.y) / .2); alb *= 1. - side * .3 * step(vW.y, 1.42) * max(step(q.x, .07), step(q.y, .07)) + side * .12 * step(1.42, vW.y); } }
     #endif
+    #ifdef PANEL
+      { float sh = clamp(texture2D(uAO, nP / uSize).r / .72, 0., 1.); alb *= mix(sh, 1., smoothstep(0., 1.6, vW.y) * .6); }
+    #endif
     #ifdef FLOOR
-      alb *= mix(1., texture2D(uAO, vW.xz / uSize).r, edge.x * edge.y); for (int i = 0; i < 4; i++) alb *= 1. - uBlob[i].w * smoothstep(uBlob[i].z, uBlob[i].z * .15, distance(vW.xz, uBlob[i].xy));
+      alb *= mix(1., texture2D(uAO, vW.xz / uSize).r, edge.x * edge.y); for (int i = 0; i < 6; i++) alb *= 1. - uBlob[i].w * smoothstep(uBlob[i].z, uBlob[i].z * .15, distance(vW.xz, uBlob[i].xy));
     #endif
     vec3 base = outgoingLight; float wrap = .62 + .38 * max(N.y, 0.);
+    #ifdef WALL
+      base *= alb / max(diffuseColor.rgb, vec3(.03)); // узор стены виден и в лунном свете, а не только под лампой
+    #endif
     #if !defined(FLOOR) && !defined(WALL) && !defined(ROOF)
       { vec2 s = .34 / uSize, gr = vec2(lum(texture2D(uLamp, luv + vec2(s.x, 0.)).rgb) - lum(texture2D(uLamp, luv - vec2(s.x, 0.)).rgb), lum(texture2D(uLamp, luv + vec2(0., s.y)).rgb) - lum(texture2D(uLamp, luv - vec2(0., s.y)).rgb));
         vec3 Ld = normalize(vec3(gr.x, length(gr) * .75 + .03, gr.y)); wrap = mix(.36, 1.22, smoothstep(-.55, 1., dot(N, Ld)));
-        alb *= mix(1., .62 + .38 * smoothstep(0., .5, vW.y), inBox); }
+        
+        #ifndef RICH
+          alb *= mix(1., .62 + .38 * smoothstep(0., .5, vW.y), inBox);
+        #endif
+      }
     #endif
     base += reflectedLight.directDiffuse * inBox * uReveal * vec3(.1, .22, .6);
     base += alb * lampC * wrap * .86;
     base += alb * inBox * uReveal * (vec3(.12, .15, .27) * (.75 + .25 * N.y) + vec3(.2, .17, .2) * smoothstep(3.6, .2, distance(vW.xz, uMe.xz)));
     base += alb * (uPolice.x * vec3(1.6, .1, .12) * smoothstep(-.6, 1., N.x + N.y * .5) + uPolice.y * vec3(.1, .25, 1.9) * smoothstep(-.6, 1., -N.x + N.y * .5)) * (1. - inBox * .8);
     base += diffuseColor.rgb * vExt.x * 2.2;
+    #ifdef RICH
+      { // блики по виду материала: 1 дерево, 2 ткань, 3 металл, 4 лак и пластик, 5 лист, 6 бархат, 7 бумага
+        float k = floor(vExt.y + .5); vec3 V = normalize(cameraPosition + uOff - vW), R = reflect(-V, N); float nv = clamp(dot(N, V), 0., 1.), fr = pow(1. - nv, 3.);
+        vec2 g = k == 1. ? vec2(22., .3) : k == 3. ? vec2(46., 1.7) : k == 4. ? vec2(90., 1.3) : k == 5. ? vec2(14., .3) : k == 7. ? vec2(12., .1) : vec2(8., .04); float sh = k == 6. ? .75 : k == 2. ? .35 : 0., s = 0.;
+        if (uGloss > 0.) for (int i = 0; i < 7; i++) if (uLP[i].w > 0.) { vec3 l = uLP[i].xyz - vW; s += uLP[i].w * pow(max(dot(N, normalize(normalize(l) + V)), 0.), g.x) * smoothstep(7., 1., length(l)); }
+        vec3 tone = k == 3. ? alb * 1.8 : vec3(1.); base += lampC * tone * s * g.y + lampC * alb * fr * sh * 1.6;
+        base += tone * (k == 3. || k == 4. ? 1. : k == 1. ? .35 : 0.) * vec3(.10, .15, .3) * smoothstep(.1, .95, R.y) * (.25 + fr) * (.4 + .6 * inBox * uReveal); }
+    #endif
     #ifdef CHAR
       { float rim = pow(1. - clamp(dot(normalize(vViewPosition), normal), 0., 1.), 2.4); base += rim * (vec3(.2, .27, .5) + lampC * .28) * (.45 + .55 * alb); base = base * .74 + uFlash; seen = 1.; }
     #endif
@@ -139,12 +169,16 @@
     #ifdef HOT
       outgoingLight += diffuseColor.rgb * uHot + pow(1. - clamp(dot(normalize(vViewPosition), normal), 0., 1.), 2.) * vec3(1., .78, .3) * (uHot * 1.6 + .16) * mix(.35, 1., seen);
     #endif
-    #ifdef WALL
-      if (!gl_FrontFacing) outgoingLight = mix(vec3(.10, .16, .3), vec3(.42, .52, .78), seen) * (.8 + .2 * uReveal);
+    #if defined(WALL) || defined(SOLID)
+      if (!gl_FrontFacing) { // срез стены или колонны светлый, если видно хоть одну из комнат рядом: так все стены одного тона
+        seen = 0.; for (int i = 0; i < 4; i++) { vec2 q = (vW.xz + (i < 2 ? vec2(i == 0 ? .26 : -.26, 0.) : vec2(0., i == 2 ? .26 : -.26))) / uSize; seen = max(seen, mix(1., texture2D(uVis, q).r, smoothstep(.4, .6, texture2D(uLamp, q).a) * uReveal)); }
+        outgoingLight = CAP * (.8 + .2 * uReveal); }
     #endif
     #ifdef FLOOR
       if (uGloss > 0. && vExt.y < .5) { vec3 Rv = reflect(normalize(vW - uOff - cameraPosition), vec3(0., 1., 0.)); float sp = 0.; for (int i = 0; i < 7; i++) if (uLP[i].w > 0.) { float k = max(dot(Rv, normalize(uLP[i].xyz - vW)), 0.); sp += uLP[i].w * (pow(k, 26.) * .3 + pow(k, 180.) * .8); }
         outgoingLight += lampC * sp * (.35 + 1.5 * alb.g) * inBox * seen * uGloss; }
+    #endif
+    #if defined(FLOOR) || defined(RING)
       { vec2 d2 = vW.xz - uNoise.xy; float d = length(d2), r = uNoise.z, w = .045 + .012 * r; vec3 col = mix(vec3(.25, 1.05, .9), vec3(1.7, .22, .12), uNoise.w);
         float line = smoothstep(w, w * .25, abs(d - r)), rip = fract(uTime * .8), inner = step(d, r) * (.09 / (1. + r * .55) + .16 * pow(d / max(r, .1), 5.) + .16 * smoothstep(.16, .0, abs(d - r * rip)) * (1. - rip));
         outgoingLight += col * (line * .95 + inner) * uNoiseOn;
@@ -154,7 +188,7 @@
     #include <opaque_fragment>`;
   const keys = {};
   function lit(def = {}, o = {}) {
-    const m = new T.MeshLambertMaterial(Object.assign({ vertexColors: true }, o)); m.defines = Object.assign({}, m.defines); for (const d of Object.keys(def)) m.defines[d] = 1;
+    const m = new T.MeshLambertMaterial(Object.assign({ vertexColors: true }, o)); m.defines = Object.assign({}, m.defines); if (def.WALL) m.defines.CAP = window.Rich.on ? 'mix(vec3(.035, .045, .085), vec3(.115, .135, .215), seen)' : 'mix(vec3(.10, .16, .3), vec3(.42, .52, .78), seen)'; if (def.SOLID) m.defines.CAP = 'mix(vec3(.04, .05, .09), vec3(.25, .27, .35), seen)'; for (const d of Object.keys(def)) m.defines[d] = 1;
     m.userData.u = {}; const lv = window.Paint.at || {}; if (def.CHAR) Object.assign(m.userData.u, { uFade: { value: 1 }, uFlash: { value: new T.Vector3() } }); if (def.HOT) m.userData.u.uHot = { value: 0 };
     m.onBeforeCompile = s => {
       Object.assign(s.uniforms, U, lv, m.userData.u);

@@ -1,4 +1,4 @@
-// Персонажи: вор, здоровяк, худой, хозяин гаража в майке, рокер, лунатик, полуночник, его брат-геймер. Лица с веками, бровями и ртом, кисти с пальцами, одежда с деталями.
+// Персонажи: вор, здоровяк, худой, хозяин гаража в майке, рокер, лунатик, полуночник, его брат-геймер, завхоз, шеф-повар. Лица с веками, бровями и ртом, кисти с пальцами, одежда с деталями.
 (function () {
   'use strict';
   const T = window.THREE, M = window.Models, make = window.Kit.make, PI = Math.PI;
@@ -13,6 +13,11 @@
     gamer: { hip: 0.6, w: 1.3, tall: 1.14, skin: 0xe9b48e, lid: 0xd49a78, brow: 0x2a2630, eye: [0.088, 0.242, 0.168, 0.066], sh: 0.25, splay: 0.22, sleeve: 0x2f8f7c, cuff: 0x1f5f57, hand: 0xe9b48e, leg: 0x3b3f52, hair: [0x2b2733, 0x3d3846, 0x211e28], aw: 0.088, lw: 0.118 },
     owl: { hip: 0.7, w: 0.92, tall: 1.16, skin: 0xe9b48e, lid: 0xd49a78, brow: 0x2a2630, eye: [0.087, 0.222, 0.178, 0.068], sh: 0.19, splay: 0.09, sleeve: 0x27406e, cuff: 0xe2a63a, hand: 0xe9b48e, leg: 0x8a3b3f, robe: [0x1f3359, 0x33528a], hair: [0x2b2733, 0x3d3846, 0x211e28], aw: 0.066, lw: 0.078 },
   };
+  Object.assign(LOOK, {
+    keeper: { hip: 0.64, w: 1.12, tall: 1.14, skin: 0xe6aa80, lid: 0xd2966e, brow: 0x2e211b, eye: [0.088, 0.234, 0.17, 0.062], sh: 0.224, splay: 0.17, sleeve: 0x5a7f96, cuff: 0x46687d, hand: 0xe6aa80, leg: 0x4c4236, hair: [0x3a2a22, 0x4a372c], aw: 0.076, lw: 0.1 },
+    chef: { hip: 0.58, w: 1.38, tall: 1.12, skin: 0xf0b48e, lid: 0xe0a07c, brow: 0x241a18, eye: [0.088, 0.242, 0.168, 0.066], sh: 0.256, splay: 0.25, sleeve: 0xf6f3ea, cuff: 0xe2dccd, hand: 0xf0b48e, leg: 0x3a4054, hair: [0x2a1f1c, 0x3b2c27], aw: 0.09, lw: 0.12 },
+  });
+  const CAST = window.Cast; for (const k in CAST) LOOK[k] = CAST[k].look; // жильцы уровней 3 и 4 живут в cast.js
   const prof = a => a.map(p => new T.Vector2(p[0], p[1]));
   const stripes = (n, every, a, b) => (x, y, z) => (Math.floor((Math.atan2(x, z) / PI / 2 + 0.5) * n + 1e-4) % every === 0 ? b : a);
   const hemi = r => new T.SphereGeometry(r, 18, 9, 0, PI * 2, 0, PI / 2);
@@ -24,14 +29,14 @@
   }
 
   function person(kind, mat) {
-    const P = LOOK[kind], thief = kind === 'thief', thin = kind === 'thin' || kind === 'rocker' || kind === 'dreamer' || kind === 'owl', owl = kind === 'owl', rocker = kind === 'rocker', dreamer = kind === 'dreamer', vest = kind === 'vest', gamer = kind === 'gamer', g = new T.Group(), J = { root: g, face: {} };
+    const P = LOOK[kind], E = CAST[kind], thief = kind === 'thief', thin = E ? !!E.thin : kind === 'thin' || kind === 'rocker' || kind === 'dreamer' || kind === 'owl', owl = kind === 'owl', rocker = kind === 'rocker', dreamer = kind === 'dreamer', vest = kind === 'vest', gamer = kind === 'gamer', keeper = kind === 'keeper', chef = kind === 'chef', g = new T.Group(), J = { root: g, face: {} };
     const mesh = (b, par, cast = true) => { const o = new T.Mesh(b.build(), mat); o.castShadow = cast; par.add(o); return o; };
     const joint = (par, x, y, z) => { const j = new T.Group(); j.position.set(x, y, z); j.rotation.order = 'YXZ'; par.add(j); return j; };
     const L = 0.5 * P.tall, w = P.w; J.hips = joint(g, 0, P.hip, 0); J.body = joint(J.hips, 0, 0, 0);
 
     // ---------- корпус ----------
     let b = make();
-    if (thief) {
+    if (E) E.torso(b, P); else if (thief) {
       b.lathe(prof([[0, -0.03], [0.14, -0.03], [0.178, 0], [0.186, 0.06], [0.196, 0.17], [0.196, 0.2], [0.196, 0.265], [0.192, 0.3], [0.172, 0.38], [0.125, 0.445], [0.08, 0.475], [0, 0.48]]), 30, P.sleeve, { sz: 0.84, tint: (x, y) => (y > 0.2 && y < 0.265 ? P.cuff : y < 0.055 ? 0x2c3143 : P.sleeve) });
       b.box(0.21, 0.1, 0.035, 0x353b4e, { y: 0.128, z: 0.152, r: 0.017 }).box(0.012, 0.1, 0.012, 0x1f2333, { x: 0.1, y: 0.128, z: 0.168, rz: 0.12, r: 0.004 }).box(0.012, 0.1, 0.012, 0x1f2333, { x: -0.1, y: 0.128, z: 0.168, rz: -0.12, r: 0.004 }); // карман
       b.orb(0.15, 0x343a4e, { y: 0.425, z: -0.105, sy: 0.62, sz: 0.72 }).ring(0.118, 0.043, 0x3a4157, { y: 0.455, z: -0.008, rx: PI / 2 + 0.12, sz: 1.1 }); // капюшон
@@ -49,6 +54,19 @@
       b.box(0.27, 0.11, 0.05, 0x297f6e, { y: 0.075, z: 0.272, rx: 0.04, r: 0.024 }).orb(0.17, P.cuff, { y: 0.475, z: -0.15, sx: 1.15, sy: 0.62, sz: 0.72 }).ring(0.135, 0.046, 0x37a48f, { y: 0.52, z: -0.005, rx: PI / 2 + 0.14, sz: 1.1 });
       ['.x.x.', 'xxxxx', 'xxxxx', '.xxx.', '..x..'].forEach((row, j) => [...row].forEach((c, i) => { if (c === 'x') b.box(0.026, 0.026, 0.02, j === 1 && i === 1 ? 0xffd0d8 : 0xff5f7e, { x: (i - 2) * 0.027, y: 0.325 - j * 0.027, z: 0.281 + j * 0.004 - Math.abs(i - 2) * 0.004, rx: -0.2, r: 0.003, glow: 0.18 }); }));
       for (const x of [-1, 1]) b.cyl(0.008, 0.008, 0.11, 6, 0xf1eee4, { x: x * 0.085, y: 0.41, z: 0.222, rx: -0.5 }).orb(0.014, 0xf1eee4, { x: x * 0.085, y: 0.36, z: 0.25 }); b.cyl(0.09, 0.1, 0.09, 16, P.skin, { y: 0.55 });
+    } else if (keeper) { // рабочий халат, клетчатая рубашка, карандаш и складной метр в кармане
+      const pr = [[0, -0.26], [0.262, -0.26], [0.266, -0.235], [0.25, -0.12], [0.24, 0], [0.247, 0.08], [0.256, 0.16], [0.254, 0.24], [0.238, 0.32], [0.212, 0.4], [0.178, 0.46], [0.13, 0.51], [0.086, 0.54], [0, 0.55]];
+      b.lathe(prof(pr), 40, P.sleeve, { sz: 0.92, tint: (x, y) => (y < -0.235 ? P.cuff : P.sleeve) }).tube([[0, -0.245, 0.243], [0, -0.12, 0.232], [0, 0, 0.223], [0, 0.08, 0.229], [0, 0.16, 0.237], [0, 0.24, 0.235], [0, 0.3, 0.226]], 0.006, 0x3c596b);
+      b.orb(0.13, 0xb8473a, { y: 0.4, z: 0.106, sx: 0.78, sy: 1.18, sz: 0.74, tint: (x, y) => { const u = Math.floor(x * 34 + 40) % 2, v = Math.floor(y * 34 + 40) % 2; return u && v ? 0x7a2a22 : u || v ? 0xb8473a : 0xe8c79a; } }); for (const x of [-1, 1]) b.pad(0.1, 0.2, 0.03, P.cuff, { x: x * 0.098, y: 0.41, z: 0.168, rz: x * 0.42, rx: -0.42, ry: x * 0.3, sq: 0.35 }).box(0.08, 0.035, 0.05, 0xb8473a, { x: x * 0.052, y: 0.522, z: 0.1, rz: x * 0.5, rx: 0.6, r: 0.012 });
+      for (let i = 0; i < 4; i++) b.cyl(0.013, 0.013, 0.012, 12, 0x2f4452, { x: 0.026, y: 0.25 - i * 0.1, z: 0.237 + i * 0.001, rx: PI / 2 });
+      b.box(0.1, 0.1, 0.02, P.cuff, { x: 0.13, y: 0.31, z: 0.2, ry: 0.5, rx: -0.16, r: 0.01 }).box(0.018, 0.13, 0.014, 0xf2c14a, { x: 0.105, y: 0.365, z: 0.21, ry: 0.5, rz: 0.06, r: 0.004 }).box(0.03, 0.11, 0.012, 0xe9ab3a, { x: 0.142, y: 0.355, z: 0.193, ry: 0.5, r: 0.003 }).box(0.03, 0.006, 0.014, 0x23262f, { x: 0.142, y: 0.385, z: 0.194, ry: 0.5, r: 0 }).horn(0.009, 0.02, 0, 0xf1d9a8, { x: 0.1, y: 0.428, z: 0.21 });
+      for (const x of [-1, 1]) b.box(0.15, 0.13, 0.025, P.cuff, { x: x * 0.14, y: -0.02, z: 0.183, ry: x * 0.55, r: 0.012 }).box(0.155, 0.022, 0.03, 0x3c596b, { x: x * 0.14, y: 0.044, z: 0.183, ry: x * 0.55, r: 0.006 }); b.box(0.05, 0.12, 0.016, 0xd2463a, { x: -0.16, y: 0.055, z: 0.178, ry: -0.55, rz: 0.2, r: 0.006 }).cyl(0.012, 0.012, 0.1, 8, 0xc3ccd3, { x: -0.115, y: 0.06, z: 0.205, rz: -0.12 }); // тряпка и отвёртка
+      b.cyl(0.082, 0.09, 0.09, 16, P.skin, { y: 0.55 });
+    } else if (chef) { // двубортный китель, шейный платок, фартук
+      b.lathe(prof([[0, -0.09], [0.21, -0.09], [0.262, -0.07], [0.286, -0.01], [0.306, 0.07], [0.318, 0.14], [0.314, 0.22], [0.288, 0.31], [0.25, 0.39], [0.21, 0.455], [0.15, 0.51], [0.094, 0.545], [0, 0.55]]), 42, P.sleeve, { z: 0.018, sz: 0.95, tint: (x, y) => (y < -0.06 ? P.cuff : P.sleeve) });
+      b.box(0.006, 0.36, 0.01, 0xd6cfbe, { x: -0.105, y: 0.3, z: 0.287, rx: -0.24, ry: -0.3, r: 0 }); for (const x of [-1, 1]) for (let i = 0; i < 4; i++) { const y = 0.16 + i * 0.075, r = [0.317, 0.313, 0.287, 0.25][i], a = x * 0.24; b.orb(0.0165, 0x23262f, { x: Math.sin(a) * r, y, z: 0.018 + Math.cos(a) * r * 0.95 + 0.006, sz: 0.6 }); }
+      b.box(0.44, 0.3, 0.03, 0xfffaf0, { y: -0.1, z: 0.3, rx: 0.06, r: 0.014 }).box(0.44, 0.03, 0.034, 0xc4302b, { y: -0.215, z: 0.293, rx: 0.06, r: 0.006 }).box(0.44, 0.03, 0.034, 0xc4302b, { y: 0.03, z: 0.308, r: 0.008 }).cyl(0.318, 0.31, 0.03, 42, 0xc4302b, { y: 0.04, z: 0.018, sz: 0.955 }); for (const x of [-1, 1]) b.box(0.05, 0.14, 0.012, 0xc4302b, { x: x * 0.03, y: -0.02, z: -0.288, rz: x * 0.3, r: 0.004 }).orb(0.035, 0xc4302b, { x: x * 0.042, y: 0.045, z: -0.29, sz: 0.5 }); b.box(0.09, 0.15, 0.012, 0xe9ab3a, { x: 0.15, y: -0.08, z: 0.312, rz: -0.06, r: 0.004 }).box(0.09, 0.02, 0.014, 0xf4f1ea, { x: 0.153, y: -0.12, z: 0.313, rz: -0.06, r: 0 }); // фартук, полотенце за поясом
+      b.add(new T.TorusGeometry(0.13, 0.042, 10, 32), 0xd2362f, { y: 0.525, z: 0.018, rx: PI / 2 + 0.14, sz: 1.05 }).orb(0.04, 0xb82a28, { y: 0.488, z: 0.152, sz: 0.8 }); for (const x of [-1, 1]) b.horn(0.045, 0.12, 0.02, 0xd2362f, { x: x * 0.018, y: 0.482, z: 0.17, rz: PI + x * 0.55, rx: -0.12 }); b.cyl(0.09, 0.1, 0.09, 16, P.skin, { y: 0.55 });
     } else if (owl) { // вязаный свитер со звёздами, полосатый шарф
       const pr = [[0, -0.09], [0.176, -0.09], [0.19, -0.07], [0.186, -0.03], [0.176, 0.0], [0.178, 0.06], [0.18, 0.13], [0.184, 0.19], [0.188, 0.24], [0.19, 0.29], [0.191, 0.34], [0.189, 0.39], [0.18, 0.44], [0.158, 0.49], [0.12, 0.53], [0.08, 0.555], [0, 0.56]];
       b.lathe(prof(pr), 40, P.sleeve, { sz: 0.86, tint: (x, y, z) => { const u = Math.floor((Math.atan2(x, z) / PI / 2 + 0.5) * 40 + 1e-4); return y < -0.03 ? (u % 2 ? P.robe[0] : P.robe[1]) : y > 0.4 ? P.robe[1] : y > 0.355 && y < 0.4 ? (u % 2 ? 0xf1e9d6 : P.sleeve) : y > 0.0 && y < 0.065 ? (u % 4 < 2 ? 0xf1e9d6 : P.sleeve) : P.sleeve; } });
@@ -74,11 +92,11 @@
     mesh(b, J.body);
 
     // ---------- голова ----------
-    J.head = joint(J.body, 0, L + 0.02, 0); b = make(); const wide = thief ? 0.98 : thin ? 0.91 : 1.1;
-    b.orb(0.235, P.skin, { y: 0.2, sx: wide, sy: thin ? 1.06 : 1 }); if (thin) b.orb(0.17, P.skin, { y: 0.085, z: 0.03, sx: 0.97, sy: 0.96 }); else b.orb(0.17, thief ? P.skin : 0xe2a27c, { y: 0.095, z: 0.035, sx: thief ? 1.02 : 1.24, sy: 0.72 }); if (vest) b.orb(0.182, 0x33241f, { y: 0.072, z: 0.022, sx: 1.17, sy: 0.72 }).orb(0.07, 0xd89368, { y: 0.09, z: 0.178, sx: 1.25, sy: 0.6, sz: 0.55 }); // борода
+    J.head = joint(J.body, 0, L + 0.02, 0); b = make(); const wide = E ? E.wide : thief ? 0.98 : thin ? 0.91 : keeper ? 1.03 : 1.1;
+    b.orb(0.235, P.skin, { y: 0.2, sx: wide, sy: thin ? 1.06 : 1 }); if (thin) b.orb(0.17, P.skin, { y: 0.085, z: 0.03, sx: 0.97, sy: 0.96 }); else b.orb(0.17, thief ? P.skin : 0xe2a27c, { y: 0.095, z: 0.035, sx: thief || E ? 1.02 * wide : 1.24, sy: 0.72 }); if (vest) b.orb(0.182, 0x33241f, { y: 0.072, z: 0.022, sx: 1.17, sy: 0.72 }).orb(0.07, 0xd89368, { y: 0.09, z: 0.178, sx: 1.25, sy: 0.6, sz: 0.55 }); // борода
     for (const x of [-1, 1]) b.orb(0.05, P.skin, { x: x * 0.232 * wide, y: 0.19, sx: 0.45, sz: 0.85 }).orb(0.028, BLUSH, { x: x * 0.243 * wide, y: 0.19, z: 0.008, sx: 0.3 }).orb(0.045, BLUSH, { x: x * 0.142 * wide, y: 0.137, z: 0.172, sx: 0.8, sy: 0.6, sz: 0.3, ry: x * 0.6 });
     if (thin) b.orb(0.04, 0xe8916c, { y: 0.158, z: 0.252, sx: 0.95, sy: 1.05, sz: 1.35 }); else b.orb(thief ? 0.041 : 0.06, thief ? 0xe79a74 : 0xe08a68, { y: 0.172, z: thief ? 0.24 : 0.25, sx: 1.05 });
-    if (thief) {
+    if (E) E.head(b, P); else if (thief) {
       b.add(new T.SphereGeometry(0.2435, 32, 7, 0, PI * 2, 1.06, 0.74), 0x1c2030, { y: 0.2, sx: wide }); // маска
       b.orb(0.2, 0x4a2e1e, { y: 0.215, z: -0.055, sx: 1.12, sy: 0.9 }); for (let i = -2; i < 3; i++) b.orb(0.034, 0x4a2e1e, { x: i * 0.055, y: 0.075 - Math.abs(i) * -0.012, z: -0.2 + Math.abs(i) * 0.018, sy: 1.5 }); // волосы на затылке
       b.add(hemi(0.222), 0x2f354a, { y: 0.318, z: -0.012, sy: 1.02, sx: 1.03, rx: -0.1 }).cyl(0.23, 0.236, 0.082, 40, P.cuff, { y: 0.335, z: -0.012, rx: -0.1, sx: 1.01, tint: stripes(40, 2, 0xf08a2c, 0xd9741d) }).orb(0.03, 0x262b3d, { y: 0.545, z: -0.035, sy: 0.5 });
@@ -105,6 +123,15 @@
       const H = P.hair; b.orb(0.24, H[2], { y: 0.262, z: -0.04, sx: 1.09, sy: 0.96 }); for (let r = 0; r < 3; r++) for (let i = 0; i < 9 - r * 2; i++) { const n = 9 - r * 2, ph = r ? i * PI * 2 / n + r * 0.4 : 1.1 + i * (PI * 2 - 2.2) / (n - 1), th = [1.15, 0.72, 0.25][r]; b.horn(0.075, 0.13, -0.02, H[(i + r) % 3], { x: Math.sin(ph) * Math.sin(th) * 0.225, y: 0.27 + Math.cos(th) * 0.19, z: -0.035 + Math.cos(ph) * Math.sin(th) * 0.205, ry: ph + 0.3, rx: [2.1, 1.35, 0.6][r] }); }
       for (let i = 0; i < 5; i++) b.horn(0.05, 0.12, -0.03, H[i % 3], { x: -0.12 + i * 0.06, y: 0.4, z: 0.13, ry: -0.5 + i * 0.25, rx: 1.75 + (i % 2) * 0.12 }); b.orb(0.18, 0x3a3542, { y: 0.07, z: 0.024, sx: 1.17, sy: 0.7 }).orb(0.07, P.skin, { y: 0.09, z: 0.178, sx: 1.25, sy: 0.55, sz: 0.55 }); for (const x of [-1, 1]) b.pill(0.024, 0.065, 0x3a3542, { x: x * 0.048, y: 0.12, z: 0.243, rz: PI / 2 + x * 0.35, ry: x * 0.35 });
       b.add(new T.TorusGeometry(0.284, 0.026, 9, 32, PI), 0x23262f, { y: 0.2, z: -0.015 }).add(new T.TorusGeometry(0.28, 0.014, 8, 26, PI * 0.5), 0x3fe0ff, { y: 0.226, z: -0.015, rz: PI * 0.25, glow: 0.7 }); for (const x of [-1, 1]) b.cyl(0.088, 0.094, 0.066, 22, 0x23262f, { x: x * 0.284, y: 0.19, z: -0.01, rz: PI / 2 }).cyl(0.058, 0.058, 0.074, 20, 0x3fe0ff, { x: x * 0.286, y: 0.19, z: -0.01, rz: PI / 2, glow: 0.8 }); b.tube([[0.29, 0.15, 0.03], [0.27, 0.07, 0.14], [0.17, 0.045, 0.235]], 0.009, 0x23262f).orb(0.024, 0x23262f, { x: 0.16, y: 0.045, z: 0.24 });
+    } else if (keeper) { // твидовая кепка, щётка усов, бакенбарды
+      const H = P.hair; b.orb(0.222, H[0], { y: 0.232, z: -0.05, sx: 1.05, sy: 0.93 }); for (const x of [-1, 1]) b.box(0.034, 0.13, 0.075, H[1], { x: x * 0.222, y: 0.185, z: 0.055, r: 0.014 }); for (let i = -3; i < 4; i++) b.orb(0.036, H[(i + 4) % 2], { x: i * 0.052, y: 0.085 + Math.abs(i) * 0.008, z: -0.205 + Math.abs(i) * 0.02, sy: 1.3 });
+      for (let k = 0; k < 4; k++) { const a = k * PI / 4, c = Math.cos(0.14), s = Math.sin(0.14); b.tube(Array.from({ length: 11 }, (_, i) => { const t = (i - 5) * 0.26, x = Math.sin(t) * Math.cos(a) * 0.268, z = Math.sin(t) * Math.sin(a) * 0.279, y = Math.cos(t) * 0.111; return [x, 0.352 + y * c - z * s, -0.008 + y * s + z * c]; }), 0.0045, 0x4d4130); } b.orb(0.262, 0x6f5f48, { y: 0.352, z: -0.008, sx: 1.02, sy: 0.42, sz: 1.06, rx: 0.14 }).cyl(0.243, 0.248, 0.05, 34, 0x574934, { y: 0.312, z: -0.01, rx: 0.06, sx: 0.99 }).orb(0.02, 0x574934, { y: 0.462, z: -0.02, sy: 0.6 });
+      b.pad(0.3, 0.035, 0.17, 0x574934, { y: 0.302, z: 0.265, rx: 0.3, sq: 0.55 });
+      for (const x of [-1, 1]) for (let i = 0; i < 4; i++) b.horn(0.026, 0.072, 0.008, H[i % 2], { x: x * (0.018 + i * 0.026), y: 0.142 - i * 0.006, z: 0.246 - i * 0.008, rx: PI - 0.12, rz: x * (0.12 + i * 0.16) }); b.pill(0.024, 0.1, H[0], { y: 0.138, z: 0.238, rz: PI / 2 }); for (let i = 0; i < 9; i++) b.orb(0.004, 0x8a6a58, { x: Math.sin(i * 2.4) * 0.08, y: 0.03 + (i % 3) * 0.012, z: 0.186 - Math.abs(Math.sin(i * 2.4)) * 0.03 });
+    } else if (chef) { // чёрные усы колечками, бородка, волосы из-под колпака
+      const H = P.hair; b.orb(0.236, H[0], { y: 0.226, z: -0.045, sx: 1.09, sy: 0.92 }); for (const x of [-1, 1]) b.box(0.03, 0.09, 0.07, H[1], { x: x * 0.244, y: 0.21, z: 0.05, r: 0.012 });
+      for (const x of [-1, 1]) b.tube([[x * 0.006, 0.128, 0.268], [x * 0.06, 0.106, 0.258], [x * 0.115, 0.1, 0.232], [x * 0.158, 0.128, 0.205], [x * 0.15, 0.162, 0.21], [x * 0.128, 0.152, 0.225]], 0.0145, 0x1a1311).orb(0.028, 0x1a1311, { x: x * 0.034, y: 0.12, z: 0.26, sx: 1.3, sy: 0.8 }); b.orb(0.032, 0x1a1311, { y: 0.022, z: 0.222, sy: 1.15, sz: 0.7 }).horn(0.018, 0.04, 0.008, 0x1a1311, { y: 0.0, z: 0.224, rx: PI });
+      b.cyl(0.232, 0.226, 0.1, 40, 0xfffaf0, { y: 0.35, z: -0.016, rx: -0.1, sx: 1.04, tint: stripes(40, 2, 0xfffaf0, 0xeae3d4) });
     } else if (vest) { // лысина, кудри по бокам
       const H = [0x33241f, 0x443029]; for (const x of [-1, 1]) for (let i = 0; i < 5; i++) b.orb(0.052, H[i % 2], { x: x * (0.232 - i * 0.012), y: 0.215 + Math.sin(i * 1.4) * 0.035, z: 0.02 - i * 0.052, sx: 0.7 }); for (let i = -2; i < 3; i++) b.orb(0.056, H[(i + 2) % 2], { x: i * 0.075, y: 0.2 + Math.abs(i) * 0.012, z: -0.225 + Math.abs(i) * 0.018, sz: 0.75 }); b.orb(0.05, 0xf4c8a4, { x: 0.075, y: 0.4, z: 0.075, sy: 0.35, sz: 0.6, rz: -0.35, rx: 0.5, glow: 0.12 });
       for (let i = 0; i < 4; i++) b.tube([[-0.13, 0.36, -0.03 - i * 0.022], [0, 0.445, -0.03 - i * 0.022], [0.13, 0.36, -0.03 - i * 0.022]], 0.0055, H[0]); // зачёс
@@ -124,30 +151,37 @@
     }
     F.mouth = joint(J.head, 0, thief ? 0.088 : thin ? 0.066 : 0.066, thief ? 0.196 : thin ? 0.186 : 0.226); mesh(make().orb(0.042, 0x5a1f22, { sz: 0.45 }).orb(0.026, 0xd46a68, { y: -0.018, z: 0.008, sz: 0.45, sy: 0.6 }), F.mouth, false);
     // то, что болтается на ходу: концы повязки или кисточка колпака
-    if (thief) { J.tail = joint(J.head, 0, 0.25, -0.235); b = make().orb(0.034, P.cuff, { sz: 0.8 }); for (const x of [-1, 1]) b.box(0.056, 0.2, 0.018, x > 0 ? 0xf08a2c : 0xd9741d, { x: x * 0.045, y: -0.1, z: -0.02, rz: x * 0.32, r: 0.008 }); mesh(b, J.tail); }
+    if (E) { if (E.tail) E.tail(J, joint, mesh); }
+    else if (thief) { J.tail = joint(J.head, 0, 0.25, -0.235); b = make().orb(0.034, P.cuff, { sz: 0.8 }); for (const x of [-1, 1]) b.box(0.056, 0.2, 0.018, x > 0 ? 0xf08a2c : 0xd9741d, { x: x * 0.045, y: -0.1, z: -0.02, rz: x * 0.32, r: 0.008 }); mesh(b, J.tail); }
     else if (rocker) { J.tail = joint(J.head, 0, 0.28, -0.26); b = make(); for (const x of [-1, 1]) b.box(0.06, 0.24, 0.016, x > 0 ? 0xc4302b : 0xa82620, { x: x * 0.05, y: -0.11, z: -0.02, rz: x * 0.3, r: 0.008 }); mesh(b, J.tail); }
     else if (thin) { J.tail = joint(J.head, 0, 0.46, -0.05); b = make().horn(0.045, 0.19, 0.09, P.hair[1], { ry: 0.5, rx: 0.75 }).horn(0.036, 0.15, 0.08, P.hair[0], { ry: -1.3, rx: 0.9 }); mesh(b, J.tail); }
+    else if (keeper) { J.tail = joint(J.hips, -0.235, 0.0, 0.11); b = make().add(new T.TorusGeometry(0.045, 0.007, 7, 22), 0xdfe5e8, { y: -0.045, ry: 0.9 }).cyl(0.012, 0.012, 0.03, 8, 0x6b4a26, { y: 0.004 }); for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.32, c = [0xe5c063, 0xc3ccd3, 0xd98a4a][i % 3], x = Math.sin(a) * 0.05, z = Math.cos(a) * 0.012; b.box(0.013, 0.085, 0.008, c, { x: x * 1.7, y: -0.13 + Math.abs(a) * 0.02, z, rz: a * 0.6, r: 0.002, glow: 0.08 }).add(new T.TorusGeometry(0.017, 0.006, 6, 14), c, { x: x * 1.1, y: -0.082, z, glow: 0.08 }).box(0.022, 0.012, 0.008, c, { x: x * 1.95 + 0.01, y: -0.16 + Math.abs(a) * 0.02, z, rz: a * 0.6, r: 0 }); } mesh(b, J.tail); } // связка ключей на поясе
+    else if (chef) { J.tail = joint(J.head, 0, 0.385, -0.02); b = make(); for (let i = 0; i < 11; i++) { const a = i * PI * 2 / 11; b.orb(0.088, i % 2 ? 0xfffaf0 : 0xf4efe2, { x: Math.sin(a) * 0.185, y: 0.215 + (i % 3) * 0.012, z: Math.cos(a) * 0.185, sy: 1.25 }); } b.lathe(prof([[0.222, 0], [0.206, 0.05], [0.21, 0.11], [0.238, 0.17], [0.25, 0.22], [0.2, 0.285], [0.1, 0.31], [0, 0.315]]), 34, 0xfffaf0, { tint: stripes(34, 2, 0xfffaf0, 0xefe8da) }); for (let i = 0; i < 5; i++) b.orb(0.085, 0xf9f5ea, { x: Math.sin(i * 1.26) * 0.09, y: 0.275, z: Math.cos(i * 1.26) * 0.09, sy: 0.7 }); mesh(b, J.tail); } // высокий колпак
     else if (!vest && !gamer) { J.tail = joint(J.head, 0.02, 0.44, -0.02); b = make(); for (let i = 0; i < 15; i++) { const u = i / 14; b.orb(0.15 - u * 0.108, i % 5 === 2 ? 0xb23a34 : 0xc4443c, { x: 0.02 + 0.25 * Math.sin(u * 1.55), y: 0.03 + 0.1 * Math.sin(u * 2.9) - 0.13 * u * u, z: -0.03 * u }); } b.orb(0.056, 0xddd6c8, { x: 0.285, y: -0.125, z: -0.03 }); mesh(b, J.tail); }
 
     // ---------- руки и ноги ----------
-    const armLen = thin ? 0.262 : 0.23, leg = P.hip / 2, aw = P.aw || (thief ? 0.06 : 0.082), band = (n, every) => (thief || vest || gamer ? undefined : stripes(n, every, P.sleeve, dreamer ? 0xdcebf8 : thin ? P.robe[0] : P.cuff)), legs = thief || rocker || dreamer || gamer ? undefined : owl ? (x, y, z) => { const u = Math.floor((Math.atan2(x, z) / PI / 2 + 0.5) * 14 + 1e-4); return u % 4 === 0 ? 0xe2a63a : u % 4 === 2 ? 0x6d2c33 : P.leg; } : stripes(14, thin ? 3 : 4, P.leg, thin ? 0xb9c2dc : vest ? 0xf1eee4 : P.cuff);
+    const armLen = thin ? 0.262 : 0.23, leg = P.hip / 2, aw = P.aw || (thief ? 0.06 : 0.082), band = (n, every) => (E || thief || vest || gamer || keeper || chef ? undefined : stripes(n, every, P.sleeve, dreamer ? 0xdcebf8 : thin ? P.robe[0] : P.cuff)), legs = E ? (E.legTint ? stripes(...E.legTint) : undefined) : thief || rocker || dreamer || gamer || keeper ? undefined : chef ? (x, y, z) => ((Math.floor((Math.atan2(x, z) / PI / 2 + 0.5) * 14 + 1e-4) + (y > 0 ? 1 : 0)) % 2 ? 0xdfe3ea : P.leg) : owl ? (x, y, z) => { const u = Math.floor((Math.atan2(x, z) / PI / 2 + 0.5) * 14 + 1e-4); return u % 4 === 0 ? 0xe2a63a : u % 4 === 2 ? 0x6d2c33 : P.leg; } : stripes(14, thin ? 3 : 4, P.leg, thin ? 0xb9c2dc : vest ? 0xf1eee4 : P.cuff);
     for (const [n, x] of [['L', 1], ['R', -1]]) {
-      const s = J['arm' + n] = joint(J.body, x * P.sh, L * (thief ? 0.79 : 0.76), 0); b = make().orb(aw * 1.16, P.sleeve, { y: -0.005 }).cyl(aw * 1.12, aw, armLen, 14, P.sleeve, { y: -armLen / 2, tint: band(14, 4) }).orb(aw * 1.0, P.sleeve, { y: -armLen });
+      const s = J['arm' + n] = joint(J.body, x * P.sh, L * (thief ? 0.79 : 0.76), 0); b = make().orb(aw * 1.16, P.sleeve, { y: -0.005 }).cyl(aw * 1.12, aw, armLen, 14, P.sleeve, { y: -armLen / 2, tint: E && E.camo ? (u, y, v) => [0x7c8650, 0x5b6438, 0x8f9560, 0x4a5230][Math.floor(Math.abs(Math.sin(u * 40 + y * 19) + Math.sin(y * 33 - v * 20) + 2) * 1.2) % 4] : band(14, 4) }).orb(aw * 1.0, P.sleeve, { y: -armLen }); if (E && E.upper) E.upper(b, x, aw, armLen, P);
       mesh(b, s);
       const f = J['fore' + n] = joint(s, 0, -armLen, 0); b = make();
-      if (thief) b.cyl(aw, aw * 0.86, armLen * 0.72, 14, P.sleeve, { y: -armLen * 0.36 }).cyl(aw * 0.98, aw * 1.0, 0.046, 16, P.cuff, { y: -armLen * 0.76, tint: stripes(16, 2, 0xf08a2c, 0xd9741d) });
+      if (E) E.fore(b, x, aw, armLen, P);
+      else if (thief) b.cyl(aw, aw * 0.86, armLen * 0.72, 14, P.sleeve, { y: -armLen * 0.36 }).cyl(aw * 0.98, aw * 1.0, 0.046, 16, P.cuff, { y: -armLen * 0.76, tint: stripes(16, 2, 0xf08a2c, 0xd9741d) });
       else if (dreamer) { b.cyl(aw * 1.02, aw * 1.3, armLen * 0.78, 16, P.sleeve, { y: -armLen * 0.39, tint: band(16, 4) }).cyl(aw * 1.34, aw * 1.34, 0.03, 18, P.cuff, { y: -armLen * 0.79 }).cyl(aw * 0.6, aw * 0.56, armLen * 0.3, 12, P.skin, { y: -armLen * 0.86 }); if (x > 0) { const y = -armLen - 0.1; b.orb(0.062, 0xb07a48, { y: y - 0.09, sy: 1.15, sz: 0.85 }).orb(0.054, 0xb98650, { y: y + 0.002 }).orb(0.026, 0xe0b982, { y: y - 0.008, z: 0.045 }).orb(0.009, 0x1a1210, { y, z: 0.069 }).orb(0.034, 0xe0b982, { y: y - 0.09, z: 0.036, sz: 0.5 }); for (const e of [-1, 1]) b.orb(0.022, 0xb07a48, { x: e * 0.042, y: y + 0.045, sz: 0.6 }).orb(0.008, 0x1a1210, { x: e * 0.022, y: y + 0.016, z: 0.047 }).orb(0.026, 0xa56f40, { x: e * 0.066, y: y - 0.06, sy: 1.5 }).orb(0.03, 0xa56f40, { x: e * 0.036, y: y - 0.165, sy: 1.3 }); } } // плюшевый медведь в левой руке
       else if (vest) b.cyl(aw * 0.92, aw * 0.72, armLen * 0.92, 14, P.skin, { y: -armLen * 0.45 }).cyl(aw * 0.86, aw * 0.84, 0.055, 16, 0xf1eee4, { y: -armLen * 0.78 }).cyl(aw * 0.87, aw * 0.86, 0.014, 16, 0xd9483c, { y: -armLen * 0.78 });
       else if (gamer) { b.cyl(aw, aw * 0.88, armLen * 0.74, 16, P.sleeve, { y: -armLen * 0.37 }).cyl(aw * 0.96, aw * 0.92, 0.05, 18, P.cuff, { y: -armLen * 0.78, tint: stripes(18, 2, P.cuff, 0x297f6e) }); if (x < 0) b.cyl(aw * 0.72, aw * 0.72, 0.03, 16, 0x1d1f28, { y: -armLen * 0.94 }).box(0.05, 0.045, 0.02, 0x3fe0ff, { y: -armLen * 0.94, z: aw * 0.74, r: 0.006, glow: 0.5 }); }
+      else if (keeper) b.cyl(aw * 1.02, aw * 0.94, armLen * 0.72, 16, P.sleeve, { y: -armLen * 0.36 }).cyl(aw * 1.04, aw * 1.04, 0.045, 18, P.cuff, { y: -armLen * 0.74 }).cyl(aw * 0.8, aw * 0.74, 0.04, 14, 0xb8473a, { y: -armLen * 0.82 }).pad(0.09, 0.09, 0.03, P.cuff, { y: 0.0, z: -aw * 0.96, sq: 0.4 }); // заплатки на локтях
+      else if (chef) { b.cyl(aw * 1.0, aw * 0.94, armLen * 0.7, 16, P.sleeve, { y: -armLen * 0.35 }).cyl(aw * 1.08, aw * 1.12, 0.075, 18, P.cuff, { y: -armLen * 0.7 }).orb(0.012, 0x23262f, { x: x * aw * 1.08, y: -armLen * 0.7 }); }
       else if (owl) { b.cyl(aw * 1.02, aw * 0.94, armLen * 0.76, 16, P.sleeve, { y: -armLen * 0.38, tint: band(16, 4) }).cyl(aw * 1.06, aw * 1.0, 0.055, 18, P.robe[1], { y: -armLen * 0.8, tint: stripes(18, 2, P.robe[0], P.robe[1]) }).add(new T.TorusGeometry(aw * 0.98, 0.012, 6, 20), 0xf1e9d6, { y: -armLen * 0.3, rx: PI / 2 }); }
       else if (thin) b.cyl(aw * 1.02, aw * 1.42, armLen * 0.66, 16, P.sleeve, { y: -armLen * 0.33, tint: band(16, 4) }).cyl(aw * 1.46, aw * 1.5, 0.05, 18, P.cuff, { y: -armLen * 0.7 }).cyl(aw * 0.62, aw * 0.56, armLen * 0.4, 12, P.skin, { y: -armLen * 0.82 });
       else b.cyl(aw * 1.16, aw * 1.2, 0.075, 16, P.cuff, { y: -0.03 }).cyl(aw * 0.9, aw * 0.7, armLen * 0.9, 14, P.skin, { y: -armLen * 0.45 });
       hand(b, P, -armLen, x, thief ? 1 : thin ? 1.08 : 1.42); mesh(b, f);
       const h = J['leg' + n] = joint(J.hips, x * 0.1 * w, 0, 0), lw = P.lw || (thief ? 0.084 : 0.118); b = make().orb(lw * 1.1, P.leg, { y: -0.01 }).cyl(lw * 1.08, lw * 0.92, leg, 14, P.leg, { y: -leg / 2, tint: legs }).orb(lw * 0.93, P.leg, { y: -leg });
-      if (thin && !dreamer && !owl) b.cyl(0.098, 0.132, 0.23, 20, P.sleeve, { x: x * -0.012, y: -0.085, sz: 1.12, tint: band(20, 5) }).cyl(0.134, 0.136, 0.022, 20, P.robe[0], { x: x * -0.012, y: -0.2, sz: 1.12 }); // пола халата идёт за ногой
+      if (thin && !E && !dreamer && !owl) b.cyl(0.098, 0.132, 0.23, 20, P.sleeve, { x: x * -0.012, y: -0.085, sz: 1.12, tint: band(20, 5) }).cyl(0.134, 0.136, 0.022, 20, P.robe[0], { x: x * -0.012, y: -0.2, sz: 1.12 }); // пола халата идёт за ногой
       if (thief) b.box(0.035, 0.1, 0.1, 0x353c52, { x: x * 0.082, y: -leg * 0.62, r: 0.014 }).box(0.04, 0.026, 0.106, 0x20253a, { x: x * 0.084, y: -leg * 0.46, r: 0.01 }); mesh(b, h);
       const k = J['shin' + n] = joint(h, 0, -leg, 0), sw = lw * 0.86; b = make().cyl(sw, sw * (thief || vest || dreamer ? 0.8 : 1.06), leg - 0.09, 14, vest ? P.skin : P.leg, { y: -(leg - 0.09) / 2, tint: vest ? undefined : legs });
-      if (thief) { // кеды
+      if (E) { if (E.shin) E.shin(b, x, sw, leg, P); E.shoes(b, sw, leg, x, P); }
+      else if (thief) { // кеды
         b.cyl(sw * 0.92, sw * 0.92, 0.04, 14, 0x1f2437, { y: -leg + 0.115 }).box(0.128, 0.035, 0.27, 0xf0ece0, { y: -leg + 0.018, z: 0.045, r: 0.016 }).orb(0.064, P.cuff, { y: -leg + 0.055, z: -0.012, sy: 0.95, sz: 1.15 }).orb(0.062, P.cuff, { y: -leg + 0.048, z: 0.085, sy: 0.72, sz: 1.35 }).orb(0.053, 0xf0ece0, { y: -leg + 0.04, z: 0.137, sy: 0.65, sz: 0.85 });
         for (let i = 0; i < 3; i++) b.box(0.06, 0.012, 0.014, 0xf0ece0, { y: -leg + 0.108 - i * 0.012, z: 0.045 + i * 0.03, rx: 0.4, r: 0.004 });
       } else if (rocker) { // казаки
@@ -155,6 +189,9 @@
       } else if (dreamer || vest || gamer) { // носки
         const c = dreamer ? 0xe98aa6 : gamer ? 0xffb23e : 0xf1eee4, c2 = dreamer ? 0xf6d0dc : gamer ? 0xf08a2c : 0xd9483c, k2 = vest || gamer ? 1.2 : 1, sock = (u, v) => (Math.floor(v * 60 + 40) % 2 ? c : c2); b.cyl(sw * 0.94, sw * 0.88, 0.15, 16, c, { y: -leg + 0.13, tint: sock }).cyl(sw * 1.02, sw * 1.02, 0.026, 16, c, { y: -leg + 0.2 }).orb(0.064 * k2, c, { y: -leg + 0.055, z: 0.0, sz: 1.15 }).orb(0.06 * k2, c, { y: -leg + 0.046, z: 0.085, sy: 0.72, sz: 1.5 }).orb(0.045 * k2, c2, { y: -leg + 0.04, z: 0.15, sy: 0.7, sz: 0.9 });
         if (vest || gamer) b.box(0.15, 0.026, 0.3, gamer ? 0x1d1f28 : 0x2f5f8a, { y: -leg + 0.012, z: 0.05, r: 0.011 }).box(0.156, 0.05, 0.075, gamer ? 0x2b2f3c : 0x3f7fb4, { y: -leg + 0.085, z: 0.085, rx: 0.2, r: 0.02 }); // шлёпанцы
+      } else if (keeper || chef) { // рабочие ботинки или поварские сабо
+        const c = keeper ? 0x8a5a34 : 0x23262f, c2 = keeper ? 0x9c6a40 : 0x343844, sole = keeper ? 0x2a2420 : 0x15171d; if (keeper) b.cyl(sw * 1.06, sw * 1.02, 0.11, 16, c, { y: -leg + 0.13 }).cyl(sw * 1.12, sw * 1.12, 0.026, 16, 0xd9cdb4, { y: -leg + 0.188 }); else b.cyl(sw * 0.8, sw * 0.76, 0.05, 14, 0xf4f1ea, { y: -leg + 0.1 });
+        b.orb(0.076, c, { y: -leg + 0.058, z: 0.0, sy: 0.9, sz: 1.2 }).orb(0.075, c2, { y: -leg + 0.052, z: 0.095, sy: 0.74, sz: 1.35 }).box(0.155, 0.03, 0.31, sole, { y: -leg + 0.015, z: 0.052, r: 0.012 }); if (keeper) for (let i = 0; i < 3; i++) b.box(0.07, 0.011, 0.014, 0xe9ab3a, { y: -leg + 0.14 - i * 0.026, z: 0.075 + i * 0.022, rx: 0.5, r: 0.004 });
       } else if (owl) { // тапки-совы
         b.cyl(sw * 1.18, sw * 1.18, 0.035, 14, 0xe2a63a, { y: -leg + 0.11 }).cyl(sw * 0.66, sw * 0.62, 0.06, 12, P.skin, { y: -leg + 0.08 }).orb(0.084, 0x8a6a4a, { y: -leg + 0.054, z: 0.068, sy: 0.76, sz: 1.5 }).box(0.146, 0.024, 0.29, 0x5a412c, { y: -leg + 0.012, z: 0.05, r: 0.011 }).orb(0.05, 0xe6d3ac, { y: -leg + 0.05, z: 0.135, sy: 0.8, sz: 0.9 }).horn(0.016, 0.035, 0, 0xe2a63a, { y: -leg + 0.075, z: 0.182, rx: 1.9 });
         for (const e of [-1, 1]) b.orb(0.027, 0xf6f6f0, { x: e * 0.03, y: -leg + 0.1, z: 0.142, sz: 0.7 }).orb(0.013, 0x1a1210, { x: e * 0.03, y: -leg + 0.103, z: 0.159 }).horn(0.02, 0.055, 0.0, 0x6d5136, { x: e * 0.05, y: -leg + 0.105, z: 0.09, rz: -e * 0.35 });
@@ -180,9 +217,17 @@
     if (gamer) { // геймпад, пока играет
       J.prop = joint(J.hips, 0, 0.27, 0.45); J.prop.rotation.x = 0.45; b = make().box(0.2, 0.05, 0.11, 0xf1eee4, { r: 0.022 }).box(0.07, 0.012, 0.05, 0x23262f, { y: 0.024, r: 0.005 }); for (const x of [-1, 1]) b.pill(0.032, 0.06, 0xf1eee4, { x: x * 0.1, y: -0.004, z: 0.045, rx: PI / 2 - 0.2, rz: x * 0.25 }).cyl(0.018, 0.02, 0.03, 12, 0x23262f, { x: x * 0.045, y: 0.03, z: 0.032 }); for (let i = 0; i < 4; i++) b.orb(0.01, [0xff5f7e, 0x3fe0ff, 0xffd36b, 0x7fe08a][i], { x: 0.075 + Math.sin(i * PI / 2) * 0.02, y: 0.027, z: -0.015 + Math.cos(i * PI / 2) * 0.02, glow: 0.7 }); mesh(b, J.prop); J.prop.visible = false;
     }
+    if (keeper) { // фонарик, когда обходит дом
+      J.mug = joint(J.foreL, 0, -armLen - 0.05, 0.05); J.mug.rotation.x = -PI / 2 + 1.0; b = make().cyl(0.026, 0.026, 0.17, 14, 0x23262f, { rx: PI / 2 }).cyl(0.044, 0.028, 0.05, 18, 0x343844, { z: 0.1, rx: PI / 2 }).cyl(0.038, 0.038, 0.006, 18, 0xfff2c0, { z: 0.127, rx: PI / 2, glow: 1.6 }).cyl(0.028, 0.028, 0.016, 14, 0xe9ab3a, { z: -0.05, rx: PI / 2 }).box(0.012, 0.01, 0.026, 0xd2463a, { y: 0.027, z: 0.02, r: 0.003 }); mesh(b, J.mug);
+    }
+    if (chef) { // половник: у плиты мешает им, на ходу держит в той же руке
+      const ladle = q => q.cyl(0.009, 0.009, 0.3, 8, 0xc3ccd3, { y: -0.13 }).lathe(prof([[0, -0.036], [0.03, -0.03], [0.05, -0.008], [0.054, 0.014], [0.049, 0.014], [0.044, -0.004], [0.026, -0.022], [0, -0.027]]), 20, 0xdfe5e8, { y: -0.29, z: 0.045 }).pill(0.014, 0.06, 0xd2463a, { y: 0.01 });
+      J.prop = joint(J.foreR, 0, -armLen - 0.03, 0.03); J.prop.rotation.x = 0.55; mesh(ladle(make()), J.prop); J.prop.visible = false; J.mug = joint(J.foreR, 0, -armLen - 0.03, 0.03); J.mug.rotation.x = 2.7; mesh(ladle(make()), J.mug); J.mug.visible = false;
+    }
     if (owl) { // кружка кофе в руке, пока он спокойно ходит по дому
       J.mug = joint(J.foreL, 0, -armLen - 0.03, 0.09); J.mug.rotation.x = 1.25; b = make().lathe(prof([[0, 0], [0.05, 0], [0.054, 0.012], [0.054, 0.12], [0.047, 0.12], [0.046, 0.02], [0, 0.02]]), 20, 0xe2a63a, { tint: (x, y) => (y > 0.045 && y < 0.075 ? 0xf1e9d6 : 0xe2a63a) }).cyl(0.045, 0.045, 0.006, 18, 0x4a2a1a, { y: 0.104 }).add(new T.TorusGeometry(0.032, 0.009, 7, 16), 0xe2a63a, { x: 0.06, y: 0.062 }); mesh(b, J.mug);
     }
+    if (E && E.props) E.props(J, joint, mesh, armLen);
     J.P = P; J.armLen = armLen; return J;
   }
 
