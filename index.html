@@ -11,7 +11,7 @@
 <meta property="og:description" content="Браузерные игры. Открывай и играй, скачивать ничего не нужно.">
 <meta property="og:image" content="https://mezhlichnostnoe.github.io/games/assets/share.jpg">
 <link rel="preload" href="assets/dela-cyr.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="site.css?v=26915f552f">
+<link rel="stylesheet" href="site.css?v=deeadbfce7">
 </head>
 <body class="home">
 <header class="top">
@@ -19,7 +19,7 @@
 <div class="who" id="who"></div>
 </header>
 <div class="duo"><article class="half" style="--tile:#1e2b4a;--glow:#ffb655">
-  <a class="cover" href="night-express/index.html?v=7" tabindex="-1" aria-hidden="true"><img src="assets/train/14.webp" alt="" width="1600" height="900" style="object-position:42% 50%" fetchpriority="high"></a>
+  <a class="cover" href="night-express/index.html?v=7" tabindex="-1" aria-hidden="true"><img src="assets/train/half.webp" alt="" width="1600" height="900" style="object-position:42% 50%" fetchpriority="high"></a>
   <div class="text">
     <h2><a href="night-express/index.html?v=7">Ночной экспресс</a></h2>
     <p>Веди поезд через ночь: собирай уголь в брошенных городах, ставь пушки на крыши вагонов и отбивайся от погони до рассвета.</p>
@@ -28,7 +28,7 @@
   </div>
 </article>
 <article class="half" style="--tile:#1b2350;--glow:#ffcf6b">
-  <a class="cover" href="hush-hour/index.html?v=3" tabindex="-1" aria-hidden="true"><img src="assets/van/40.webp" alt="" width="1600" height="900" style="object-position:48% 50%" fetchpriority="high"></a>
+  <a class="cover" href="hush-hour/index.html?v=3" tabindex="-1" aria-hidden="true"><img src="assets/van/half.webp" alt="" width="1600" height="900" style="object-position:48% 50%" fetchpriority="high"></a>
   <div class="text">
     <h2><a href="hush-hour/index.html?v=3">Тихий час</a></h2>
     <p>Проберись ночью в чужой дом, вынеси добычу в фургон и уезжай, пока никто не проснулся.</p>
@@ -36,23 +36,19 @@
     <div class="acts"><a class="play" href="hush-hour/index.html?v=3" aria-label="Играть: Тихий час">Играть</a><a href="hush-hour/index.html?v=3&amp;lang=en">На английском</a><button type="button" data-report="Тихий час, версия 3">Нашёл ошибку</button><button type="button" data-reset="hush-hour" hidden>Начать с нуля</button></div>
   </div>
 </article></div>
-<section class="ride" style="--tile:#1e2b4a;--glow:#ffb655" data-dir="train" data-focus="0.38 0.4 0.42 0.45 0.5 0.45 0.45 0.53 0.62" aria-label="Ночной экспресс">
-  <div class="stage" style="background-image:url(assets/train/s/0.webp)">
-    <canvas aria-hidden="true"></canvas>
+<section class="ride" style="--tile:#1e2b4a;--glow:#ffb655" data-dir="train" aria-label="Ночной экспресс">
+    <video muted playsinline preload="none" disablepictureinpicture tabindex="-1" aria-hidden="true"></video>
     <p class="name">Ночной экспресс</p>
     <p class="say" data-at="-.1 .3">Собирай уголь в брошенных городах</p>
     <p class="say right" data-at=".38 .64">Ставь пушки на крыши вагонов</p>
     <div class="say" data-at=".74 1.1"><p>Доживи до рассвета</p><a class="go" href="night-express/index.html?v=7" aria-label="Играть: Ночной экспресс">Играть</a></div>
-  </div>
 </section>
-<section class="ride" style="--tile:#1b2350;--glow:#ffcf6b" data-dir="van" data-focus="0.5 0.5 0.5 0.48 0.45 0.4 0.35 0.42 0.45" aria-label="Тихий час">
-  <div class="stage" style="background-image:url(assets/van/s/0.webp)">
-    <canvas aria-hidden="true"></canvas>
+<section class="ride" style="--tile:#1b2350;--glow:#ffcf6b" data-dir="van" aria-label="Тихий час">
+    <video muted playsinline preload="none" disablepictureinpicture tabindex="-1" aria-hidden="true"></video>
     <p class="name">Тихий час</p>
     <p class="say" data-at="-.1 .3">Проберись в чужой дом</p>
     <p class="say right" data-at=".38 .64">Вынеси добычу в фургон</p>
     <div class="say" data-at=".74 1.1"><p>Уезжай, пока все спят</p><a class="go" href="hush-hour/index.html?v=3" aria-label="Играть: Тихий час">Играть</a></div>
-  </div>
 </section>
 <main id="games" hidden>
 <h2 class="more">Ещё игры</h2>
@@ -220,28 +216,41 @@ $('rCopy').onclick = async () => {
   try { await navigator.clipboard.writeText(report()); $('rCopy').textContent = 'Скопировано'; }
   catch { $('rText').value = report(); $('rText').select(); $('rCopy').textContent = 'Скопируй выделенное вручную'; }
 };
-// Облёты: прокрутка листает кадры. Сначала грузим каждый восьмой, потом остальные, рисуем ближайший готовый.
-if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.querySelectorAll('.ride').forEach(box => {
-  const cv = box.querySelector('canvas'), x = cv.getContext('2d'), says = [...box.querySelectorAll('.say')].map(e => [e, ...e.dataset.at.split(' ').map(Number)]), focus = box.dataset.focus.split(' ').map(Number);
-  const small = Math.min(innerWidth, 1.6 * innerHeight) < 900, N = small ? 48 : 96, pics = [], part = v => Math.max(0, Math.min(1, v));
-  let now = 0, shown = '', raf = 0;
-  const goal = () => part(-box.getBoundingClientRect().top / (box.offsetHeight - innerHeight));
-  const near = i => { for (let d = 0; d < N; d++) { if (pics[i - d]) return i - d; if (pics[i + d]) return i + d; } return -1; };
+// Облёты: видео играет само, когда экран открыт, и начинается заново при каждом возвращении. Подписи идут по времени видео.
+const calmOnly = matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (!calmOnly) document.querySelectorAll('.ride').forEach(box => {
+  const v = box.querySelector('video'), says = [...box.querySelectorAll('.say')].map(e => [e, ...e.dataset.at.split(' ').map(Number)]), part = x => Math.max(0, Math.min(1, x)), tall = matchMedia('(max-aspect-ratio: 1/1)');
+  let on = false, stuck = false;
+  const pick = () => { const n = `assets/${box.dataset.dir}/${tall.matches ? 'tall' : 'wide'}`; v.poster = n + '.webp'; v.src = n + '.mp4'; if (on) play(); };
   const draw = () => {
-    raf = 0; const to = goal(); now += (to - now) * .16; if (Math.abs(to - now) < .0008) now = to;
-    const i = near(Math.round(now * (N - 1))), key = i + ' ' + cv.width + ' ' + cv.height;
-    if (i >= 0 && key !== shown) { shown = key; const p = pics[i], s = Math.max(cv.width / p.width, cv.height / p.height), w = p.width * s, h = p.height * s, f = now * (focus.length - 1), k = Math.min(focus.length - 2, f | 0), c = focus[k] + (focus[k + 1] - focus[k]) * (f - k); x.drawImage(p, Math.max(cv.width - w, Math.min(0, cv.width / 2 - w * c)), (cv.height - h) / 2, w, h); }
-    for (const [e, a, b] of says) { const o = Math.min(part((now - a) / .05), part((b - now) / .05)); e.style.opacity = o; e.style.visibility = o ? 'visible' : 'hidden'; e.style.transform = `translateY(${(1 - o) * (now < (a + b) / 2 ? 40 : -40)}px)`; }
-    if (now !== to) wake();
+    const t = stuck ? 1 : v.duration ? v.currentTime / v.duration : 0;
+    for (const [e, a, b] of says) { const o = Math.min(part((t - a) / .05), part((b - t) / .05)); e.style.opacity = o; e.style.visibility = o ? 'visible' : 'hidden'; e.style.transform = `translateY(${(1 - o) * (t < (a + b) / 2 ? 40 : -40)}px)`; }
+    if (on && !stuck) requestAnimationFrame(draw);
   };
-  const wake = () => { raf = raf || requestAnimationFrame(draw); };
-  const size = () => { const d = Math.min(devicePixelRatio || 1, 1.5); cv.width = cv.clientWidth * d; cv.height = cv.clientHeight * d; shown = ''; wake(); };
-  const order = [...new Set([8, 4, 2, 1].flatMap(s => Array.from({ length: Math.ceil(N / s) }, (_, i) => i * s)))];
-  const load = async () => { while (order.length) { const i = order.shift(), p = new Image(); p.src = `assets/${box.dataset.dir}/${small ? 's/' : ''}${i}.webp`; try { await p.decode(); pics[i] = p; wake(); } catch {} } };
-  // Кадры второй игры грузятся, когда до неё остался один экран.
-  const eye = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { eye.disconnect(); for (let i = 0; i < 6; i++) load(); } }, { rootMargin: '100% 0px' }); eye.observe(box);
-  addEventListener('scroll', wake, { passive: true }); addEventListener('resize', size); size();
+  // Видео не дали запустить (экономия заряда) или оно не загрузилось: остаётся картинка с кнопкой.
+  const fail = e => { if (e && e.name === 'AbortError') return; stuck = true; draw(); };
+  const play = () => { stuck = false; v.play().catch(fail); draw(); };
+  v.muted = true; v.onerror = () => fail(); tall.onchange = pick;
+  const early = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { early.disconnect(); v.preload = 'auto'; pick(); } }, { rootMargin: '100% 0px' }); early.observe(box);
+  new IntersectionObserver(([e]) => {
+    if (e.intersectionRatio >= .55 && !on) { on = true; play(); }
+    else if (e.intersectionRatio < .1 && on) { on = false; v.pause(); v.currentTime = 0; }
+  }, { threshold: [0, .1, .55] }).observe(box);
 });
+// Одно движение колёсика переносит ровно на соседний экран, дальше облёт играет сам. На телефоне то же делает свайп (scroll-snap).
+(() => {
+  const stops = [...document.querySelectorAll('.duo, .ride')]; let from = 0, seen = 0, size = 0;
+  addEventListener('wheel', e => {
+    if (calmOnly || e.ctrlKey || e.shiftKey || !e.deltaY || document.querySelector('dialog[open]')) return;
+    const y = scrollY, tops = stops.map(s => s.offsetTop), end = $('games').hidden ? null : $('games').offsetTop; if (end !== null) tops.push(end);
+    const last = tops[tops.length - 1], down = e.deltaY > 0; if (down ? y >= last - 2 : y > last + 2) return;
+    e.preventDefault();
+    // Пока едем и пока не кончилась инерция тачпада, новый экран не листаем.
+    const now = performance.now(), push = Math.abs(e.deltaY), fresh = now - seen > 90 || push > size * 1.6; seen = now; size = push; if (now - from < 650 || !fresh) return;
+    const to = down ? tops.find(t => t > y + 4) : tops.filter(t => t < y - 4).pop(); if (to === undefined) return;
+    from = now; scrollTo({ top: to, behavior: 'smooth' });
+  }, { passive: false });
+})();
 // Объём за мышью: только мышь и только если не просили меньше движения.
 if (matchMedia('(hover: hover) and (prefers-reduced-motion: no-preference)').matches) document.querySelectorAll('.tile').forEach(el => {
   el.onpointermove = e => { const r = el.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top; for (const [k, v] of [['--x', x / r.width * 2 - 1], ['--y', y / r.height * 2 - 1], ['--mx', x + 'px'], ['--my', y + 'px']]) el.style.setProperty(k, v); };
