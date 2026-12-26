@@ -11,7 +11,7 @@
 <meta property="og:description" content="Браузерные игры. Открывай и играй, скачивать ничего не нужно.">
 <meta property="og:image" content="https://mezhlichnostnoe.github.io/games/assets/share.jpg">
 <link rel="preload" href="assets/dela-cyr.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="site.css?v=deeadbfce7">
+<link rel="stylesheet" href="site.css?v=4a48b2395a">
 </head>
 <body class="home">
 <header class="top">
@@ -37,18 +37,20 @@
   </div>
 </article></div>
 <section class="ride" style="--tile:#1e2b4a;--glow:#ffb655" data-dir="train" aria-label="Ночной экспресс">
-    <video muted playsinline preload="none" disablepictureinpicture tabindex="-1" aria-hidden="true"></video>
+    <video muted loop playsinline preload="none" disablepictureinpicture tabindex="-1" aria-hidden="true"></video>
     <p class="name">Ночной экспресс</p>
-    <p class="say" data-at="-.1 .3">Собирай уголь в брошенных городах</p>
-    <p class="say right" data-at=".38 .64">Ставь пушки на крыши вагонов</p>
-    <div class="say" data-at=".74 1.1"><p>Доживи до рассвета</p><a class="go" href="night-express/index.html?v=7" aria-label="Играть: Ночной экспресс">Играть</a></div>
+    <p class="say" data-at="0 .32">Собирай уголь в брошенных городах</p>
+    <p class="say" data-at=".35 .65">Ставь пушки на крыши вагонов</p>
+    <p class="say" data-at=".68 1">Доживи до рассвета</p>
+    <a class="go" href="night-express/index.html?v=7" aria-label="Играть: Ночной экспресс">Играть</a>
 </section>
 <section class="ride" style="--tile:#1b2350;--glow:#ffcf6b" data-dir="van" aria-label="Тихий час">
-    <video muted playsinline preload="none" disablepictureinpicture tabindex="-1" aria-hidden="true"></video>
+    <video muted loop playsinline preload="none" disablepictureinpicture tabindex="-1" aria-hidden="true"></video>
     <p class="name">Тихий час</p>
-    <p class="say" data-at="-.1 .3">Проберись в чужой дом</p>
-    <p class="say right" data-at=".38 .64">Вынеси добычу в фургон</p>
-    <div class="say" data-at=".74 1.1"><p>Уезжай, пока все спят</p><a class="go" href="hush-hour/index.html?v=3" aria-label="Играть: Тихий час">Играть</a></div>
+    <p class="say" data-at="0 .32">Проберись в чужой дом</p>
+    <p class="say" data-at=".35 .65">Вынеси добычу в фургон</p>
+    <p class="say" data-at=".68 1">Уезжай, пока все спят</p>
+    <a class="go" href="hush-hour/index.html?v=3" aria-label="Играть: Тихий час">Играть</a>
 </section>
 <main id="games" hidden>
 <h2 class="more">Ещё игры</h2>
@@ -216,21 +218,27 @@ $('rCopy').onclick = async () => {
   try { await navigator.clipboard.writeText(report()); $('rCopy').textContent = 'Скопировано'; }
   catch { $('rText').value = report(); $('rText').select(); $('rCopy').textContent = 'Скопируй выделенное вручную'; }
 };
-// Облёты: видео играет само, когда экран открыт, и начинается заново при каждом возвращении. Подписи идут по времени видео.
+// Облёты: видео играет по кругу, пока экран открыт, и начинается заново при каждом возвращении. Подписи идут по времени видео.
 const calmOnly = matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (!calmOnly) document.querySelectorAll('.ride').forEach(box => {
   const v = box.querySelector('video'), says = [...box.querySelectorAll('.say')].map(e => [e, ...e.dataset.at.split(' ').map(Number)]), part = x => Math.max(0, Math.min(1, x)), tall = matchMedia('(max-aspect-ratio: 1/1)');
-  let on = false, stuck = false;
-  const pick = () => { const n = `assets/${box.dataset.dir}/${tall.matches ? 'tall' : 'wide'}`; v.poster = n + '.webp'; v.src = n + '.mp4'; if (on) play(); };
+  let on = false, stuck = false, tick = 0;
+  // AV1 чётче при том же весе; где браузер его не тянет плавно, берём обычный H.264.
+  const pick = async () => {
+    const t = tall.matches, n = `assets/${box.dataset.dir}/${t ? 'tall' : 'wide'}`; v.poster = n + '.webp';
+    const ask = { type: 'file', video: { contentType: 'video/mp4; codecs="av01.0.09M.10"', width: t ? 1080 : 1920, height: t ? 1920 : 1080, bitrate: 1e7, framerate: 60 } };
+    let can = false; try { const r = await navigator.mediaCapabilities.decodingInfo(ask); can = r.supported && r.smooth; } catch {}
+    if (t !== tall.matches) return; v.src = n + (can ? '.av1.mp4' : '.mp4'); if (on) play();
+  };
   const draw = () => {
-    const t = stuck ? 1 : v.duration ? v.currentTime / v.duration : 0;
-    for (const [e, a, b] of says) { const o = Math.min(part((t - a) / .05), part((b - t) / .05)); e.style.opacity = o; e.style.visibility = o ? 'visible' : 'hidden'; e.style.transform = `translateY(${(1 - o) * (t < (a + b) / 2 ? 40 : -40)}px)`; }
-    if (on && !stuck) requestAnimationFrame(draw);
+    const t = stuck ? .5 : v.duration ? v.currentTime / v.duration : 0;
+    for (const [e, a, b] of says) { const o = Math.min(part((t - a) / .05), part((b - t) / .05)); e.style.opacity = o; e.style.visibility = o ? 'visible' : 'hidden'; e.style.transform = `translateY(${(1 - o) * (t < (a + b) / 2 ? -24 : -48)}px)`; }
+    cancelAnimationFrame(tick); if (on && !stuck) tick = requestAnimationFrame(draw);
   };
   // Видео не дали запустить (экономия заряда) или оно не загрузилось: остаётся картинка с кнопкой.
   const fail = e => { if (e && e.name === 'AbortError') return; stuck = true; draw(); };
-  const play = () => { stuck = false; v.play().catch(fail); draw(); };
-  v.muted = true; v.onerror = () => fail(); tall.onchange = pick;
+  const play = () => { stuck = false; if (!v.src) return; v.play().catch(fail); draw(); };
+  v.muted = true; v.onerror = () => { if (/av1/.test(v.src)) { v.src = v.src.replace('.av1', ''); if (on) play(); } else fail(); }; tall.onchange = pick;
   const early = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { early.disconnect(); v.preload = 'auto'; pick(); } }, { rootMargin: '100% 0px' }); early.observe(box);
   new IntersectionObserver(([e]) => {
     if (e.intersectionRatio >= .55 && !on) { on = true; play(); }

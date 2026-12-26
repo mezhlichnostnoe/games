@@ -53,10 +53,8 @@ html:has(.home) { scroll-snap-type: y mandatory; }
 .ride video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .ride::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(var(--bg), transparent 16%), linear-gradient(transparent 55%, rgb(12 19 34 / .6) 84%, var(--bg)); }
 .name { position: absolute; z-index: 1; top: 28px; left: 5vw; margin: 0; color: var(--glow); font-size: 18px; font-weight: 700; }
-.say { position: absolute; z-index: 1; left: 5vw; bottom: 10vh; margin: 0; max-width: 11em; font: 400 clamp(32px, 5vw, 76px)/1.04 Dela, Onest, sans-serif; filter: drop-shadow(0 2px 18px rgb(12 19 34 / .85)); opacity: 0; visibility: hidden; }
-.say.right { left: auto; right: 5vw; max-width: 9em; }
-.say p { margin: 0 0 24px; }
-.go { display: inline-flex; align-items: center; justify-content: center; min-width: 220px; min-height: 60px; border-radius: 14px; background: var(--glow); color: var(--dark); font: 700 18px Onest, sans-serif; text-decoration: none; }
+.say { position: absolute; z-index: 1; left: 5vw; bottom: calc(9vh + 88px); margin: 0; max-width: 11em; font: 400 clamp(32px, 5vw, 76px)/1.04 Dela, Onest, sans-serif; filter: drop-shadow(0 2px 18px rgb(12 19 34 / .85)); opacity: 0; visibility: hidden; }
+.go { position: absolute; z-index: 1; left: 5vw; bottom: 9vh; display: inline-flex; align-items: center; justify-content: center; min-width: 220px; min-height: 60px; border-radius: 14px; background: var(--glow); color: var(--dark); font: 700 18px Onest, sans-serif; text-decoration: none; }
 .go:hover { filter: brightness(1.1); }
 
 /* Кнопки у игр */
@@ -149,7 +147,8 @@ dialog .link { margin-top: 8px; text-decoration-color: var(--edge); }
   .half h2 { margin-bottom: 10px; font-size: clamp(28px, 9.4vw, 44px); }
   .half p { display: none; }
   .half .play { flex-basis: 100%; margin-right: 0; min-height: 52px; }
-  .say, .say.right { left: 16px; right: 16px; }
+  .say { left: 16px; right: 16px; }
+  .go { left: 16px; right: 16px; }
   .name { left: 16px; top: 18px; }
   .list { grid-template-columns: 1fr; gap: 20px; }
   .tile:last-child:nth-child(odd) { flex-direction: column; }
