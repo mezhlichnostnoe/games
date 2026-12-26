@@ -222,13 +222,17 @@ $('rCopy').onclick = async () => {
 const calmOnly = matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (!calmOnly) document.querySelectorAll('.ride').forEach(box => {
   const v = box.querySelector('video'), says = [...box.querySelectorAll('.say')].map(e => [e, ...e.dataset.at.split(' ').map(Number)]), part = x => Math.max(0, Math.min(1, x)), tall = matchMedia('(max-aspect-ratio: 1/1)');
-  let on = false, stuck = false, tick = 0;
+  let plain = null, on = false, stuck = false, tick = 0, job = 0;
   // AV1 чётче при том же весе; где браузер его не тянет плавно, берём обычный H.264.
   const pick = async () => {
     const t = tall.matches, n = `assets/${box.dataset.dir}/${t ? 'tall' : 'wide'}`; v.poster = n + '.webp';
     const ask = { type: 'file', video: { contentType: 'video/mp4; codecs="av01.0.09M.10"', width: t ? 1080 : 1920, height: t ? 1920 : 1080, bitrate: 1e7, framerate: 60 } };
     let can = false; try { const r = await navigator.mediaCapabilities.decodingInfo(ask); can = r.supported && r.smooth; } catch {}
-    if (t !== tall.matches) return; v.src = n + (can ? '.av1.mp4' : '.mp4'); if (on) play();
+    if (t !== tall.matches) return; const mine = ++job, set = src => { if (mine !== job) return; if (/^blob/.test(v.src)) URL.revokeObjectURL(v.src); v.src = src; if (on) play(); };
+    // Файл грузим целиком и играем из памяти: иначе браузер подкачивает кусками и видео замирает, особенно на новом круге. До этого стоит первый кадр.
+    const get = async kind => { const r = await fetch(n + kind); if (!r.ok) throw r; return URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'video/mp4' })); };
+    plain = async () => { plain = null; set(await get('.mp4').catch(() => n + '.mp4')); };
+    if (can) set(await get('.av1.mp4').catch(() => n + '.av1.mp4')); else await plain();
   };
   const draw = () => {
     const t = stuck ? .5 : v.duration ? v.currentTime / v.duration : 0;
@@ -237,9 +241,9 @@ if (!calmOnly) document.querySelectorAll('.ride').forEach(box => {
   };
   // Видео не дали запустить (экономия заряда) или оно не загрузилось: остаётся картинка с кнопкой.
   const fail = e => { if (e && e.name === 'AbortError') return; stuck = true; draw(); };
-  const play = () => { stuck = false; if (!v.src) return; v.play().catch(fail); draw(); };
-  v.muted = true; v.onerror = () => { if (/av1/.test(v.src)) { v.src = v.src.replace('.av1', ''); if (on) play(); } else fail(); }; tall.onchange = pick;
-  const early = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { early.disconnect(); v.preload = 'auto'; pick(); } }, { rootMargin: '100% 0px' }); early.observe(box);
+  const play = () => { stuck = false; if (v.src) v.play().catch(fail); draw(); };
+  v.muted = true; v.onerror = () => { if (plain) plain(); else fail(); }; tall.onchange = pick;
+  const early = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { early.disconnect(); pick(); } }, { rootMargin: '100% 0px' }); early.observe(box);
   new IntersectionObserver(([e]) => {
     if (e.intersectionRatio >= .55 && !on) { on = true; play(); }
     else if (e.intersectionRatio < .1 && on) { on = false; v.pause(); v.currentTime = 0; }
