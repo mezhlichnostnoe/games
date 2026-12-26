@@ -223,11 +223,11 @@ const calmOnly = matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (!calmOnly) document.querySelectorAll('.ride').forEach(box => {
   const v = box.querySelector('video'), says = [...box.querySelectorAll('.say')].map(e => [e, ...e.dataset.at.split(' ').map(Number)]), part = x => Math.max(0, Math.min(1, x)), tall = matchMedia('(max-aspect-ratio: 1/1)');
   let plain = null, on = false, stuck = false, tick = 0, job = 0;
-  // AV1 чётче при том же весе; где браузер его не тянет плавно, берём обычный H.264.
+  // AV1 чётче при том же весе; но без аппаратного декодера он запинается, тогда берём обычный H.264.
   const pick = async () => {
     const t = tall.matches, n = `assets/${box.dataset.dir}/${t ? 'tall' : 'wide'}`; v.poster = n + '.webp';
     const ask = { type: 'file', video: { contentType: 'video/mp4; codecs="av01.0.09M.10"', width: t ? 1080 : 1920, height: t ? 1920 : 1080, bitrate: 1e7, framerate: 60 } };
-    let can = false; try { const r = await navigator.mediaCapabilities.decodingInfo(ask); can = r.supported && r.smooth; } catch {}
+    let can = false; try { const r = await navigator.mediaCapabilities.decodingInfo(ask); can = r.supported && r.smooth && r.powerEfficient; } catch {}
     if (t !== tall.matches) return; const mine = ++job, set = src => { if (mine !== job) return; if (/^blob/.test(v.src)) URL.revokeObjectURL(v.src); v.src = src; if (on) play(); };
     // Файл грузим целиком и играем из памяти: иначе браузер подкачивает кусками и видео замирает, особенно на новом круге. До этого стоит первый кадр.
     const get = async kind => { const r = await fetch(n + kind); if (!r.ok) throw r; return URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: 'video/mp4' })); };
