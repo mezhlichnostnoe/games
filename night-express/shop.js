@@ -3,7 +3,8 @@
 (function () {
   'use strict';
   const M = window.Models, K = () => window.Kit.make(), PI = Math.PI;
-  const DARK = '#1e2633', IRON = '#3a4658', STEEL = '#7d8da3', PALE = '#a9bace', COPPER = '#d8814a', WOOD = '#6f4a3b', OAK = '#96684a', DEEP = '#4a2f2c', AMBER = '#ffc46b', BRASS = '#f2b56a', RED = '#c8443a', TEAL = '#1f7d76';
+  const art = n => (window.Arts && window.Arts.has(n) ? window.Arts.still(n) : null);
+  const DARK = '#1e2633', IRON = '#3a4658', STEEL = '#5e6877', PALE = '#7f8b98', COPPER = '#7a4a30', WOOD = '#46332a', OAK = '#5a4232', DEEP = '#2e2020', AMBER = '#ffc46b', BRASS = '#8a6a3a', RED = '#6e2822', TEAL = '#24423f';
   const out = (s, g) => ({ solid: s.build(), glow: g.parts.length ? g.build() : null }), both = fn => { fn(1); fn(-1); };
   const build = fn => { const s = K(), g = K(); fn(s, g); return out(s, g); };
 
@@ -35,8 +36,8 @@
     if (n > 1) g.box(.1, .1, .5, '#ff8a4a', { x: 1.2, y: 1.02 });
   });
   const wagonTrim = n => build((s, g) => both(k => { // золото и шипы четвёртой ступени и выше
-    const c = GLOW[(n + 1) % GLOW.length]; s.box(6.7, .12, .2, '#ffcf5a', { y: 1.2, z: k * 1.66 }).box(6.7, .12, .2, '#ffcf5a', { y: 3.22, z: k * 1.6 }); g.box(6.4, .06, .06, c, { y: 2.62, z: k * 1.62 });
-    for (let i = -2; i <= 2; i++) s.cone(.2, .7 + Math.min(4, n - 3) * .12, 5, '#ffcf5a', { x: i * 1.28, y: 2.05, z: k * 1.95, rx: k * PI / 2 });
+    const c = GLOW[(n + 1) % GLOW.length]; s.box(6.7, .12, .2, '#6f5630', { y: 1.2, z: k * 1.66 }).box(6.7, .12, .2, '#6f5630', { y: 3.22, z: k * 1.6 }); g.box(6.4, .035, .05, c, { y: 2.62, z: k * 1.62 });
+    for (let i = -2; i <= 2; i++) s.cone(.2, .7 + Math.min(4, n - 3) * .12, 5, '#4a4d54', { x: i * 1.28, y: 2.05, z: k * 1.95, rx: k * PI / 2 });
   }));
   const plateDef = n => build(s => { s.box(1.16, .66, .16, steelOf(n)).box(1.2, .1, .2, COPPER, { y: .3 }); for (const x of [-.44, .44]) for (const y of [-.2, .14]) s.box(.11, .11, .1, BRASS, { x, y, z: .1 }); });
 
@@ -140,13 +141,13 @@
     const priceOf = p => { const s = S(); if (p.id === 'fix') return cars.whole().k < 0.995 ? 1 : 0; if (p.id === 'wagon') return !sale ? 0 : s.wagons < CAR_X.length ? WAGON[s.wagons] : plainAt() >= 0 ? REFIT : 0; return stepCost(p, s.up[p.id]); };
 
     // ---------- Постановка ----------
-    const ghostMat = new T.MeshBasicMaterial({ color: '#2f9df0', transparent: true, opacity: 0.4, depthWrite: false, fog: false });
+    const ghostMat = new T.MeshBasicMaterial({ color: '#c98a3c', transparent: true, opacity: 0.26, depthWrite: false, fog: false });
     const poolMat = () => new T.MeshBasicMaterial({ map: g.haloTex, color: '#ffb45a', transparent: true, opacity: 0.3, blending: T.AdditiveBlending, depthWrite: false, fog: false });
     for (const p of LIST) {
-      p.node = new T.Group(); p.node.position.set(p.x, 0, p.z); town.add(p.node); p.node.add(p.place = model(PLACES[p.id]()));
+      p.node = new T.Group(); p.node.position.set(p.x, 0, p.z); town.add(p.node); p.node.add(p.place = model(art('st_' + p.id) || PLACES[p.id]()));
       p.pool = new T.Mesh(new T.PlaneGeometry(5.4, 4.4).rotateX(-PI / 2), poolMat()); p.pool.position.set(0, 0.08, p.id === 'wagon' ? -0.1 : -0.1); p.pool.renderOrder = 1; p.node.add(p.pool);
-      const d = PEOPLE[p.id](), who = p.who = { o: new T.Group(), walk: 0, k: 0 }; who.o.add(model(d.body)); who.legs = [1, -1].map(k => { const l = model(d.leg); l.position.set(0, 0.68, k * 0.17 * d.wide); who.o.add(l); return l; });
-      who.arms = d.arms.map((a, i) => { const m = model(a); m.position.set(0.02, 1.36, (i ? -0.44 : 0.44) * d.wide); who.o.add(m); return m; });
+      const role = { rifle: 'p_gunsmith', armor: 'p_smith', fix: 'p_fixer', wagon: 'p_switchman' }[p.id], real = window.Arts && window.Arts.has(role) ? window.Arts.person(role) : null, d = real ? { body: null, arms: [], wide: 1 } : PEOPLE[p.id](), who = p.who = { o: new T.Group(), walk: 0, k: 0 }; if (real) { who.o.add(real); who.real = real; } else who.o.add(model(d.body)); who.legs = (real ? [] : [1, -1]).map(k => { const l = model(d.leg); l.position.set(0, 0.68, k * 0.17 * d.wide); who.o.add(l); return l; });
+      who.arms = d.arms.map((a, i) => { const m = model(a); m.position.set(0.02, 1.36, (i ? -0.44 : 0.44) * d.wide); who.o.add(m); return m; }); if (real) who.arms = [{ rotation: { z: 0 } }, { rotation: { z: 0 } }];
       who.home = p.id === 'wagon' ? [0.85, 1.55] : p.id === 'armor' ? [0.95, -1.75] : [0, -2.05]; who.o.position.set(who.home[0], 0, who.home[1]); who.o.rotation.y = -PI / 2; p.node.add(who.o);
       p.lamp = halo('#ffc77d', 4.2, 0.5); p.lamp.position.set(p.id === 'wagon' ? -0.62 : -1.42, p.id === 'wagon' ? 2.5 : 2.1, p.id === 'wagon' ? 0.9 : -2.4); p.node.add(p.lamp);
     }
@@ -154,7 +155,7 @@
     // Прилавки твёрдые: сквозь них не ходят ни машинист, ни твари
     const BLOCKS = [{ p: at.armor, size: [3.4, 1.9], dz: -1.7 }, { p: at.rifle, size: [3, 1.8], dz: -1.7 }, { p: at.fix, size: [3, 1.8], dz: -1.7 }].map(b => ({ x: b.p.x, z: b.p.z + b.dz, obj: { def: { size: b.size } } }));
     const fire = halo('#ff8a3a', 5, 0.6); fire.position.set(-1.15, 0.8, -1.2); at.armor.node.add(fire);
-    const lever = model(leverDef()); lever.position.set(0, 1.15, 0.62); at.wagon.node.add(lever);
+    const lever = model(art('st_lever') || leverDef()); lever.position.set(0, 1.15, 0.62); at.wagon.node.add(lever);
 
     // Винтовка над верстаком: готовые части настоящие, остальные голубым чертежом
     const gunNode = new T.Group(); gunNode.position.set(0, 1.95, -1.25); gunNode.scale.setScalar(1.5); at.rifle.node.add(gunNode);
@@ -170,7 +171,7 @@
     let held = null, heldLvl = 0;
     function dress() {
       const lvl = S().up.rifle; if (lvl === heldLvl) return; if (held) held.parent.remove(held); held = null; heldLvl = lvl; if (!lvl) return;
-      held = wholeRifle(lvl); held.position.set(...RIFLE_AT); held.scale.setScalar(1 + 0.05 * min(lvl, 6)); hero.obj.children[0].add(held);
+      const add = window.Arts && hero.obj.live && window.Arts.has('forge_rifle1') ? 'forge_rifle' + min(3, lvl) : ''; held = add ? model(window.Arts.still(add)) : wholeRifle(lvl); if (!add) { held.position.set(...RIFLE_AT); held.scale.setScalar(1 + 0.05 * min(lvl, 6)); } hero.obj.children[0].add(held);
     }
 
     // Лист на наковальне и чертёж будущей брони на вагонах
@@ -260,6 +261,7 @@
         p.pool.material.color.set(rich ? '#5fe0b0' : '#ffb45a'); p.pool.material.opacity = lerp(p.pool.material.opacity, !price ? 0.05 : on ? 0.34 : rich ? 0.24 + sin(clock * 4) * 0.09 : 0.11, ease(6, dt)); p.pool.scale.setScalar(lerp(p.pool.scale.x, on ? 1.18 : 1, ease(8, dt))); p.lamp.material.opacity = 0.34 + sin(clock * 11 + p.x) * 0.04 + (on ? 0.12 : 0);
         w.act = { rifle: gunsmith, armor: smith, fix: mechanic, wagon: signalman }[p.id]; w.act(p, w, dt, { on, busy, rich, live, panic, clock, X, s });
         if (panic) { w.o.position.y -= 0.12 + abs(sin(clock * 19 + p.x)) * 0.05; for (const a of w.arms) a.rotation.z = lerp(a.rotation.z, 2.5, ease(9, dt)); }
+        if (w.real) { const r = w.real, q = w.o.position, v = w.was ? hypot(q.x - w.was[0], q.z - w.was[1]) / dt : 0; w.was = [q.x, q.z]; r.at = undefined; r.clip = panic ? 'wave' : v > 0.8 ? 'run' : p.id === 'armor' ? 'work' : busy || (p.id === 'fix' && w.go) ? 'work' : p.id === 'wagon' && sale && sale.gap > 1 ? 'wave' : null; if (r.clip === 'work' && p.id === 'armor') r.at = (w.k / PI / 2 % 1) * r.live.clips.work[1] / 20; q.y = max(q.y, 0); }
       }
     }
     const look = (p, w, dt, o) => { const dx = o.X + p.x + w.o.position.x - hero.x, dz = p.z + w.o.position.z - hero.z; face(w, o.live && hypot(dx, dz) < 7 ? atan2(dz, -dx) : -PI / 2, dt); };
@@ -306,9 +308,10 @@
       return sale ? cars.KINDS[sale.kind].what : '';
     }
     function tags(dt) {
-      const s = S();
+      const s = S(), loud = LIST.filter(p => p.talk).sort((a, b) => hypot(hero.x - g.townX() - a.x, hero.z - a.z) - hypot(hero.x - g.townX() - b.x, hero.z - b.z))[0]; // говорит только ближний мастер
       for (const p of LIST) {
-        const c = priceOf(p); if (p.talk && (p.talk[1] -= dt) <= 0) p.talk = null; const X = g.townX() + p.x, y = p.id === 'wagon' ? 4.5 : 4.5, z = p.z - (p.id === 'wagon' ? -0.4 : 2.2);
+        const c = priceOf(p); if (p.talk && (p.talk[1] -= dt) <= 0) p.talk = null; const X = g.townX() + p.x, low = innerHeight < 520 && p.id !== 'wagon', y = low ? 0 : 4.5, z = low ? p.z + 1.2 : p.z - (p.id === 'wagon' ? -0.4 : 2.2); // на низком экране сверху портрет и шум, цена стоит перед верстаком
+        if (p.talk && p !== loud) continue;
         if (p.talk) { tag(p.id, p.talk[0], g.townX() + p.x + (p.id === 'fix' ? p.who.o.position.x : p.who.home[0]), 2.9, p.z + p.who.o.position.z, '#fff3d6'); continue; }
         if (!c || (p.id === 'wagon' && !sale)) continue;
         const left = c - (s.paid[p.id] || 0), cost = p.id === 'fix' ? `${Math.round(cars.whole().k * 100)}%` : `${left} ⚙`, name = p.id === 'wagon' ? (sale.full ? L('Переделать в: ', 'Rebuild as: ') : '') + cars.KINDS[sale.kind].name : p.name;

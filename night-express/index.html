@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Ночной экспресс</title>
 <style>
-  :root { --ink: #f3efe6; --gold: #ffc46b; --red: #ff6a5c; }
+  @font-face { font-family: Yeseva; src: url('lib/yeseva.ttf'); font-display: swap; }
+  :root { --ink: #f3efe6; --gold: #ffc46b; --red: #ff6a5c; --cap: Yeseva, Georgia, serif; --brass: #8f6d3c; --plate: linear-gradient(#2b2624, #171312); --rivets: radial-gradient(circle at 7px 7px, #c79d5c 0 1.6px, #0000 2.4px), radial-gradient(circle at calc(100% - 7px) 7px, #c79d5c 0 1.6px, #0000 2.4px), radial-gradient(circle at 7px calc(100% - 7px), #a37c42 0 1.6px, #0000 2.4px), radial-gradient(circle at calc(100% - 7px) calc(100% - 7px), #a37c42 0 1.6px, #0000 2.4px); }
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #0c1220; color: var(--ink); font: 600 15px "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
@@ -28,8 +29,12 @@
   @media (orientation: portrait) { body:not(.menu) #help { position: absolute; right: 2px; top: 48px; width: 38px; height: 38px; } }
   .stat small { display: block; font-size: 11px; opacity: .75; font-weight: 500; white-space: nowrap; }
   .stat b { font-size: 19px; font-variant-numeric: tabular-nums; }
-  .bar { width: 96px; height: 8px; margin-top: 5px; border-radius: 4px; background: #0009; overflow: hidden; }
-  .bar i { display: block; height: 100%; width: 100%; background: #7fd39a; border-radius: 4px; }
+  .stat.pic { background: var(--pic) left 60% / 27px no-repeat; padding-left: 32px; }
+  #hud button { flex: none; } @media (max-width: 560px) { #hud { gap: 7px; } #hud button { width: 38px; height: 38px; } .stat.pic b { font-size: 16px; } .stat.pic small { display: none; } .stat.pic { background: var(--pic) left center / 20px no-repeat; padding: 7px 0 7px 22px; } }
+  @media (max-width: 420px) { #hud { gap: 4px; left: 8px; right: 8px; } #hud .stat.pic { background-size: 18px; padding-left: 20px; } #hud #cars { gap: 2px; } #hud #cars i { width: 12px; height: 15px; } #hud #cars i.loco { width: 21px; height: 18px; } #hud #cars em { background-size: 9px; } #hud button { width: 36px; height: 36px; } }
+  @media (max-width: 345px) { body:not(.menu) #mute { position: absolute; right: 2px; top: 88px; } }
+  .bar { width: 96px; height: 10px; margin-top: 5px; border-radius: 3px; background: #0d0a09; box-shadow: 0 0 0 1.5px #8f6d3c, 0 2px 6px #000a; overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 100%; background: #7fd39a; }
   /* Маленький поезд: паровоз и вагоны, каждый наполнен своей прочностью */
   #cars { display: flex; flex-direction: row-reverse; justify-content: flex-end; align-items: flex-end; gap: 3px; height: 22px; margin-top: 3px; }
   #cars i { position: relative; width: 17px; height: 17px; border-radius: 3px; background: #060a14cc; box-shadow: 0 0 0 1.5px #ffffff3d; overflow: hidden; transition: margin .3s; }
@@ -46,11 +51,11 @@
   #cars .k-storm em { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M7.500.500 2 7h3.200L4 11.500 10 5H6.600z' fill='%23101a2c'/%3E%3C/svg%3E"); }
   @keyframes carfire { to { box-shadow: 0 0 0 2px #ffd070, 0 0 14px #ff8a3a; } } @keyframes carloose { to { transform: translate(-3px, 1px) rotate(-7deg); box-shadow: 0 0 0 2px #ff5a4a, 0 0 12px #ff5a4a; } } @keyframes cargone { to { transform: translate(-26px, 16px) rotate(-50deg); opacity: 0; } }
   #hud .gap { flex: 1; }
-  #hud button { width: 42px; height: 42px; border-radius: 50%; background: #0b1220aa; font-size: 16px; }
+  #hud button { width: 42px; height: 42px; border-radius: 50%; background: radial-gradient(#26201e, #120f0e); box-shadow: inset 0 0 0 2px #8f6d3c, 0 3px 8px #0009; color: #e6d3ae; font-size: 16px; }
   #noise { top: 74px; left: 50%; transform: translateX(-50%); width: min(300px, 70vw); text-align: center; font-size: 13px; text-shadow: 0 2px 6px #000b; transition: opacity .4s; opacity: 0; }
   #noise .bar { width: 100%; }
   #hint { left: 0; right: 0; bottom: max(34px, env(safe-area-inset-bottom)); text-align: center; text-wrap: balance; font-size: 17px; padding: 0 24px; text-shadow: 0 2px 8px #000d; transition: opacity .4s; }
-  #big { left: 0; right: 0; top: 27%; padding: 0 16px; text-wrap: balance; line-height: 1.12; text-align: center; font-size: clamp(30px, 9vw, 54px); font-weight: 800; text-shadow: 0 4px 24px #000c; opacity: 0; }
+  #big { left: 0; right: 0; top: 27%; padding: 0 16px; text-wrap: balance; text-align: center; font: 400 clamp(30px, 9vw, 54px)/1.12 var(--cap); text-shadow: 0 2px 4px #000d, 0 0 14px #000c, 0 4px 24px #000c; opacity: 0; }
   #big small { display: block; margin-top: .3em; font-size: clamp(16px, .42em, 24px); font-weight: 700; line-height: 1.25; color: var(--ink); }
   #big.rule { text-shadow: 0 2px 5px #000d, 0 0 22px #000c; } .film #big.rule { top: 13%; } @media (orientation: portrait) { body:not(.film) #big.rule { top: 35%; } }
   /* В бою с боссом надписи стоят над ним, сразу под полосой его здоровья */
@@ -62,39 +67,53 @@
   /* Справа под названием поднимается босс рейса (lurk.js), поэтому строка о доме слева, а на широком экране внизу */
   #home { left: 24px; right: 38%; top: 25%; text-align: left; font-size: 14px; line-height: 1.35; font-weight: 600; white-space: pre-line; color: #e6ecf8; text-shadow: 0 1px 3px #000, 0 0 10px #000c; opacity: 0; }
   #home::first-line { font-size: 16px; font-weight: 800; color: var(--gold); }
-  #title h1 { margin: 0; font-size: clamp(44px, 14vw, 92px); line-height: .95; font-weight: 900; text-shadow: 0 6px 34px #000a; }
-  #title h1 span { color: var(--gold); display: block; }
-  .main { background: #b5562f; border-radius: 16px; padding: 17px 44px; font-size: 20px !important; font-weight: 700 !important; box-shadow: 0 5px 0 #74331b, 0 12px 30px #0008; }
-  .main:active { transform: translateY(3px); box-shadow: 0 2px 0 #74331b; }
+  #title h1 { margin: 0; font-size: clamp(44px, 14vw, 92px); line-height: .98; font-family: var(--cap); font-weight: 400; letter-spacing: 1px; color: #e9e2d4; text-shadow: 0 2px 0 #0009, 0 8px 34px #000c; }
+  #title h1 span { display: block; color: #e3ad5c; }
+  .main, .alt { border-radius: 7px; padding: 15px 34px; font: 400 21px var(--cap) !important; letter-spacing: .4px; }
+  .main { color: #22140a !important; background: var(--rivets), linear-gradient(#e2b768, #b07c34 55%, #8a5a22); box-shadow: inset 0 0 0 1.5px #f6d899aa, inset 0 0 0 4px #7a5122, 0 4px 0 #4a2f14, 0 12px 26px #000a; text-shadow: 0 1px 0 #f3d7a0a0; }
+  .main:active { transform: translateY(3px); box-shadow: inset 0 0 0 1.5px #f6d899aa, inset 0 0 0 4px #7a5122, 0 1px 0 #4a2f14; }
+  .main:disabled { filter: grayscale(.7) brightness(.62); opacity: 1 !important; }
   #start { left: 0; right: 0; bottom: max(5vh, 18px); display: none; flex-direction: column; align-items: center; gap: 14px; text-shadow: 0 2px 8px #000d; }
   .menu #start { display: flex; }
   .menu.depot #start, .menu.depot #title { display: none; }
   #level { display: flex; align-items: stretch; justify-content: center; gap: 8px; width: min(420px, 100vw); padding: 0 8px; }
-  #level div { flex: 1; text-align: center; min-height: 104px; padding: 8px 10px; border-radius: 16px; background: #0b1220a8; }
+  #level div { flex: 1; text-align: center; min-height: 104px; padding: 8px 10px; border-radius: 8px; background: linear-gradient(#1c1817e6, #100d0ce6); box-shadow: inset 0 0 0 1.5px #8f6d3c99, 0 8px 22px #0008; }
   #level small { display: block; font-size: 14px; font-weight: 500; line-height: 1.35; }
-  #lvName { display: block; font-size: 27px; font-weight: 800; line-height: 1.2; }
+  #lvName { display: block; font: 400 27px/1.2 var(--cap); }
   #lvNum, #lvBest { color: var(--gold); }
-  .arrow { width: 52px; border-radius: 12px; background: #0b1220a8; font-size: 26px !important; }
+  .arrow { width: 52px; border-radius: 8px; box-shadow: inset 0 0 0 1.5px #8f6d3c99; background: linear-gradient(#1c1817e6, #100d0ce6); font-size: 26px !important; }
   .ui button:disabled { opacity: .35; cursor: default; }
   .buttons { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
-  .alt { background: #1d2c47e8; border-radius: 16px; padding: 17px 24px; font-size: 18px !important; font-weight: 700 !important; box-shadow: 0 5px 0 #0c1526, 0 12px 30px #0008; }
-  .alt.hot { background: #23694f; box-shadow: 0 5px 0 #113a2b, 0 12px 30px #0008; }
+  .alt { padding: 15px 24px; background: var(--rivets), var(--plate); box-shadow: inset 0 0 0 2px var(--brass), inset 0 0 14px #000a, 0 4px 0 #0b0908, 0 12px 26px #000a; }
+  .alt.hot { box-shadow: inset 0 0 0 2px #ffc46b, inset 0 0 16px #ffa84a55, 0 4px 0 #0b0908, 0 0 22px #ffa84a55; }
   .alt:active { transform: translateY(3px); }
-  .coin { display: inline-block; width: .85em; height: .85em; margin: 0 .3em -.08em .15em; border-radius: 50%; background: #ffc83d; border: .13em solid #d08a1c; }
-  #depot { display: none; flex-direction: column; left: 0; right: 0; bottom: 0; height: 58%; padding: 14px 14px max(12px, env(safe-area-inset-bottom)); background: #0e1728f2; border-radius: 18px 18px 0 0; pointer-events: auto; }
+  .coin { display: inline-block; width: 1.15em; height: 1.15em; margin: 0 .28em -.24em .12em; border-radius: 50%; background: var(--coin, radial-gradient(circle at 38% 34%, #ffe6a4, #c98d34 60%, #6e4517)) center / cover; }
+  #depot { display: none; inset: 0; flex-direction: column; justify-content: space-between; background: linear-gradient(#070505c0, #0000 17%, #0000 52%, #070505a8 72%, #070505f0); }
   .menu.depot #depot { display: flex; }
-  #depot header { display: flex; align-items: center; justify-content: space-between; font-size: 24px; font-weight: 800; padding: 0 4px 10px; }
-  #ups { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; overscroll-behavior: contain; }
-  .up { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-top: 1px solid #ffffff17; }
-  .up div { flex: 1; min-width: 0; }
-  .up b { display: block; font-size: 17px; }
-  .up small { display: block; font-size: 13.5px; font-weight: 500; color: #c3cddd; }
-  .pips { font-size: 11px; letter-spacing: 2px; color: var(--gold); }
-  .up button { min-width: 88px; height: 48px; padding: 0 10px; border-radius: 12px; background: #23694f; font-size: 17px; font-weight: 700; }
-  .up button:disabled { background: #2a3850; opacity: .75; }
-  #dBack { margin-top: 10px; padding: 13px; }
+  #depot header { display: flex; align-items: center; justify-content: space-between; font: 400 30px var(--cap); color: #e3ad5c; padding: max(14px, env(safe-area-inset-top)) 18px 0; text-shadow: 0 2px 8px #000; }
+  #depot header #dCoins { color: var(--ink); font-size: 25px; }
+  #dPanel { pointer-events: auto; padding: 0 12px max(14px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 11px; }
+  #dInfo { text-align: center; text-shadow: 0 2px 8px #000; } #dInfo b { font: 400 25px var(--cap); } #dInfo span { margin-left: 9px; color: #e3ad5c; font: 400 18px var(--cap); } #dInfo small { display: block; margin-top: 2px; font-size: 15.5px; font-weight: 600; color: #e9dcc4; }
+  #ups { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 1040px; }
+  .up { position: relative; width: 82px; height: 88px; padding: 0; border-radius: 9px; background: var(--rivets), var(--plate) !important; box-shadow: inset 0 0 0 2px #5d4728, inset 0 0 16px #000c, 0 5px 12px #000a; transition: transform .12s; }
+  .up em { position: absolute; inset: 5px 8px 16px; background: center / contain no-repeat; font: 400 24px/60px var(--cap); filter: brightness(.72) saturate(.8); }
+  .up.can em, .up.full em, .up.sel em { filter: none; } .up.can { box-shadow: inset 0 0 0 2px #a37c42, inset 0 0 16px #000a, 0 5px 12px #000a; }
+  .up.can::after { content: ''; position: absolute; top: -4px; right: -4px; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(#ffe6a4, #e08a2c); box-shadow: 0 0 9px #ffa84a; }
+  .up.sel { transform: translateY(-5px); box-shadow: inset 0 0 0 2.5px #ffc46b, inset 0 0 18px #ffa84a50, 0 0 20px #ffa84a80; }
+  .pips { position: absolute; left: 11px; right: 11px; bottom: 8px; height: 5px; display: flex; gap: 3px; background: none; border-radius: 2px; } .pips i { flex: 1; background: #0b0908; box-shadow: 0 0 0 1px #5d4728; border-radius: 1px; } .pips i.on { background: #f0b04e; box-shadow: 0 0 5px #ffa84a; }
+  .pips b { display: block; height: 100%; background: linear-gradient(90deg, #a8661f, #ffc46b); box-shadow: 0 0 5px #ffa84a; border-radius: 2px; } .pips:has(b) { background: #0b0908; box-shadow: 0 0 0 1px #5d4728; }
+  #dRow { display: flex; gap: 12px; justify-content: center; width: 100%; } #dBuy { min-width: min(250px, 58vw); }
+  @media (max-width: 700px) { .up { width: calc((100vw - 24px - 40px) / 6); height: calc((100vw - 24px - 40px) / 6 * 1.12); } .up em { inset: 4px 4px 14px; line-height: 40px; font-size: 18px; } .pips { left: 7px; right: 7px; bottom: 6px; } }
+  @media (max-height: 520px) { #depot header { font-size: 22px; padding-top: 8px; } #dPanel { gap: 6px; padding-bottom: 7px; } #dInfo b { font-size: 19px; } #dInfo small { display: inline; margin-left: 10px; font-size: 14px; } .up { width: 57px; height: 56px; } .up em { inset: 3px 6px 13px; } .pips { bottom: 6px; } }
+  /* Машинист в городе: портрет в латунной раме, жизнь, тяжесть ноши */
+  #me { left: 12px; top: 66px; display: flex; align-items: center; opacity: 0; transform: translateX(-30px); transition: opacity .35s, transform .35s; } #me.on { opacity: 1; transform: none; }
+  #me .face { position: relative; z-index: 1; width: 74px; height: 74px; border-radius: 50%; background: #3a0d0d center / cover; box-shadow: 0 0 0 3px #8f2a20, 0 0 0 6px #a37c42, 0 0 0 7.5px #3a2812, 0 6px 16px #000c; }
+  #me .face u { position: absolute; inset: 0; border-radius: 50%; background: center / cover; opacity: 0; transition: opacity .3s; } #me.bad .face u { opacity: 1; } #me.bad .face { animation: beat2 1s infinite; } @keyframes beat2 { 50% { box-shadow: 0 0 0 3px #ff4a34, 0 0 0 6px #a37c42, 0 0 0 7.5px #3a2812, 0 0 26px #ff3a24; } }
+  #me .life { display: flex; gap: 2px; margin-left: -6px; width: 158px; height: 21px; padding: 4px 8px 4px 13px; background: #120c0b; border-radius: 0 11px 11px 0; box-shadow: 0 0 0 2px #a37c42, 0 0 0 3.5px #3a2812, 0 4px 10px #000a; } #me .life i { flex: 1; background: linear-gradient(#f0503c, #a81c16); border-radius: 1px; transition: background .3s; } #me .life i.off { background: #2a1512; }
+  #me .load { margin: 6px 0 0 -2px; display: flex; align-items: center; transition: opacity .3s; } #me .load em { width: 19px; height: 19px; background: center / contain no-repeat; } #me .load span { display: block; width: 92px; height: 7px; margin-left: 5px; background: #120c0b; box-shadow: 0 0 0 1.5px #6e5630; border-radius: 2px; overflow: hidden; } #me .load i { display: block; height: 100%; width: 0; transition: width .2s; }
+  #me.hit { animation: jolt .35s; } @keyframes jolt { 20% { transform: translateX(-7px) rotate(-3deg); } 50% { transform: translateX(6px) rotate(2deg); } 80% { transform: translateX(-3px); } }
+  @media (max-width: 500px) { .town #noise { left: auto; right: 58px; transform: none; width: calc(100vw - 268px); } #me .face { width: 58px; height: 58px; } #me .life { width: 122px; height: 18px; } #me .load span { width: 70px; } } @media (max-height: 520px) { #me { top: 58px; } #me .face { width: 54px; height: 54px; } #me .life { width: 118px; height: 17px; } }
   @media (orientation: landscape) {
-    #depot { left: auto; top: 0; width: min(430px, 48vw); height: auto; border-radius: 18px 0 0 18px; }
     .menu #big { left: 50%; top: 12%; }
     #home { left: 24px; right: 52%; top: auto; bottom: 4%; text-align: center; }
   #title { right: 46%; top: 7%; } #title h1 { font-size: min(9vw, 15vh); }
@@ -102,9 +121,7 @@
   }
   @media (max-height: 520px) {
     #start { bottom: 5vh; } #level div { min-height: 96px; }
-    .main, .alt { padding: 12px 22px; font-size: 17px !important; }
-    #depot header { font-size: 19px; padding-bottom: 4px; } .up { padding: 5px 4px; } .up button { height: 44px; }
-    #dBack { margin-top: 6px; padding: 9px; }
+    .main, .alt { padding: 9px 20px; font-size: 17px !important; }
   }
   #adStub { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #0a0f1bf7; text-align: center; }
   #adStub p { margin: 0; font-size: 22px; } #adStub b { font-size: 54px; }
@@ -114,15 +131,15 @@
   /* Итоги появляются не сразу: палец ещё стреляет, а проигрыш успеваешь увидеть. До появления кнопки не нажимаются. */
   body.over #panel.on { animation: show .5s .3s both; } body.lost #panel.on { animation-delay: 1.3s; }
   @keyframes show { from { opacity: 0; visibility: hidden; } to { opacity: 1; visibility: visible; } }
-    body:not(.over) #panel.on { background: #080d1ab8; }
+    body:not(.over) #panel.on { background: #0a0706c4; }
   #panel div { text-shadow: 0 2px 10px #000c; }
-  #panel h2 { font-size: clamp(34px, 10vw, 60px); margin: 0 0 6px; }
+  #panel h2 { font: 400 clamp(34px, 10vw, 60px)/1.05 var(--cap); margin: 0 0 6px; }
   #panel p { font-size: 17px; margin: 0 0 22px; line-height: 1.5; font-weight: 500; white-space: pre-line; text-wrap: balance; }
-  #pCoins { font-size: 30px; font-weight: 800; color: var(--gold); margin: -10px 0 18px; }
+  #pCoins { font: 400 30px var(--cap); color: var(--gold); margin: -10px 0 18px; }
   #pCoins:empty, #pMore:empty { display: none; }
   /* Итоги рейса: карточка внизу, на широком экране справа, чтобы поезд был виден */
   body.over #panel { padding: 0 14px max(4vh, 14px); }
-  body.over #panel > div { width: min(430px, 100%); padding: 16px 16px 20px; border-radius: 22px; background: #0c1424d6; box-shadow: 0 16px 44px #0009; }
+  body.over #panel > div { width: min(430px, 100%); padding: 18px 18px 20px; border-radius: 10px; background: var(--rivets), linear-gradient(#211c1af2, #120e0df2); box-shadow: inset 0 0 0 2px var(--brass), inset 0 0 26px #0009, 0 16px 44px #000b; }
   body.over #panel h2 { font-size: clamp(27px, 8.2vw, 38px); line-height: 1.1; text-wrap: balance; }
   body.over #panel p { font-size: 16px; line-height: 1.4; margin: 0 0 12px; }
   body.over #pCoins { margin: 0 0 14px; } body.over #panel .main { padding: 16px 26px; } body.over #panel .alt { padding: 16px 20px; }
@@ -148,16 +165,54 @@
   #gauge small { position: absolute; left: 50%; top: 100%; transform: translate(-50%, -2px); font-size: 13px; font-weight: 800; letter-spacing: 1px; color: #ffe0a8; text-shadow: 0 1px 4px #000; }
   #gauge.held svg { filter: drop-shadow(0 0 12px #ffb35c); } #gauge.full svg { filter: drop-shadow(0 0 14px #ffe08a); }
   @media (max-height: 520px) { #gauge { flex-direction: row-reverse; bottom: 152px; } #gauge canvas { width: 41vh; } #gauge div { width: 66px; height: 66px; margin: 0 -8px 0 0; } .steam #big { right: 238px; } }
-  #skip { right: 14px; bottom: max(96px, env(safe-area-inset-bottom)); display: none; pointer-events: auto; font: inherit; color: inherit; border: 0; cursor: pointer; padding: 12px 18px; border-radius: 22px; background: #0b1220b0; }
+  #skip { right: 14px; bottom: max(96px, env(safe-area-inset-bottom)); display: none; pointer-events: auto; font: inherit; color: inherit; border: 0; cursor: pointer; padding: 12px 20px; border-radius: 7px; background: var(--rivets), var(--plate); box-shadow: inset 0 0 0 2px var(--brass), 0 6px 16px #000a; }
   #fork { left: 0; right: 0; top: 15%; display: none; justify-content: center; gap: 14px; padding: 0 14px; }
   #fork.on { display: flex; }
-  #fork button { width: min(250px, 46vw); padding: 14px 12px; border-radius: 12px; border: 3px solid; background: #101a2cd9; text-shadow: 0 2px 5px #000; }
-  #fork b { display: block; font-size: 18px; }
+  #fork button { width: min(250px, 46vw); padding: 14px 12px; border-radius: 8px; border: 3px solid; background: linear-gradient(#211c1ae6, #120e0de6); text-shadow: 0 2px 5px #000; }
+  #fork b { display: block; font: 400 20px var(--cap); }
   #fork small { display: block; margin-top: 4px; font-size: 13px; font-weight: 500; opacity: .85; }
   .pop { font-weight: 800; font-size: 17px; color: var(--gold); text-shadow: 0 2px 5px #000; transform: translate(-50%, -50%); white-space: nowrap; }
 </style>
+<link rel="preload" as="script" href="lib/three.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0955">
+<link rel="preload" as="script" href="kit.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0001">
+<link rel="preload" as="script" href="models.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0034">
+<link rel="preload" as="script" href="extras.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0014">
+<link rel="preload" as="script" href="sound.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0534">
+<link rel="preload" as="script" href="noise.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0011">
+<link rel="preload" as="script" href="score.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0017">
+<link rel="preload" as="script" href="roads.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0011">
+<link rel="preload" as="script" href="trip.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0013">
+<link rel="preload" as="script" href="town.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0007">
+<link rel="preload" as="script" href="yard.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0003">
+<link rel="preload" as="script" href="cars.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0016">
+<link rel="preload" as="script" href="lords.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0009">
+<link rel="preload" as="script" href="bosses.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0035">
+<link rel="preload" as="script" href="nights.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0010">
+<link rel="preload" as="script" href="lurk.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0006">
+<link rel="preload" as="script" href="shop.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0018">
+<link rel="preload" as="script" href="rescue.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0002">
+<link rel="preload" as="script" href="ads.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0001">
+<link rel="preload" as="script" href="meta.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0007">
+<link rel="preload" as="script" href="guide-pics.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0167">
+<link rel="preload" as="script" href="guide.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0008">
+<link rel="preload" as="script" href="art.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.1389">
+<link rel="preload" as="script" href="art-1.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0955">
+<link rel="preload" as="script" href="art-2.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0937">
+<link rel="preload" as="script" href="art-3.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0919">
+<link rel="preload" as="script" href="art-4.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0917">
+<link rel="preload" as="script" href="art-5.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0940">
+<link rel="preload" as="script" href="art-6.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0959">
+<link rel="preload" as="script" href="art-7.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0952">
+<link rel="preload" as="script" href="art-8.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0061">
+<link rel="preload" as="script" href="arts.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0007">
+<link rel="preload" as="script" href="scenery.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0005">
+<link rel="preload" as="script" href="main.js?v=ab379c3732" onload="window.__got=(window.__got||0)+0.0081">
 </head>
 <body class="menu">
+<style>#wait{position:fixed;inset:0;z-index:9;display:grid;place-content:center;justify-items:center;gap:46px;background:#0d0b0b}#wait i{width:22px;height:22px;border-radius:50%;background:#ffd894;box-shadow:0 0 70px 26px #ffc46b77;animation:lamp 1.1s ease-in-out infinite alternate}#wait u{width:210px;height:8px;border-radius:5px;background:#000;box-shadow:0 0 0 2px #8f6d3c}#wait u b{display:block;height:100%;width:4%;border-radius:5px;background:linear-gradient(#ffd98f,#c98232);transition:width .4s}@keyframes lamp{from{opacity:.35;transform:scale(.7)}}</style>
+<div id="wait"><i></i><u><b></b></u></div>
+<script>(function f(){var w=document.querySelector('#wait b');if(w){w.style.width=Math.max(4,Math.min(1,window.__got||0)*100)+'%';setTimeout(f,150)}})()</script>
+
 <div id="vignette" class="ui"></div><div id="red" class="ui"></div>
 <div class="ui strip" style="top:0"></div><div class="ui strip" style="bottom:0"></div>
 <div id="hud" class="ui">
@@ -177,35 +232,49 @@
   <div id="level"><button id="lvPrev" class="arrow" aria-label="◀">‹</button><div><small id="lvNum"></small><span id="lvName"></span><small id="lvInfo"></small><small id="lvBest"></small></div><button id="lvNext" class="arrow" aria-label="▶">›</button></div>
   <div class="buttons"><button id="go" class="main">В путь</button><button id="toDepot" class="alt"></button></div>
 </div>
-<div id="depot" class="ui"><header><span id="dTitle"></span><span id="dCoins"></span></header><div id="ups"></div><button id="dBack" class="main"></button></div>
+<div id="depot" class="ui"><header><span id="dTitle"></span><span id="dCoins"></span></header><div id="dPanel"><div id="dInfo"><b id="dName"></b><span id="dStep"></span><small id="dWhat"></small></div><div id="ups"></div><div id="dRow"><button id="dBack" class="alt"></button><button id="dBuy" class="main"></button></div></div></div>
+<div id="me" class="ui"><div class="face"><u></u></div><div><div class="life"><i></i><i></i><i></i><i></i><i></i></div><div class="load"><em></em><span><i></i></span></div></div></div>
 <div id="fork" class="ui"><button id="way1"></button><button id="way0"></button></div>
 <div id="gauge" class="ui"><canvas></canvas><div><svg viewBox="-50 -50 100 100"><circle r="37" fill="none" stroke="#7a2418" stroke-width="17"/><circle r="37" fill="none" stroke="#d8482f" stroke-width="12"/><path d="M-36 0H36M-18-31 18 31M18-31-18 31" stroke="#d8482f" stroke-width="9"/><circle r="12" fill="#c98a3a"/><circle r="7" fill="#ffe8b4"/></svg><small></small></div></div>
 <button id="skip" class="ui">Пропустить</button>
 <div id="stick" class="ui"><i></i></div>
 <div id="black" class="ui"></div>
 <div id="panel" class="ui"><div><h2 id="pTitle"></h2><p id="pText"></p><div id="pMore"></div><div id="pCoins"></div><div class="buttons"><button id="pBtn" class="main"></button><button id="pBtn2" class="alt"></button></div></div></div>
-<script src="lib/three.js?v=4a2316bee9"></script>
-<script src="kit.js?v=4a2316bee9"></script>
-<script src="models.js?v=4a2316bee9"></script>
-<script src="extras.js?v=4a2316bee9"></script>
+<script src="lib/three.js?v=ab379c3732"></script>
+<script src="kit.js?v=ab379c3732"></script>
+<script src="models.js?v=ab379c3732"></script>
+<script src="extras.js?v=ab379c3732"></script>
 <!-- extras.js: временные модели, пока их нет в models.js -->
-<script src="sound.js?v=4a2316bee9"></script>
-<script src="noise.js?v=4a2316bee9"></script>
-<script src="score.js?v=4a2316bee9"></script>
-<script src="roads.js?v=4a2316bee9"></script>
-<script src="trip.js?v=4a2316bee9"></script>
-<script src="town.js?v=4a2316bee9"></script>
-<script src="yard.js?v=4a2316bee9"></script>
-<script src="cars.js?v=4a2316bee9"></script>
-<script src="lords.js?v=4a2316bee9"></script>
-<script src="bosses.js?v=4a2316bee9"></script>
-<script src="nights.js?v=4a2316bee9"></script>
-<script src="lurk.js?v=4a2316bee9"></script>
-<script src="shop.js?v=4a2316bee9"></script>
-<script src="ads.js?v=4a2316bee9"></script>
-<script src="meta.js?v=4a2316bee9"></script>
-<script src="guide-pics.js?v=4a2316bee9"></script>
-<script src="guide.js?v=4a2316bee9"></script>
-<script src="main.js?v=4a2316bee9"></script>
+<script src="sound.js?v=ab379c3732"></script>
+<script src="noise.js?v=ab379c3732"></script>
+<script src="score.js?v=ab379c3732"></script>
+<script src="roads.js?v=ab379c3732"></script>
+<script src="trip.js?v=ab379c3732"></script>
+<script src="town.js?v=ab379c3732"></script>
+<script src="yard.js?v=ab379c3732"></script>
+<script src="cars.js?v=ab379c3732"></script>
+<script src="lords.js?v=ab379c3732"></script>
+<script src="bosses.js?v=ab379c3732"></script>
+<script src="nights.js?v=ab379c3732"></script>
+<script src="lurk.js?v=ab379c3732"></script>
+<script src="shop.js?v=ab379c3732"></script>
+<script src="rescue.js?v=ab379c3732"></script>
+<script src="ads.js?v=ab379c3732"></script>
+<script src="meta.js?v=ab379c3732"></script>
+<script src="guide-pics.js?v=ab379c3732"></script>
+<script src="guide.js?v=ab379c3732"></script>
+<script src="art.js?v=ab379c3732"></script>
+<script src="art-1.js?v=ab379c3732"></script>
+<script src="art-2.js?v=ab379c3732"></script>
+<script src="art-3.js?v=ab379c3732"></script>
+<script src="art-4.js?v=ab379c3732"></script>
+<script src="art-5.js?v=ab379c3732"></script>
+<script src="art-6.js?v=ab379c3732"></script>
+<script src="art-7.js?v=ab379c3732"></script>
+<script src="art-8.js?v=ab379c3732"></script>
+<script src="arts.js?v=ab379c3732"></script>
+<script src="scenery.js?v=ab379c3732"></script>
+<script src="main.js?v=ab379c3732"></script>
+<script>Promise.race([window.Arts ? Arts.ready : 0, new Promise(r => setTimeout(r, 9000))]).finally(() => { const w = document.getElementById("wait"); if (w) w.remove(); });</script>
 </body>
 </html>

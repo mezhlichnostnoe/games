@@ -36,9 +36,13 @@ window.Finds = g => {
     f = { kind, x, z, objs: [], t: 0, done: false, size: { giant: [3, 3], bell: [2.6, 2.6], safe: [2.2, 1.6], guest: [2.6, 2.2] }[kind] };
     f.glow = add(halo('#ffd483', 9, 0.6)); f.glow.material.depthTest = false; f.glow.position.set(x, 2, z + 1);
     if (kind === 'giant') {
-      const o = f.obj = add(puppet(M.foe('brute'))); o.scale.setScalar(1.8); o.position.set(x, -1.1, z); o.rotation.y = -PI / 2 + 0.3;
-      o.children[0].material = hide; for (const { o: leg } of o.limbs) leg.material = hide;
-      f.eyes = o.children[1]; f.eyes.visible = false; f.red = add(halo('#ff4a3a', 7, 0)); f.red.position.set(x, 3.4, z + 1.6); f.look = 'sleep'; f.wait = 2;
+      if (window.Arts && window.Arts.has('brute')) { // тот же громила, что и в погоне: врос в мостовую по пояс, дышит, глаза закрыты
+        const o = f.obj = add(window.Arts.person('brute')); o.scale.setScalar(1.8); o.position.set(x, -1.9, z); o.rotation.y = -PI / 2 + 0.3; o.live.body.setColorAt(0, new T.Color(1.7, 1.6, 1.7)); f.eyes = o.live.eyes;
+      } else {
+        const o = f.obj = add(puppet(M.foe('brute'))); o.scale.setScalar(1.8); o.position.set(x, -1.1, z); o.rotation.y = -PI / 2 + 0.3;
+        o.children[0].material = hide; for (const { o: leg } of o.limbs) leg.material = hide; f.eyes = o.children[1];
+      }
+      f.eyes.visible = false; f.red = add(halo('#ff4a3a', 7, 0)); f.red.position.set(x, 3.4, z + 1.6); f.look = 'sleep'; f.wait = 2;
     }
     if (kind === 'bell') { add(model(prop('belfry'))).position.set(x, 0, z); f.bell = add(model(prop('bell'))); f.bell.position.set(x, 5.6, z); }
     if (kind === 'safe') { add(model(prop('safe'))).position.set(x, 0, z); f.door = add(model(prop('door'))); f.door.position.set(x - 0.85, 0, z + 0.72); }

@@ -16,7 +16,7 @@ window.Guide = (() => {
         L('<b>Горящий мост.</b> Держишь палец, давление растёт, отпускаешь, падает. Чем дольше стрелка в зелёном, тем больше вагонов проскочит.', '<b>Burning bridge.</b> Hold to raise the pressure, let go to lower it. The longer the needle stays in the green, the more wagons make it across.')] },
     { title: L('Город', 'The town'), marks: [{ key: 'hero', kind: 'drag' }],
       text: [mouse ? L('<b>Иди:</b> веди мышью с зажатой кнопкой или жми WASD. Постой у освещённого дома, потом отнеси добычу к поезду.', '<b>Move:</b> drag with the mouse or use WASD. Stand by a lit doorway, then carry the loot to the train.') : L('<b>Веди пальцем</b> по экрану, чтобы идти. Постой у освещённого дома, потом отнеси добычу к поезду.', '<b>Drag your finger</b> to walk. Stand by a lit doorway, then carry the loot to the train.'),
-        L('<b>Угля хватает?</b> Встань в круг у паровоза и уезжай. Лишний уголь приблизит рассвет.', '<b>Enough coal?</b> Step into the ring by the engine to leave. Extra coal brings dawn closer.'), L('<b>Шум растёт.</b> Когда полоска сверху заполнится, придёт орда.', '<b>Too much noise</b> attracts the horde. Watch the bar at the top.')] },
+        L('<b>Тяжёлый мешок</b> замедляет: много не набирай, если рядом твари. <b>Хватает угля?</b> Иди к светящейся двери кабины. Лишний уголь приблизит рассвет.', '<b>A heavy load</b> slows you down, so travel light near beasts. <b>Enough coal?</b> Go to the lit cab door. Extra coal brings dawn closer.'), L('<b>Шум растёт.</b> Когда полоска сверху заполнится, придёт орда.', '<b>Too much noise</b> attracts the horde. Watch the bar at the top.')] },
     { title: L('Мастерская', 'The workshop'), marks: [{ key: 'wagon', kind: 'spot', name: L('вагон', 'wagon') }, { key: 'armor', kind: 'spot', name: L('броня', 'armour') }, { key: 'rifle', kind: 'spot', name: L('винтовка', 'rifle') }, { key: 'fix', kind: 'spot', name: L('починка', 'repairs') }],
       text: [L('<b>Детали тратят здесь.</b> Подойди к мастеру и постой рядом, остальное он сделает сам.', '<b>Spend scrap here.</b> Walk up to a worker and stand still. They do the rest.'), L('<b>Новый вагон</b> даёт место для двух пушек и принимает удары на себя. У особых вагонов есть свои умения.', '<b>A new wagon</b> holds two more guns and soaks up damage. Special wagons have powers of their own.')] },
     { title: L('Вагоны', 'The wagons'), marks: [{ key: 'gunB', to: 'gunA', kind: 'merge' }, { key: 'fire', kind: 'hold', name: L('огонь', 'fire') }],
@@ -34,38 +34,38 @@ window.Guide = (() => {
         L('<b>Спасённые люди</b> после победы поселятся в депо и будут помогать с самого старта.', '<b>People you rescue</b> settle at the depot after a win and help from the very start.')] },
   ];
   const css = `
-  #guide { position: fixed; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; padding: 10px; background: #060a14d9; touch-action: pan-y; }
+  #guide { position: fixed; inset: 0; z-index: 5; display: none; align-items: center; justify-content: center; padding: 10px; background: #080706d9; touch-action: pan-y; }
   #guide.on { display: flex; }
-  #guide .card { position: relative; display: flex; flex-direction: column; width: min(430px, 100%); max-height: 100%; overflow: hidden; border-radius: 18px; background: #111b2f; box-shadow: 0 18px 60px #000b; }
-  #guide .pic { position: relative; flex: none; width: 100%; aspect-ratio: 8 / 5; overflow: hidden; background: #1c2a45; }
+  #guide .card { position: relative; display: flex; flex-direction: column; width: min(430px, 100%); max-height: 100%; overflow: hidden; border-radius: 9px; background: var(--rivets), var(--plate); box-shadow: inset 0 0 0 2px var(--brass), 0 18px 60px #000b; }
+  #guide .pic { position: relative; flex: none; width: 100%; aspect-ratio: 8 / 5; overflow: hidden; background: #1a1614; }
   #guide .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; animation: gIn .35s both; }
   @keyframes gIn { from { opacity: 0; transform: scale(1.05); } to { opacity: 1; transform: none; } }
   #guide .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 18px 4px; }
-  #guide h3 { margin: 0 0 8px; font-size: 23px; line-height: 1.15; font-weight: 800; color: var(--gold); }
-  #guide p { margin: 0 0 8px; font-size: 15px; line-height: 1.38; font-weight: 500; color: #d5deec; }
+  #guide h3 { margin: 0 0 8px; font-size: 23px; line-height: 1.15; font-weight: 400; font-family: var(--cap); color: var(--gold); }
+  #guide p { margin: 0 0 8px; font-size: 15px; line-height: 1.38; font-weight: 500; color: #dcd3c4; }
   #guide p b { color: #fff; font-weight: 700; }
   #guide .steps { display: flex; gap: 14px; margin: 2px 0 11px; }
-  #guide .steps span { position: relative; flex: 1 1 auto; padding: 7px 2px; border-radius: 9px; background: #22345a; text-align: center; font-size: 13.5px; font-weight: 700; }
-  #guide .steps span:last-child { background: #a65a2c; }
-  #guide .steps span + span::before { content: '›'; position: absolute; left: -11px; top: 3px; font-size: 18px; color: #8ea2c6; }
+  #guide .steps span { position: relative; flex: 1 1 auto; padding: 7px 2px; border-radius: 5px; background: #100d0c; box-shadow: inset 0 0 0 1px #6b5230; text-align: center; font-size: 13.5px; font-weight: 700; }
+  #guide .steps span:last-child { background: #7a2a20; }
+  #guide .steps span + span::before { content: '›'; position: absolute; left: -11px; top: 3px; font-size: 18px; color: #a98f64; }
   #guide .nav { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 14px 14px; }
   #guide button { font: inherit; color: inherit; border: 0; cursor: pointer; }
-  #guide .nav button { flex: 1 1 0; min-width: 0; max-width: 140px; height: 48px; padding: 0 6px; white-space: nowrap; border-radius: 13px; font-size: 16px; font-weight: 700; }
-  #guide .back { background: #22304c; } #guide .next { background: #b5562f; }
+  #guide .nav button { flex: 1 1 0; min-width: 0; max-width: 140px; height: 48px; padding: 0 6px; white-space: nowrap; border-radius: 7px; font-size: 16px; font-weight: 700; }
+  #guide .back { background: linear-gradient(#3a322d, #1d1816); box-shadow: inset 0 0 0 2px #6b5230; } #guide .next { background: linear-gradient(#e0b266, #a8702c); color: #23170c; box-shadow: inset 0 0 0 2px #f3d08c88; }
   #guide .dots { flex: none; display: flex; gap: 6px; } #guide .dots i { width: 7px; height: 7px; border-radius: 50%; background: #ffffff38; } #guide .dots i.at { background: var(--gold); }
-  #guide .close { position: absolute; right: 8px; top: 8px; z-index: 2; width: 42px; height: 42px; border-radius: 50%; background: #0b1220c9; font-size: 19px; }
+  #guide .close { position: absolute; right: 8px; top: 8px; z-index: 2; width: 42px; height: 42px; border-radius: 50%; background: #120e0cd0; font-size: 19px; }
   #guide .mark { position: absolute; width: 0; height: 0; }
   #guide .mark svg { position: absolute; left: -17px; top: -2px; width: 40px; filter: drop-shadow(0 3px 5px #000a); }
   #guide .mark i { position: absolute; left: -23px; top: -23px; width: 46px; height: 46px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 10px #000a; }
-  #guide .mark em { position: absolute; left: 0; bottom: 27px; transform: translateX(-50%); padding: 2px 9px; border-radius: 8px; background: #0b1220d9; font-style: normal; font-size: 13px; font-weight: 700; white-space: nowrap; }
+  #guide .mark em { position: absolute; left: 0; bottom: 27px; transform: translateX(-50%); padding: 2px 9px; border-radius: 8px; background: #120e0cd9; font-style: normal; font-size: 13px; font-weight: 700; white-space: nowrap; }
   #guide .hold i { animation: gHold 1.1s infinite; } @keyframes gHold { from { transform: scale(.45); opacity: 1; } to { transform: scale(1.15); opacity: 0; } }
   #guide .tap svg { animation: gTap 1.4s infinite; } @keyframes gTap { 0%, 55%, 100% { transform: translate(7px, 9px); } 25% { transform: none; } }
   #guide .tap i { animation: gRing 1.4s infinite; } @keyframes gRing { 0%, 22% { transform: scale(.3); opacity: 0; } 30% { opacity: 1; } 70%, 100% { transform: scale(1.1); opacity: 0; } }
   #guide .drag { animation: gDrag 2.6s ease-in-out infinite; } @keyframes gDrag { 0%, 100% { transform: translate(-44px, 10px); } 50% { transform: translate(46px, -12px); } }
   #guide .drag i, #guide .merge i { transform: scale(.8); background: #ffffff2e; }
   #guide .merge { animation: gMerge 2.2s ease-in-out infinite; } @keyframes gMerge { 0%, 12% { transform: none; } 60%, 88% { transform: translate(var(--dx), var(--dy)); } 100% { transform: none; } }
-  #guide .spot { width: 0; height: 0; } #guide .spot i { width: 14px; height: 14px; left: -7px; top: -7px; background: var(--gold); border: 2px solid #1b2130; } #guide .spot em { bottom: auto; top: 11px; } #guide .low em { bottom: auto; top: 50px; }
-  #guide .note { color: #9fb0cc; font-size: 13.5px; } #guide .solo .dots { display: none; } #guide .solo .nav button { max-width: none; } #guide .solo .next { flex-grow: 1.5; }
+  #guide .spot { width: 0; height: 0; } #guide .spot i { width: 14px; height: 14px; left: -7px; top: -7px; background: var(--gold); border: 2px solid #1a1411; } #guide .spot em { bottom: auto; top: 11px; } #guide .low em { bottom: auto; top: 50px; }
+  #guide .note { color: #b3a68f; font-size: 13.5px; } #guide .solo .dots { display: none; } #guide .solo .nav button { max-width: none; } #guide .solo .next { flex-grow: 1.5; }
   #guide .side { display: flex; flex-direction: column; min-height: 0; } #guide .pic .in { position: absolute; inset: 0; container-type: inline-size; }
   @media (orientation: landscape) and (max-height: 560px) {
     #guide .card { flex-direction: row; flex-wrap: nowrap; width: min(820px, 100%); height: min(350px, 100%); }
@@ -74,7 +74,7 @@ window.Guide = (() => {
   }
   @media (max-height: 660px) and (orientation: portrait) { #guide .pic { aspect-ratio: 2 / 1; } #guide .pic .in { inset: auto 0; top: 50%; aspect-ratio: 8 / 5; transform: translateY(-50%); } #guide p { font-size: 14px; } }
   @media (prefers-reduced-motion: reduce) { #guide * { animation: none !important; } }`;
-  const HAND = '<svg viewBox="0 0 48 60" aria-hidden="true"><path d="M15 9a5.5 5.5 0 0 1 11 0v17l12.500 3.200a7 7 0 0 1 5.200 8l-2.200 11.800a10 10 0 0 1-9.800 8H22a11 11 0 0 1-9-4.700L4 39.500a5 5 0 0 1 7.700-6.300L15 36z" fill="#fff" stroke="#1b2130" stroke-width="2.600" stroke-linejoin="round"/></svg>';
+  const HAND = '<svg viewBox="0 0 48 60" aria-hidden="true"><path d="M15 9a5.5 5.5 0 0 1 11 0v17l12.500 3.200a7 7 0 0 1 5.200 8l-2.200 11.800a10 10 0 0 1-9.800 8H22a11 11 0 0 1-9-4.700L4 39.500a5 5 0 0 1 7.700-6.300L15 36z" fill="#fff" stroke="#1a1411" stroke-width="2.600" stroke-linejoin="round"/></svg>';
   let root = null, at = 0, opt = {}, on = false, swipe = null;
   const $ = s => root.querySelector(s);
   function build() {

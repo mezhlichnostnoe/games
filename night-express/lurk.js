@@ -19,7 +19,13 @@ window.Lurk = g => {
 
   function make(i) {
     let rig;
+    const A = window.Arts;
     if (i) rig = window.Lords.build(i, solidMat, glowMat);
+    else if (A && A.has('boss1')) {
+      // Вожак из мастерской: живой скелет, раны включаются отдельными движениями
+      const o = new T.Group(), p = new A.Pack('boss1', 1); o.add(p.o); p.body.material = p.body.material.clone(); A.bones(p.body.material, p.kit.tex); if (p.eyes) { p.eyes.material = p.eyes.material.clone(); A.bones(p.eyes.material, p.kit.tex); } p.set(0, new T.Matrix4(), 'idle', 0); p.show(1);
+      rig = { o, skin: p.body.material, fire: p.eyes ? p.eyes.material : glowMat.clone(), head: o, live: p };
+    }
     else {
       const o = new T.Group(), skin = solidMat.clone(), fire = glowMat.clone(), body = [false, true].map(hurt => {
         const def = hurt && M.bossHurt ? M.bossHurt(0) : M.boss(0), b = new T.Group(); b.add(new T.Mesh(def.solid, skin), new T.Mesh(def.glow, fire));
@@ -27,13 +33,13 @@ window.Lurk = g => {
       }); rig = { o, skin, fire, body, head: o };
     }
     const w = WHO[i], at = i === 3 ? rig.upper : rig.head;
-    rig.halos = [1, -1].map(s => { const h = halo(w.color, w.glow, 0); h.position.set(w.eyes[0] + 0.25, w.eyes[1], w.eyes[2] * s); at.add(h); return h; });
+    rig.halos = [1, -1].map(s => { const h = halo(w.color, w.glow, 0); h.name = 'eye'; h.position.set(w.eyes[0] + 0.25, w.eyes[1], w.eyes[2] * s); at.add(h); return h; });
     rig.o.traverse(m => { m.castShadow = m.receiveShadow = false; }); rig.o.visible = false; rig.o.scale.setScalar(w.size); scene.add(rig.o);
     return rig;
   }
   // Живёт: дышит, водит головой, шевелит руками. Те же шарниры, что в бою, только спокойно.
   const POSE = [
-    (r, t) => { r.body.forEach((b, n) => { b.visible = torn === !!n; b.rotation.z = sin(t * 1.1) * 0.02; b.legs.forEach(({ m, l }) => { m.rotation.z = (l.rest || 0) + sin(t * 1.1 + l.ph) * 0.05; }); }); },
+    (r, t) => { if (r.live) { const c = (flash > 0.25 ? 'roar' : 'idle') + (torn ? 'T' : ''); r.live.row(c, flash > 0.25 ? (1 - flash) * 1.6 : t); r.live.pose.needsUpdate = true; return; } r.body.forEach((b, n) => { b.visible = torn === !!n; b.rotation.z = sin(t * 1.1) * 0.02; b.legs.forEach(({ m, l }) => { m.rotation.z = (l.rest || 0) + sin(t * 1.1 + l.ph) * 0.05; }); }); },
     (r, t) => {
       r.torso.rotation.set(sin(t * 0.7) * 0.03, 0, sin(t * 1.1) * 0.04); r.head.rotation.set(0, sin(t * 0.45) * 0.28, 0.1);
       r.arms.forEach((a, i) => { const s = i ? -1 : 1; a.rotation.set(-s * (0.42 + sin(t * 1.1) * 0.04), 0, 0.4 + sin(t * 1.1 + i * 2.4) * 0.14); a.fore.rotation.z = 0.7 + sin(t * 1.1 + i) * 0.12; });
@@ -107,5 +113,6 @@ window.Lurk = g => {
     if (flash < 0.3) { roar(); g.shake(0.35); } return true;
   }
   // zone: просека, чтобы лес не закрывал босса
-  return { step, names, touch, roar, spot, watch, unwatch, get post() { return post; }, zone: (x, z) => (!!post && z < -2 && z > -34 && x > post.x - 19 && x < post.x + (innerWidth < innerHeight ? 11 : 26)) || (z < -16 && z > -34 && x > -23 && x < -5) || (z < -4 && z > -34 && x > -5 && x < 13), get state() { return { cur, k, shut, torn, flash, visible: cur >= 0 && !!rigs[cur] && rigs[cur].o.visible }; } };
+  function rest() { if (cur >= 0 && rigs[cur].o.visible) { rigs[cur].o.visible = false; k = 0; cur = -1; } }
+  return { step, rest, names, touch, roar, spot, watch, unwatch, get post() { return post; }, zone: (x, z) => (!!post && z < -2 && z > -34 && x > post.x - 19 && x < post.x + (innerWidth < innerHeight ? 11 : 26)) || (z < -16 && z > -34 && x > -23 && x < -5) || (z < -4 && z > -34 && x > -5 && x < 13), get state() { return { cur, k, shut, torn, flash, visible: cur >= 0 && !!rigs[cur] && rigs[cur].o.visible }; } };
 };

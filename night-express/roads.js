@@ -34,7 +34,7 @@
   // g: мир из main.js, ev(): текущее событие, add: добавить предмет, который уберут вместе с событием, target: цель для касания или стрельбы
   window.Roads = (g, { ev: now, add, target, puffs, finish, sooner, HOLE }) => {
     const { T, M, L, R, V, scene, train, clamp, lerp, ease, play, voice, pop, big, puff, burst, boom, model, halo, tag, solidMat, CAR_X, ROOF } = g;
-    const smooth = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }, defs = {}, def = (k, make) => defs[k] || (defs[k] = make()), kit = fn => { const s = window.Kit.make(), l = window.Kit.make(); fn(s, l); return { solid: s.build(), glow: l.parts.length ? l.build() : null }; };
+    const smooth = k => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); }, defs = {}, def = (k, make) => defs[k] || (defs[k] = ['buffer', 'ram', 'tower'].includes(k) && window.Arts && window.Arts.has(k) ? window.Arts.still(k) : make()), kit = fn => { const s = window.Kit.make(), l = window.Kit.make(); fn(s, l); return { solid: s.build(), glow: l.parts.length ? l.build() : null }; };
     const tall = () => innerWidth < innerHeight, route = () => Meta.index, night = () => min(6, g.S().night), Z = -7.6; // второй путь слева от поезда
 
     // Рельсы второго пути: одна модель на 12 м, повторённая вдоль дороги
@@ -84,6 +84,12 @@
     const ROCKS = { n: [5, 6, 7, 8, 9, 9], gap: [1.25, 1.1, 1, 0.95, 0.9, 0.9], hits: [2, 2, 3, 3, 3, 3], part: 0.17 };
     const STONE = { forest: ['#3f4c64', '#55637e', '#6f7f9c'], snow: ['#5c6f8c', '#a9bdd6', '#eef6ff'], burn: ['#3a2a30', '#54404a', '#7a5a52'], swamp: ['#2c4438', '#40604c', '#6a8f5c'], dead: ['#2c2244', '#453667', '#6d5a94'] };
     function cliff(loc) {
+      const stone = [loc + '_rock', 'forest_rock'].find(n => window.Arts && window.Arts.has(n));
+      if (stone) { // скала из тех же камней, что лежат у дороги: стена, уступы, осыпь
+        const list = [], put = (x, y, z, s, up, i, c) => list.push([stone, { x, y, z, sx: s, sy: s * up, sz: s, ry: i * 2.4, rx: (i % 3 - 1) * 0.12, c }]);
+        for (let i = 0; i < 16; i++) { const x = i * 9, h = i * 7 % 5; put(x, -1, -24 - i % 3 * 2, 9 + h, 1.35 + h * 0.14, i, '#6d6d78'); put(x + 4, -0.6, -17.5 - i % 2 * 1.5, 5.4 + i % 3 * 0.7, 1.15 + h * 0.08, i + 5, '#a4a4ae'); put(x + 1, 0, -12.6 - i % 3 * 0.5, 2.2 + i % 4 * 0.45, 0.95, i + 9, '#d6d6dc'); put(x + 5.5, 0, -10.2 - i % 2 * 0.7, 0.9 + i % 3 * 0.3, 0.9, i + 2, '#fff'); }
+        return { solid: window.Arts.pile(list), glow: null };
+      }
       return kit(s => { const c = STONE[loc] || STONE.forest; for (let i = 0; i < 13; i++) { const x = i * 11, h = 9 + (i * 7 % 5) * 1.6; s.cone(8.5, h * 1.5, 6, c[0], { x, y: h * 0.62, z: -23 - (i % 3) * 2, ry: i, sx: 1.25 }).rock(5.4, c[1], { x: x + 3, y: 2.4 + i % 3, z: -16.5 - (i % 2) * 1.5, ry: i * 1.7, sy: 1.25 }).rock(3.1, c[1], { x: x - 3, y: 1.1, z: -12.4, ry: i }).rock(3.4, c[2], { x: x + 1, y: h * 0.86, z: -18.5, ry: i * 2.2, sy: 0.55 }).rock(1.3, c[2], { x: x + 5, y: 0.5, z: -10, ry: i * 3 }); } });
     }
     const rocks = {
@@ -109,7 +115,7 @@
 
     // ---------- Чёрный бронепоезд: идёт рядом и бьёт по вагонам из башен ----------
     const RIVAL = { cars: [2, 2, 3, 3, 3, 3], hp: [28, 34, 42, 50, 58, 56], every: [2.7, 2.4, 2.1, 1.85, 1.65, 1.65], part: [0.14, 0.17, 0.19, 0.21, 0.23, 0.22], time: 19, guns: 0.22 };
-    const black = solidMat.clone(); black.color.set('#6a5c72'); const ember = g.glowMat.clone(); ember.color.set('#ff5a36');
+    const black = solidMat.clone(); black.color.set(window.Arts ? '#d4c4dc' : '#6a5c72'); const ember = g.glowMat.clone(); ember.color.set('#ff5a36');
     const dark = (d, o = new T.Group()) => { const a = new T.Mesh(d.solid, black); a.castShadow = true; o.add(a); if (d.glow) o.add(new T.Mesh(d.glow, ember)); return o; };
     const ram = () => kit((s, l) => {
       const I = '#4a4456', H = '#2a2432'; s.box(0.5, 2.3, 3.4, I, { x: 1.5, y: 1.5, rz: -0.35 }).box(0.4, 0.4, 3.9, H, { x: 1.8, y: 2.5 }); for (let i = -2; i <= 2; i++) s.cone(0.3, 2, 5, '#a9b2c4', { x: 2.7, y: 1 + abs(i) * 0.18, z: i * 0.75, rz: -PI / 2 });

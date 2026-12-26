@@ -199,7 +199,9 @@
     function ignite(i, power = 1) { const c = list()[i]; if (!c || c.loose) return false; if (!c.fire) { c.burn = 0; play('fire'); boom(train.x + CAR_X[i], ROOF + 1, 1, 260, '#ff8a3a'); } c.fire = max(c.fire, power); return true; }
     const burning = () => list().findIndex(c => c.fire > 0);
     // Языки пламени: внешний слой красный, внутренний жёлтый
-    const TONGUES = 13, blaze = ['#ff5210', '#ffc23a'].map((color, k) => { const m = new T.InstancedMesh(new T.ConeGeometry(0.5, 1.7, 5).translate(0, 0.75, 0), new T.MeshBasicMaterial({ color, fog: false, transparent: true, opacity: k ? 0.95 : 0.82, depthWrite: !!k }), CAR_X.length * TONGUES); m.frustumCulled = false; m.count = 0; m.renderOrder = 2; scene.add(m); return m; });
+    // Язык пламени: изогнутая капля, к кончику темнеет и тает
+    const tongue = new T.LatheGeometry([[0.3, -0.1], [0.44, 0.18], [0.4, 0.5], [0.24, 0.95], [0.1, 1.38], [0, 1.75]].map(p => new T.Vector2(...p)), 9); { const q = tongue.attributes.position, c = new Float32Array(q.count * 3); for (let i = 0; i < q.count; i++) { const y = Math.max(0, q.getY(i)) / 1.75; q.setX(i, q.getX(i) + Math.sin(y * 4) * 0.16 * y); q.setZ(i, q.getZ(i) + Math.cos(y * 5) * 0.1 * y); const k = Math.pow(1 - y, 1.3); c.set([0.15 + k, (0.1 + k) * (0.45 + 0.55 * k), k * k * 0.6], i * 3); } tongue.setAttribute('color', new T.BufferAttribute(c, 3)); }
+    const TONGUES = 13, blaze = ['#ff5210', '#ffc23a'].map((color, k) => { const m = new T.InstancedMesh(tongue, new T.MeshBasicMaterial({ color, vertexColors: true, fog: false, transparent: true, opacity: k ? 0.9 : 0.75, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }), CAR_X.length * TONGUES); m.frustumCulled = false; m.count = 0; m.renderOrder = 2; scene.add(m); return m; });
     const bm = new T.Matrix4(), bq = new T.Quaternion(), be = new T.Euler(), bp = new T.Vector3(), bs = new T.Vector3();
     function drawFire() {
       const t = g.clock(), wind = g.mode() === 'chase' ? -0.35 : 0; let n = 0;
@@ -294,7 +296,7 @@
           const was = c.loose; if (c.pit) { c.loose = max(0.02, (c.pit - x) / max(8, train.v)); if (x > c.pit) return void (c.fell = true); } else c.loose = c.loose - dt * (news > 0 ? 0.55 : 1) || -1e-3; p.rotation.x += sin(clock * 34) * 0.022;
           if (R() < dt * 40) puff(x + 3.7, R(0.7, 1.4), z + R(-0.4, 0.4), { spark: true, color: R() < 0.5 ? '#ffb35c' : '#fff0c0', a: 0.3, b: 0.04, vx: train.v * 0.6, vy: R(1, 5), g: 9, life: 0.6 });
           if (Math.ceil(was) !== Math.ceil(c.loose) && c.loose > 0) play('lock');
-          if (armedAt(i)) tag('loose' + i, L('Забери пушки: ', 'Save the guns: ') + max(1, Math.ceil(c.loose)), x, -0.35, z + 2.25, '#ff9a8a'); else if (c.loose > 1 && !c.pit) c.loose = 1; // пушек больше нет: ждать нечего
+          if (armedAt(i)) { if (!calm && mode !== 'lost') tag('loose' + i, L('Забери пушки: ', 'Save the guns: ') + max(1, Math.ceil(c.loose)), x, -0.35, z + 2.25, '#ff9a8a'); } else if (c.loose > 1 && !c.pit) c.loose = 1; // пушек больше нет: ждать нечего
         }
       });
       for (let i = s.cars.length - 1; i >= 0; i--) if (s.cars[i].fell) drop(i, 'pit'); else if (s.cars[i].loose < 0) drop(i);

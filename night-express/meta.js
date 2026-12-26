@@ -33,6 +33,8 @@ window.Meta = (() => {
     { id: 'guns', max: 12, base: 55, spot: 'roof', name: L('Калибр', 'Heavy Calibre'), what: L('урон модулей', 'module damage'), fx: n => `+${n * 12}%` },
     { id: 'arsenal', max: 3, base: 100, spot: 'roof', name: L('Арсенал', 'Arsenal'), what: L('модули на старте', 'starting modules'), fx: n => ['2', '3', '4', L('4, два из них 2 ур.', '4, two at lvl 2')][n] },
     { id: 'hands', max: 4, base: 35, spot: 'hero', name: L('Ловкие руки', 'Quick Hands'), what: L('скорость обыска', 'search speed'), fx: n => `+${n * 15}%` },
+    { id: 'legs', max: 5, base: 40, spot: 'hero', name: L('Быстрые ноги', 'Swift Boots'), what: L('скорость бега в городе', 'running speed in town'), fx: n => `+${n * 5}%` },
+    { id: 'back', max: 5, base: 35, spot: 'hero', name: L('Крепкая спина', 'Strong Back'), what: L('добыча замедляет меньше', 'loot slows you less'), fx: n => `−${n * 14}%` },
   ];
   // Опыт команды: за каждое поражение на рейсе поезд на нём крепче, а пушки сильнее. Победа обнуляет. В бесконечном не копится.
   const GRIT = { max: 12, hull: 0.06, guns: 0.04 };
@@ -68,7 +70,7 @@ window.Meta = (() => {
   function sync() { const level = save.level; load(); save.level = level; }
   const lv = id => save.up[id] || 0, grit = () => (LEVELS[save.level].endless ? 0 : save.grit[save.level] || 0), tougher = () => Math.round(grit() * GRIT.hull * 100);
 
-  let on = {}, focus = null, depot = false;
+  let on = {}, focus = null, depot = false, chosen = UPS.find(u => u.id === 'hull');
   const coin = n => `<i class="coin"></i>${n}`;
   const affordable = () => UPS.some(u => price(u) && price(u) <= save.coins);
   function refresh() {
@@ -83,13 +85,16 @@ window.Meta = (() => {
     document.body.classList.toggle('locked', locked);
     for (const u of UPS) {
       const el = $('up-' + u.id), n = lv(u.id), c = price(u);
-      el.querySelector('small').textContent = `${u.what}: ${n >= u.max ? u.fx(n) : n || ['arsenal', 'train'].includes(u.id) ? `${u.fx(n)} → ${u.fx(n + 1)}` : u.fx(1)}`;
-      el.querySelector('.pips').textContent = '■'.repeat(n) + '□'.repeat(u.max - n);
-      const b = el.querySelector('button'); b.innerHTML = c ? coin(c) : L('Макс.', 'Max'); b.disabled = !c || c > save.coins;
+      el.querySelector('.pips').innerHTML = u.max > 5 ? `<b style="width:${n / u.max * 100}%"></b>` : Array.from({ length: u.max }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('');
+      el.classList.toggle('can', !!c && c <= save.coins); el.classList.toggle('full', !c); el.classList.toggle('sel', u === chosen);
     }
+    const u = chosen, n = lv(u.id), c = price(u), b = $('dBuy');
+    $('dName').textContent = u.name; $('dStep').textContent = `${n}/${u.max}`;
+    $('dWhat').textContent = `${u.what}: ${n >= u.max ? u.fx(n) : n || ['arsenal', 'train'].includes(u.id) ? `${u.fx(n)} → ${u.fx(n + 1)}` : u.fx(1)}`;
+    b.innerHTML = c ? `${L('Купить', 'Buy')} ${coin(c)}` : L('Готово, максимум', 'Fully upgraded'); b.disabled = !c || c > save.coins;
   }
   function pick(i) { sync(); save.level = Math.max(0, Math.min(LEVELS.length - 1, i)); if (save.level < save.open) store(); refresh(); on.level(); }
-  function openDepot(yes) { depot = yes; focus = null; document.body.classList.toggle('depot', yes); refresh(); }
+  function openDepot(yes) { depot = yes; focus = null; if (yes) chosen = UPS.filter(u => price(u) && price(u) <= save.coins).sort((a, b) => price(a) - price(b))[0] || chosen; document.body.classList.toggle('depot', yes); refresh(); }
   function buy(u) {
     const seen = price(u); sync(); const c = price(u);
     if (!c || c > save.coins || c !== seen) { refresh(); return false; } // цена изменилась в другой вкладке: сначала показать новую
@@ -100,13 +105,14 @@ window.Meta = (() => {
     on = handlers; let bought = 0;
     addEventListener('storage', e => { if (e.key === KEY) { sync(); refresh(); } });
     $('dTitle').textContent = L('Депо', 'Depot'); $('dBack').textContent = L('Готово', 'Done');
+    const art = (window.ART && window.ART.ui) || {};
     for (const u of UPS) {
-      const el = document.createElement('div'); el.id = 'up-' + u.id; el.className = 'up';
-      el.innerHTML = '<div><b></b><small></small><span class="pips"></span></div><button></button>';
-      el.querySelector('b').textContent = u.name;
-      el.onclick = () => { focus = u.spot; }; el.querySelector('button').onclick = e => { e.stopPropagation(); if (performance.now() - bought > 350 && buy(u)) bought = performance.now(); }; // двойной щелчок не покупает следующую ступень вслепую
+      const el = document.createElement('button'); el.id = 'up-' + u.id; el.className = 'up'; el.setAttribute('aria-label', u.name);
+      el.innerHTML = '<em></em><span class="pips"></span>'; if (art['up_' + u.id]) el.firstChild.style.backgroundImage = `url(${art['up_' + u.id]})`; else el.firstChild.textContent = u.name.slice(0, 2);
+      el.onclick = () => { if (chosen !== u) on.click(); chosen = u; focus = u.spot; refresh(); };
       $('ups').append(el);
     }
+    $('dBuy').onclick = () => { if (performance.now() - bought > 350 && buy(chosen)) bought = performance.now(); }; // двойной щелчок не покупает следующую ступень вслепую
     $('lvPrev').onclick = () => pick(save.level - 1); $('lvNext').onclick = () => pick(save.level + 1);
     $('toDepot').onclick = () => { on.click(); openDepot(true); }; $('dBack').onclick = () => { on.click(); openDepot(false); };
     // Недоступный рейс не остаётся выбранным после перезагрузки.
@@ -114,7 +120,7 @@ window.Meta = (() => {
     refresh();
   }
   return {
-    EN, L, LEVELS, UPS, save, lv, init, refresh, pick, buy, openDepot, affordable, coin, price,
+    EN, L, LEVELS, UPS, save, lv, init, refresh, choose(id) { chosen = UPS.find(u => u.id === id) || chosen; focus = chosen.spot; refresh(); }, pick, buy, openDepot, affordable, coin, price,
     get level() { return LEVELS[save.level]; }, get index() { return save.level; }, get depot() { return depot; }, get focus() { return focus; },
     earn(n) { sync(); save.coins += n; save.sum += n; store(); },
     // Облако ответило позже, чем началась игра: берём объединённый прогресс, выбранный рейс не трогаем

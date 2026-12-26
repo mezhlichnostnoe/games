@@ -11,8 +11,9 @@ window.Trip = g => {
   // Дыра в земле под мостом: материалы земли, насыпи и рельсов не рисуются между x и y.
   const hole = { value: new T.Vector2(1, 0) }, fallen = { value: new T.Vector2(1, 0) };
   function cut(mat, range) {
+    const was = mat.onBeforeCompile;
     mat.onBeforeCompile = s => {
-      s.uniforms.cutX = range;
+      was(s); s.uniforms.cutX = range;
       s.vertexShader = 'varying float vCutX;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCutX = (modelMatrix * vec4(position, 1.)).x;');
       s.fragmentShader = 'uniform vec2 cutX;\nvarying float vCutX;\n' + s.fragmentShader.replace('void main() {', 'void main() {\nif (vCutX > cutX.x && vCutX < cutX.y) discard;');
     };
@@ -39,10 +40,10 @@ window.Trip = g => {
   function choose() {
     const S = g.S();
     if (!S.trips) S.trips = g.debut() && DEBUT[Meta.index] ? DEBUT[Meta.index].slice() : null;
-    if (!S.trips || !S.trips.length) S.trips = shuffle(['rider', 'bridge', 'ghost', 'trader', 'stray', 'rocks', 'rival']);
+    const deck = () => shuffle(['rider', 'bridge', 'ghost', 'trader', 'stray', 'rocks', 'rival']); if (!S.trips || !S.trips.length) S.trips = deck();
     // Торговец бесполезен без деталей, попутчику нужно место, повтор подряд скучен.
     const ok = k => !(k === 'trader' && S.night === 1) && !(k === 'rider' && S.riders.length >= S.wagons) && !(more[k] && !more[k].ok(S)) && k !== last;
-    const i = max(0, S.trips.findIndex(ok));
+    let i = S.trips.findIndex(ok); if (i < 0) { S.trips = deck(); i = max(0, S.trips.findIndex(ok)); } // остались только неподходящие: новая колода, иначе к полному поезду придёт пятый вагон
     return (last = S.trips.splice(i, 1)[0]);
   }
   const add = o => { scene.add(o); ev.objs.push(o); return o; };
@@ -76,7 +77,9 @@ window.Trip = g => {
     if (kind === 'bridge') {
       const a = ev.a = x + 128 + rookie; ev.b = a + HOLE; Object.assign(ev, { p: 0.12, pv: 0, c: 0.5, w: STEAM.wide[Meta.index], fill: 0, hot: 0, ph: R(6.28) });
       const pit = add(model(prop('ravine'))); pit.position.x = a;
-      ev.parts = Array.from({ length: PARTS }, (_, i) => { const o = add(model(prop('bridge'))); o.position.x = a + (i + 0.5) * HOLE / PARTS; o.v = 0; if (i % 2) for (const z of [-2.2, 2.2]) { const h = halo('#ff7a2e', 6, 0.75); h.position.set(0, 0.9, z); o.add(h); } return o; });
+      const stone = [S.loc + '_rock', 'forest_rock'].find(n => window.Arts && window.Arts.has(n)); // каменные выступы на обоих берегах
+      if (stone) add(model(def('banks' + S.loc, () => ({ solid: window.Arts.pile(Array.from({ length: 64 }, (_, i) => { const side = i % 2, k = (i >> 1) % 16, low = i >> 5, w = 3.4 + (i * 7 % 5) * 0.6; return [stone, { x: side ? HOLE + 0.6 : -0.6, y: -1.2 - w * 1.4 - low * 6 - (i * 5 % 4) * 0.6, z: (k - 7.5) * 6.4 + low * 3, sx: w * 0.8, sy: w * 1.15, sz: w * 1.2, ry: i * 2.1, c: low ? '#6a6a74' : '#a0a0aa' }]; })), glow: null })))).position.x = a;
+      ev.parts = Array.from({ length: PARTS }, (_, i) => { const o = add(model(prop('bridge'))); o.position.x = a + (i + 0.5) * HOLE / PARTS; o.v = 0; if (i % 2) for (const z of [-2.2, 2.2]) { const h = halo('#ff6420', 3.6, 0.34); h.position.set(0, 0.9, z); o.add(h); } return o; });
       hole.value.set(a, ev.b);
     }
     if (kind === 'trader') {
@@ -181,8 +184,9 @@ window.Trip = g => {
     ev.at = ev.out ? ev.at - dt * min(26, 4 + (ev.t2 = (ev.t2 || 0) + dt) * 9) : lerp(ev.at, 1, ease(1.6, dt));
     ev.group.visible = true; ev.group.position.set(x + ev.at, sin(g.clock() * 13) * 0.03, ev.z);
     if (ev.who.limbs) ev.who.limbs.forEach(({ o }, i) => { o.rotation.z = sin(g.clock() * 5 + i * PI) * 0.35; });
+    if (ev.out) g.glow(); else g.glow(x + ev.at + 0.6, 4.6, ev.z + 2.6);
     for (const w of ev.wares) w.x = x + ev.at + w.slot;
-    for (const w of ev.wares) if (!w.done) { w.obj.children[0].rotation.y += dt; if (ev.t > 1) { const whole = w.fix && g.cars().whole().k > 0.995; tag('ware' + w.slot, `${w.name}\n${whole ? L('не нужен', 'not needed') : w.cost + ' ⚙'}`, w.x, 4.3, w.z, S.scrap >= w.cost && !whole ? '#9fffdc' : '#c9d3e6'); } }
+    for (const w of ev.wares) if (!w.done) { w.obj.children[0].rotation.y = (w.fix ? PI / 2 : 0.5) + Math.sin(ev.t * 1.3 + w.slot) * 0.45; if (ev.t > 1) { const whole = w.fix && g.cars().whole().k > 0.995; tag('ware' + w.slot, `${w.name}\n${whole ? L('не нужен', 'not needed') : w.cost + ' ⚙'}`, w.x, 4.3, w.z, S.scrap >= w.cost && !whole ? '#9fffdc' : '#c9d3e6'); } }
     if (ev.out && ev.at < -60) finish();
     return ev.out ? null : L(`Коснись товара, чтобы купить. Деталей: ${S.scrap}`, `Tap an item to buy it. Scrap: ${S.scrap}`);
   }
@@ -225,7 +229,7 @@ window.Trip = g => {
     if (ev.kind === 'bridge' && ev.pit && x - g.tail() < ev.b + (ev.dropped ? -4 : 6)) return tall ? [x + 7, 24 * max(0.8, q), 8, x - 18 * q, -1, -0.6, 2.6] : [x - 6 * q, 14, 25 * max(0.8, q), x - 17 * q, -1.5, 0, 2.6];
     if (ev.kind === 'bridge' && ev.fate !== undefined && x > ev.a - 16 && x - g.tail() < ev.b + 4) return [x + 13 * k, 8.5, 23 * k, x - 9, tall ? -2 : 0, 0, 2.2];
     if (ev.kind === 'bridge' && ev.fate === undefined) return tall ? [x - 19, 15, 6.5, x + 17, -3.5, -0.4, 1.5] : [x - 15, 10.5, 11, x + 19, -1.5, -0.6, 1.5];
-    if (ev.kind === 'trader' && ev.t > 0.5 && !ev.out) return [x + 1.5, tall ? 9.5 : 7.5, ev.z + 15 * k, x + 1, tall ? 1.4 : 1.8, ev.z - 3, 2.4];
+    if (ev.kind === 'trader' && ev.t > 0.5 && !ev.out) return [x + 1.5, tall ? 10.5 : 7.5, ev.z + (tall ? 18.5 : 15) * k, x + 1, tall ? 1.4 : 1.8, ev.z - 3, 2.4];
     if (ev.kind === 'ghost' && !ev.out) return tall ? [x - 22, 13.5, 3, x + 16, 1.2, -4.2, 1.6] : [x - 19, 10.5, 8, x + 15, 2, -4, 1.6];
     if (ev.kind === 'rider' && !ev.saved && ev.rx - x < 55) return tall ? [x - 17, 12.5, 5, x + 14, 0.5, -2.2, 1.6] : [x - 16, 9.5, 8, x + 14, 1, -2.5, 1.6];
     return null;
@@ -251,7 +255,7 @@ window.Trip = g => {
   const finish = () => { ev.over = true; };
   const more = window.Roads(g, { ev: () => ev, add, target, puffs, finish, sooner, HOLE });
   // Убрать всё событие (конец дороги, пропуск, новый рейс)
-  function end() {
+  function end() { g.glow();
     gauge.hide(); if (!ev) return; if (more[ev.kind] && more[ev.kind].end) more[ev.kind].end(ev); if (g.lords()) g.lords().clear();
     for (const o of ev.objs) scene.remove(o);
     if (ev.mat) ev.mat.dispose();
