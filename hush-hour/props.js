@@ -101,11 +101,12 @@
   };
   // Те же вещи, но сделанные в Blender: описание для Rich.merge или null.
   const DEF = { mat: [0x6fa3b0], shoes: [0x8a4a34], boots: [0x6a2f2a], soda: [0xd2463a], towel: [0xe07a4a], cushions: [0xe0a24a, 0x2f5f8a] }, swap = (from, to) => { const c = {}; let n = 0; from.forEach((h, i) => { if (to[i] !== undefined && to[i] !== h) { c[h] = to[i]; n++; } }); return n ? c : undefined; };
-  const richFloor = (k, x, z, a, o) => { const R = window.Rich, id = R.has(k) && (k === 'cushions' || k === 'games') ? k : R.has('p_' + k) ? 'p_' + k : null; return id && { k: id, x, z, ry: a, c: DEF[k] && swap(DEF[k], o) }; };
+  const richFloor = (k, x, z, a, o) => { const R = window.Rich, id = R.has(k) && (k === 'cushions' || k === 'games' || k === 'cone') ? k : R.has('p_' + k) ? 'p_' + k : null; return id && { k: id, x, z, ry: a, c: DEF[k] && swap(DEF[k], o) }; };
   const ART = [2, 5, 3, 8, 6, 0, 4, 1, 7]; let hung = 0;
   const richWall = (k, x, a) => {
     const R = window.Rich, dish = k === 'dishes', y = dish ? 0 : a[0], Z = dish ? a[0] : a[1], o = a.slice(dish ? 1 : 2), at = (id, more) => (R.has(id) ? Object.assign({ k: id, x, y, z: Z, wz: Z - 0.1 }, more) : null);
     if (k === 'pic') return at('pic' + ART[hung++ % ART.length], { sx: o[0] / 0.47, sy: o[1] / 0.55 }); if (k === 'poster') return at('w_poster_' + (o[2] || 'bolt'), { c: swap([0x203448, 0xe0c050], o) }); if (k === 'hood') return at('hood'); if (k === 'neon') return at('w_neon_' + o[1], { c: swap([0xff5fd0], o) });
+    if (['frieze', 'oscreen', 'skywall', 'flightmap', 'plantwall', 'clocks3'].includes(k) || k.startsWith('bigpic')) return at(k);
     if (k === 'wclock') return at('wclock' + (o[0] || 0), { y: y + 0.22 }) || at('w_wclock' + (o[0] || 0)); if (k === 'clock') return at('w_clock', { c: swap([0xd2463a], o) }); if (k === 'banner') return at('w_banner', { c: swap([0xc4302b, 0xf4e9c8], o) }); return at('w_' + k, k === 'pegs' && o[0] ? { sx: o[0] / 2.4 } : {});
   };
   // Лампа на тумбочке под светящимся абажуром.
@@ -114,7 +115,7 @@
   window.Props = {
     // q — этаж: у верхнего и подвала свой список, координаты в нём настоящие, без сдвига участка.
     // own(…) — забрал ли вещь себе другой строитель
-    walls(h, b, q, own) { for (const [k, x, ...a] of setOf(h, q)[0]) if (!(own && own(k, x + q.dx, ...a))) WALL[k](b, x + q.dx, ...a); },
+    walls(h, b, q, own) { for (const [k, x, ...a] of setOf(h, q)[0]) if (!(own && own(k, x + q.dx, ...a)) && WALL[k]) WALL[k](b, x + q.dx, ...a); },
     floor(h, f, q, own) { for (const [k, x, z, a = 0, ...o] of setOf(h, q)[1]) { if (own && own(k, x + q.dx, z, a, o)) continue; const p = make(); FLOOR[k](p, ...o); f.put(p, x + q.dx, 0, z, a); } this.lamps(f, q); },
     lamps(f, L) { for (const q of L.bulbs) if (q[2] > 0.75 && q[2] < 0.84) bedLamp(f, q[1], q[2], q[3], q[5]); },
     neon: { WALL, FLOOR }, richFloor, richWall, fresh() { hung = 0; },

@@ -39,7 +39,7 @@
     rugs: [[10.6, 9.9, 13.7, 11.6, 0x3a5a8a, 'shag'], [22, 5.5, 25.4, 7.7, 0x4a3a7a, 'shag'], [22.9, 10.7, 25.1, 12.9, 0x2e333d]],
     creaks: [[16.9, 9, 17.8, 9.7], [13.6, 8.8, 14.5, 9.5], [16.3, 12.1, 17.2, 12.8], [8.6, 8.9, 9.5, 9.6], [20.3, 9.9, 21.1, 10.6], [23, 7.8, 23.9, 8.5]],
     lamps: `kitchen 8.5,6.2 up white 7.6 1.4; back 13.9,6 up soft 5.4 1.2; living 13.68,12.27 side amber 8.4 1.4; foyer 17.7,9.6 up white 8 1.35; games 23.6,6.6 up violet 7.6 1.45; gallery 24,11.8 up white 7.6 1.5`,
-    glows: [{ id: 'tv', room: null, x: 12.2, z: 9.9, color: [0.55, 0.7, 1], R: 6.6, k: 1.2, tv: true }],
+    burn: ['srv'], glows: [{ id: 'tv', room: null, x: 12.2, z: 9.9, color: [0.55, 0.7, 1], R: 6.6, k: 1.2, tv: true }],
     floods: 'flS S 15.4 5 14.4,13.8; flN N 19.6 4.6 17.6,4.2; flE E 8.8 4.4 26.8,10', wire: 'W 9', power: 'E 6.4', pot: [15, 2.9],
     giftWins: ['wKitchen', 'wGames'], ajar: ['dKitchen', 'dBack', 'dBackF', 'dGames', 'dGamGal'],
     cams: 'camFoyer 19.65,3.75,3.5 arc=0.7 r=5.6 T=9; camGames 20.15,8.65,1.5 arc=0.65 r=6 T=9 ph=4',
@@ -108,10 +108,10 @@
         plant 17.7,4.5; lowshelf:bare 18,5.6,3
         tvstand:black 20.4,3.6 2.8; coffeetable 21.1,5.4; sofa:wine 20.7,6.9,2; sidetable 23,7.1; armchair:rust 19,6.2,1; closet:black 24.35,5.2,3; plant 24.3,9.3
         treadmill 9.6,12.2; dumbrack 9.4,10.2; gymbench 11.4,12.6; punchbag 13.6,10.6; locker:dark 16.35,13.2,3
-        rack 17.6,10.2; rack 19.1,10.2; rack 20.6,10.2; generator 23.9,13.8,2; crates 17.3,13.8; desk 20.2,13.9,2`,
+        srvrack 17.45,10.2; srvrack 18.25,10.2; srvrack 19.05,10.2; srvrack 20.6,10.2; srvrack 21.4,10.2; generator 23.9,13.8,2; crates 17.3,13.8; desk 20.2,13.9,2`,
       rugs: [[20.2, 4.9, 23.4, 6.6, 0x5a3a6a], [10.4, 5.4, 12.6, 7.4, 0x3a4a6a]],
       lamps: `office 11,3.8 desk green 6.4 1.3; lobby 17.2,7.6 up cold 6.4 1.25; cinema 23.28,7.37 side rose 7 1.2; gym 12.6,12 up cold 7 1.25; server 21,12.2 up teal 7 1.35`,
-      glows: [{ id: 'film', room: null, x: 21.8, z: 4.6, color: [0.5, 0.62, 1], R: 6.2, k: 1.1, tv: true }],
+      glows: [{ id: 'srv', room: null, x: 20, z: 11.9, color: [0.4, 0.72, 1], R: 5, k: 1.1 }, { id: 'film', room: null, x: 21.8, z: 4.6, color: [0.5, 0.62, 1], R: 6.2, k: 1.1, tv: true }],
       cams: 'camLobby 18.25,3.75,3.5 arc=0.7 r=6.8 T=8 ph=6', motions: 'motOffice 9.35,9.85,1.5 r=5.6 half=0.85 ph=1',
       beds: { cinema: { x: 21.8, z: 7.35, a: 2, y: 0.42, use: 'bigtv', glow: 'film', ear: 0.7, stroll: ['gym', 'server', 'lobby'], out: { x: 21.8, z: 6.5 } } },
       spots: 'gym 11.6,11.6,2; server 20.6,11.6,2; lobby 17.2,9.2,0; office 11.6,5.4,2',

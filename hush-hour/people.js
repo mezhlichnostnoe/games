@@ -28,9 +28,12 @@
     b.pill(0.022 * k, 0.03 * k, P.hand, { x: -side * 0.055 * k, y: y - 0.035, z: 0.035 * k, rx: -0.7, rz: -side * 0.5 });
   }
 
-  function person(kind, mat) {
+  // Двое одинаковых жильцов в одном доме не близнецы: у второго и третьего свои волосы, загар и жилет.
+  const TONES = { guard: [null, { 0x33241c: 0xa8522a, 0xe3a57c: 0xf0b792, 0xcf9168: 0xe0a07c, 0xe3a17c: 0xf0b792, 0xdbe337: 0xff9a3c, 0x232c40: 0x33404e }, { 0x33241c: 0x15131a, 0xe3a57c: 0xa8704a, 0xcf9168: 0x935f3e, 0xe39d7c: 0xa86a48, 0xe3a17c: 0xa8704a, 0xdbe337: 0x7fd8ff, 0xff8927: 0xffffff }] };
+  function person(kind, mat, skin = mat, tone = 0) {
+    const dye = (TONES[kind] || [])[tone] || undefined;
     const P = LOOK[kind], E = CAST[kind], thief = kind === 'thief', thin = E ? !!E.thin : kind === 'thin' || kind === 'rocker' || kind === 'dreamer' || kind === 'owl', owl = kind === 'owl', rocker = kind === 'rocker', dreamer = kind === 'dreamer', vest = kind === 'vest', gamer = kind === 'gamer', keeper = kind === 'keeper', chef = kind === 'chef', g = new T.Group(), J = { root: g, face: {} };
-    const mesh = (b, par, cast = true) => { const o = new T.Mesh(b.build(), mat); o.castShadow = cast; par.add(o); return o; };
+    const pre = thief ? 't_' : 'm_' + kind + '_', mesh = (b, par, cast = true, n) => { const own = n && window.Rich.has(pre + n), o = new T.Mesh(own ? window.Rich.geo(pre + n, dye) : b.build(), own ? skin : mat); o.castShadow = cast; par.add(o); return o; }; // n — деталь из Blender, если она уже запечена
     const joint = (par, x, y, z) => { const j = new T.Group(); j.position.set(x, y, z); j.rotation.order = 'YXZ'; par.add(j); return j; };
     const L = 0.5 * P.tall, w = P.w; J.hips = joint(g, 0, P.hip, 0); J.body = joint(J.hips, 0, 0, 0);
 
@@ -89,7 +92,7 @@
       b.box(0.1, 0.09, 0.02, 0x3d6fa6, { x: 0.125, y: 0.345, z: 0.232, ry: 0.5, rx: -0.33, r: 0.01 }).box(0.104, 0.02, 0.024, P.cuff, { x: 0.122, y: 0.387, z: 0.222, ry: 0.5, rx: -0.33, r: 0.008 });
       b.cyl(0.09, 0.1, 0.09, 16, P.skin, { y: 0.55 });
     }
-    mesh(b, J.body);
+    mesh(b, J.body, true, 'body');
 
     // ---------- голова ----------
     J.head = joint(J.body, 0, L + 0.02, 0); b = make(); const wide = E ? E.wide : thief ? 0.98 : thin ? 0.91 : keeper ? 1.03 : 1.1;
@@ -142,28 +145,28 @@
       for (const x of [-1, 1]) { b.pill(0.034, 0.075, 0x553220, { x: x * 0.055, y: 0.118, z: 0.243, rz: PI / 2 + x * 0.32, ry: x * 0.35 }).orb(0.027, 0x553220, { x: x * 0.112, y: 0.096, z: 0.213 }).orb(0.018, 0x553220, { x: x * 0.133, y: 0.108, z: 0.2 }); } // усы
       for (const x of [-1, 1]) b.orb(0.06, 0x553220, { x: x * 0.225, y: 0.235, z: -0.06, sx: 0.5, sy: 1.1 });
     }
-    mesh(b, J.head);
+    mesh(b, J.head, true, 'head');
     const F = J.face, [ex, ey, ez, er] = P.eye;
     for (const [n, x] of [['L', 1], ['R', -1]]) {
-      const e = F['eye' + n] = joint(J.head, x * ex, ey, ez); b = make().orb(er, 0xf7f7f4, { glow: thief ? 0.05 : 0.02 }).orb(er * 0.48, 0x1a1210, { x: -x * 0.01, z: er * 0.66, sz: 0.75 }).orb(er * 0.15, 0xffffff, { x: 0.016, y: 0.018, z: er * 1.0, glow: 0.08 }); mesh(b, e, false);
-      const l = F['lid' + n] = joint(J.head, x * ex, ey, ez); mesh(make().add(hemi(er * 1.09), P.lid), l, false);
-      const q = F['brow' + n] = joint(J.head, x * ex, ey + 0.092, thief ? 0.226 : 0.222); mesh(make().pill(thief ? 0.013 : 0.02, thief ? 0.07 : 0.082, P.brow, { rz: PI / 2, ry: x * 0.35 }), q, false);
+      const e = F['eye' + n] = joint(J.head, x * ex, ey, ez); b = make().orb(er, 0xf7f7f4, { glow: thief ? 0.05 : 0.02 }).orb(er * 0.48, 0x1a1210, { x: -x * 0.01, z: er * 0.66, sz: 0.75 }).orb(er * 0.15, 0xffffff, { x: 0.016, y: 0.018, z: er * 1.0, glow: 0.08 }); mesh(b, e, false, 'eye');
+      const l = F['lid' + n] = joint(J.head, x * ex, ey, ez); mesh(make().add(hemi(er * 1.09), P.lid), l, false, 'lid');
+      const q = F['brow' + n] = joint(J.head, x * ex, ey + 0.092, thief ? 0.226 : 0.222); mesh(make().pill(thief ? 0.013 : 0.02, thief ? 0.07 : 0.082, P.brow, { rz: PI / 2, ry: x * 0.35 }), q, false, 'brow');
     }
-    F.mouth = joint(J.head, 0, thief ? 0.088 : thin ? 0.066 : 0.066, thief ? 0.196 : thin ? 0.186 : 0.226); mesh(make().orb(0.042, 0x5a1f22, { sz: 0.45 }).orb(0.026, 0xd46a68, { y: -0.018, z: 0.008, sz: 0.45, sy: 0.6 }), F.mouth, false);
+    F.mouth = joint(J.head, 0, thief ? 0.088 : thin ? 0.066 : 0.066, thief ? 0.196 : thin ? 0.186 : 0.226); mesh(make().orb(0.042, 0x5a1f22, { sz: 0.45 }).orb(0.026, 0xd46a68, { y: -0.018, z: 0.008, sz: 0.45, sy: 0.6 }), F.mouth, false, 'mouth');
     // то, что болтается на ходу: концы повязки или кисточка колпака
-    if (E) { if (E.tail) E.tail(J, joint, mesh); }
-    else if (thief) { J.tail = joint(J.head, 0, 0.25, -0.235); b = make().orb(0.034, P.cuff, { sz: 0.8 }); for (const x of [-1, 1]) b.box(0.056, 0.2, 0.018, x > 0 ? 0xf08a2c : 0xd9741d, { x: x * 0.045, y: -0.1, z: -0.02, rz: x * 0.32, r: 0.008 }); mesh(b, J.tail); }
-    else if (rocker) { J.tail = joint(J.head, 0, 0.28, -0.26); b = make(); for (const x of [-1, 1]) b.box(0.06, 0.24, 0.016, x > 0 ? 0xc4302b : 0xa82620, { x: x * 0.05, y: -0.11, z: -0.02, rz: x * 0.3, r: 0.008 }); mesh(b, J.tail); }
-    else if (thin) { J.tail = joint(J.head, 0, 0.46, -0.05); b = make().horn(0.045, 0.19, 0.09, P.hair[1], { ry: 0.5, rx: 0.75 }).horn(0.036, 0.15, 0.08, P.hair[0], { ry: -1.3, rx: 0.9 }); mesh(b, J.tail); }
-    else if (keeper) { J.tail = joint(J.hips, -0.235, 0.0, 0.11); b = make().add(new T.TorusGeometry(0.045, 0.007, 7, 22), 0xdfe5e8, { y: -0.045, ry: 0.9 }).cyl(0.012, 0.012, 0.03, 8, 0x6b4a26, { y: 0.004 }); for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.32, c = [0xe5c063, 0xc3ccd3, 0xd98a4a][i % 3], x = Math.sin(a) * 0.05, z = Math.cos(a) * 0.012; b.box(0.013, 0.085, 0.008, c, { x: x * 1.7, y: -0.13 + Math.abs(a) * 0.02, z, rz: a * 0.6, r: 0.002, glow: 0.08 }).add(new T.TorusGeometry(0.017, 0.006, 6, 14), c, { x: x * 1.1, y: -0.082, z, glow: 0.08 }).box(0.022, 0.012, 0.008, c, { x: x * 1.95 + 0.01, y: -0.16 + Math.abs(a) * 0.02, z, rz: a * 0.6, r: 0 }); } mesh(b, J.tail); } // связка ключей на поясе
-    else if (chef) { J.tail = joint(J.head, 0, 0.385, -0.02); b = make(); for (let i = 0; i < 11; i++) { const a = i * PI * 2 / 11; b.orb(0.088, i % 2 ? 0xfffaf0 : 0xf4efe2, { x: Math.sin(a) * 0.185, y: 0.215 + (i % 3) * 0.012, z: Math.cos(a) * 0.185, sy: 1.25 }); } b.lathe(prof([[0.222, 0], [0.206, 0.05], [0.21, 0.11], [0.238, 0.17], [0.25, 0.22], [0.2, 0.285], [0.1, 0.31], [0, 0.315]]), 34, 0xfffaf0, { tint: stripes(34, 2, 0xfffaf0, 0xefe8da) }); for (let i = 0; i < 5; i++) b.orb(0.085, 0xf9f5ea, { x: Math.sin(i * 1.26) * 0.09, y: 0.275, z: Math.cos(i * 1.26) * 0.09, sy: 0.7 }); mesh(b, J.tail); } // высокий колпак
-    else if (!vest && !gamer) { J.tail = joint(J.head, 0.02, 0.44, -0.02); b = make(); for (let i = 0; i < 15; i++) { const u = i / 14; b.orb(0.15 - u * 0.108, i % 5 === 2 ? 0xb23a34 : 0xc4443c, { x: 0.02 + 0.25 * Math.sin(u * 1.55), y: 0.03 + 0.1 * Math.sin(u * 2.9) - 0.13 * u * u, z: -0.03 * u }); } b.orb(0.056, 0xddd6c8, { x: 0.285, y: -0.125, z: -0.03 }); mesh(b, J.tail); }
+    if (E) { if (E.tail) E.tail(J, joint, (q, par, cast) => mesh(q, par, cast, par === J.tail && 'tail')); }
+    else if (thief) { J.tail = joint(J.head, 0, 0.25, -0.235); b = make().orb(0.034, P.cuff, { sz: 0.8 }); for (const x of [-1, 1]) b.box(0.056, 0.2, 0.018, x > 0 ? 0xf08a2c : 0xd9741d, { x: x * 0.045, y: -0.1, z: -0.02, rz: x * 0.32, r: 0.008 }); mesh(b, J.tail, true, 'tail'); }
+    else if (rocker) { J.tail = joint(J.head, 0, 0.28, -0.26); b = make(); for (const x of [-1, 1]) b.box(0.06, 0.24, 0.016, x > 0 ? 0xc4302b : 0xa82620, { x: x * 0.05, y: -0.11, z: -0.02, rz: x * 0.3, r: 0.008 }); mesh(b, J.tail, true, 'tail'); }
+    else if (thin) { J.tail = joint(J.head, 0, 0.46, -0.05); b = make().horn(0.045, 0.19, 0.09, P.hair[1], { ry: 0.5, rx: 0.75 }).horn(0.036, 0.15, 0.08, P.hair[0], { ry: -1.3, rx: 0.9 }); mesh(b, J.tail, true, 'tail'); }
+    else if (keeper) { J.tail = joint(J.hips, -0.235, 0.0, 0.11); b = make().add(new T.TorusGeometry(0.045, 0.007, 7, 22), 0xdfe5e8, { y: -0.045, ry: 0.9 }).cyl(0.012, 0.012, 0.03, 8, 0x6b4a26, { y: 0.004 }); for (let i = 0; i < 5; i++) { const a = (i - 2) * 0.32, c = [0xe5c063, 0xc3ccd3, 0xd98a4a][i % 3], x = Math.sin(a) * 0.05, z = Math.cos(a) * 0.012; b.box(0.013, 0.085, 0.008, c, { x: x * 1.7, y: -0.13 + Math.abs(a) * 0.02, z, rz: a * 0.6, r: 0.002, glow: 0.08 }).add(new T.TorusGeometry(0.017, 0.006, 6, 14), c, { x: x * 1.1, y: -0.082, z, glow: 0.08 }).box(0.022, 0.012, 0.008, c, { x: x * 1.95 + 0.01, y: -0.16 + Math.abs(a) * 0.02, z, rz: a * 0.6, r: 0 }); } mesh(b, J.tail, true, 'tail'); } // связка ключей на поясе
+    else if (chef) { J.tail = joint(J.head, 0, 0.385, -0.02); b = make(); for (let i = 0; i < 11; i++) { const a = i * PI * 2 / 11; b.orb(0.088, i % 2 ? 0xfffaf0 : 0xf4efe2, { x: Math.sin(a) * 0.185, y: 0.215 + (i % 3) * 0.012, z: Math.cos(a) * 0.185, sy: 1.25 }); } b.lathe(prof([[0.222, 0], [0.206, 0.05], [0.21, 0.11], [0.238, 0.17], [0.25, 0.22], [0.2, 0.285], [0.1, 0.31], [0, 0.315]]), 34, 0xfffaf0, { tint: stripes(34, 2, 0xfffaf0, 0xefe8da) }); for (let i = 0; i < 5; i++) b.orb(0.085, 0xf9f5ea, { x: Math.sin(i * 1.26) * 0.09, y: 0.275, z: Math.cos(i * 1.26) * 0.09, sy: 0.7 }); mesh(b, J.tail, true, 'tail'); } // высокий колпак
+    else if (!vest && !gamer) { J.tail = joint(J.head, 0.02, 0.44, -0.02); b = make(); for (let i = 0; i < 15; i++) { const u = i / 14; b.orb(0.15 - u * 0.108, i % 5 === 2 ? 0xb23a34 : 0xc4443c, { x: 0.02 + 0.25 * Math.sin(u * 1.55), y: 0.03 + 0.1 * Math.sin(u * 2.9) - 0.13 * u * u, z: -0.03 * u }); } b.orb(0.056, 0xddd6c8, { x: 0.285, y: -0.125, z: -0.03 }); mesh(b, J.tail, true, 'tail'); }
 
     // ---------- руки и ноги ----------
     const armLen = thin ? 0.262 : 0.23, leg = P.hip / 2, aw = P.aw || (thief ? 0.06 : 0.082), band = (n, every) => (E || thief || vest || gamer || keeper || chef ? undefined : stripes(n, every, P.sleeve, dreamer ? 0xdcebf8 : thin ? P.robe[0] : P.cuff)), legs = E ? (E.legTint ? stripes(...E.legTint) : undefined) : thief || rocker || dreamer || gamer || keeper ? undefined : chef ? (x, y, z) => ((Math.floor((Math.atan2(x, z) / PI / 2 + 0.5) * 14 + 1e-4) + (y > 0 ? 1 : 0)) % 2 ? 0xdfe3ea : P.leg) : owl ? (x, y, z) => { const u = Math.floor((Math.atan2(x, z) / PI / 2 + 0.5) * 14 + 1e-4); return u % 4 === 0 ? 0xe2a63a : u % 4 === 2 ? 0x6d2c33 : P.leg; } : stripes(14, thin ? 3 : 4, P.leg, thin ? 0xb9c2dc : vest ? 0xf1eee4 : P.cuff);
     for (const [n, x] of [['L', 1], ['R', -1]]) {
       const s = J['arm' + n] = joint(J.body, x * P.sh, L * (thief ? 0.79 : 0.76), 0); b = make().orb(aw * 1.16, P.sleeve, { y: -0.005 }).cyl(aw * 1.12, aw, armLen, 14, P.sleeve, { y: -armLen / 2, tint: E && E.camo ? (u, y, v) => [0x7c8650, 0x5b6438, 0x8f9560, 0x4a5230][Math.floor(Math.abs(Math.sin(u * 40 + y * 19) + Math.sin(y * 33 - v * 20) + 2) * 1.2) % 4] : band(14, 4) }).orb(aw * 1.0, P.sleeve, { y: -armLen }); if (E && E.upper) E.upper(b, x, aw, armLen, P);
-      mesh(b, s);
+      mesh(b, s, true, 'arm' + n);
       const f = J['fore' + n] = joint(s, 0, -armLen, 0); b = make();
       if (E) E.fore(b, x, aw, armLen, P);
       else if (thief) b.cyl(aw, aw * 0.86, armLen * 0.72, 14, P.sleeve, { y: -armLen * 0.36 }).cyl(aw * 0.98, aw * 1.0, 0.046, 16, P.cuff, { y: -armLen * 0.76, tint: stripes(16, 2, 0xf08a2c, 0xd9741d) });
@@ -175,10 +178,10 @@
       else if (owl) { b.cyl(aw * 1.02, aw * 0.94, armLen * 0.76, 16, P.sleeve, { y: -armLen * 0.38, tint: band(16, 4) }).cyl(aw * 1.06, aw * 1.0, 0.055, 18, P.robe[1], { y: -armLen * 0.8, tint: stripes(18, 2, P.robe[0], P.robe[1]) }).add(new T.TorusGeometry(aw * 0.98, 0.012, 6, 20), 0xf1e9d6, { y: -armLen * 0.3, rx: PI / 2 }); }
       else if (thin) b.cyl(aw * 1.02, aw * 1.42, armLen * 0.66, 16, P.sleeve, { y: -armLen * 0.33, tint: band(16, 4) }).cyl(aw * 1.46, aw * 1.5, 0.05, 18, P.cuff, { y: -armLen * 0.7 }).cyl(aw * 0.62, aw * 0.56, armLen * 0.4, 12, P.skin, { y: -armLen * 0.82 });
       else b.cyl(aw * 1.16, aw * 1.2, 0.075, 16, P.cuff, { y: -0.03 }).cyl(aw * 0.9, aw * 0.7, armLen * 0.9, 14, P.skin, { y: -armLen * 0.45 });
-      hand(b, P, -armLen, x, thief ? 1 : thin ? 1.08 : 1.42); mesh(b, f);
+      hand(b, P, -armLen, x, thief ? 1 : thin ? 1.08 : 1.42); mesh(b, f, true, 'fore' + n);
       const h = J['leg' + n] = joint(J.hips, x * 0.1 * w, 0, 0), lw = P.lw || (thief ? 0.084 : 0.118); b = make().orb(lw * 1.1, P.leg, { y: -0.01 }).cyl(lw * 1.08, lw * 0.92, leg, 14, P.leg, { y: -leg / 2, tint: legs }).orb(lw * 0.93, P.leg, { y: -leg });
       if (thin && !E && !dreamer && !owl) b.cyl(0.098, 0.132, 0.23, 20, P.sleeve, { x: x * -0.012, y: -0.085, sz: 1.12, tint: band(20, 5) }).cyl(0.134, 0.136, 0.022, 20, P.robe[0], { x: x * -0.012, y: -0.2, sz: 1.12 }); // пола халата идёт за ногой
-      if (thief) b.box(0.035, 0.1, 0.1, 0x353c52, { x: x * 0.082, y: -leg * 0.62, r: 0.014 }).box(0.04, 0.026, 0.106, 0x20253a, { x: x * 0.084, y: -leg * 0.46, r: 0.01 }); mesh(b, h);
+      if (thief) b.box(0.035, 0.1, 0.1, 0x353c52, { x: x * 0.082, y: -leg * 0.62, r: 0.014 }).box(0.04, 0.026, 0.106, 0x20253a, { x: x * 0.084, y: -leg * 0.46, r: 0.01 }); mesh(b, h, true, 'leg' + n);
       const k = J['shin' + n] = joint(h, 0, -leg, 0), sw = lw * 0.86; b = make().cyl(sw, sw * (thief || vest || dreamer ? 0.8 : 1.06), leg - 0.09, 14, vest ? P.skin : P.leg, { y: -(leg - 0.09) / 2, tint: vest ? undefined : legs });
       if (E) { if (E.shin) E.shin(b, x, sw, leg, P); E.shoes(b, sw, leg, x, P); }
       else if (thief) { // кеды
@@ -202,11 +205,11 @@
         b.cyl(sw * 1.14, sw * 1.14, 0.04, 14, P.cuff, { y: -leg + 0.1 }).cyl(sw * 0.62, sw * 0.6, 0.06, 12, P.skin, { y: -leg + 0.075 }).orb(0.088, 0xd98a9c, { y: -leg + 0.055, z: 0.07, sy: 0.72, sz: 1.42 }).box(0.16, 0.026, 0.3, 0x9c5a6c, { y: -leg + 0.013, z: 0.045, r: 0.012 }).orb(0.017, 0xf4d9df, { y: -leg + 0.07, z: 0.19 });
         for (const e of [-1, 1]) b.pill(0.02, 0.07, 0xe9a5b4, { x: e * 0.036, y: -leg + 0.125, z: 0.065, rx: -0.75, rz: -e * 0.25 }).orb(0.011, 0x2a1a1e, { x: e * 0.035, y: -leg + 0.095, z: 0.165 });
       }
-      mesh(b, k);
+      mesh(b, k, true, 'shin' + n);
     }
     if (thief) { // мешок за спиной растёт вместе с добычей
       J.bag = joint(J.body, 0, L * 0.55, -0.2); b = make().orb(0.24, 0xb98d52, { z: -0.12, sy: 1.12 }).orb(0.13, 0xb08449, { x: 0.13, y: -0.1, z: -0.13 }).orb(0.12, 0xb08449, { x: -0.14, y: -0.06, z: -0.16 }).cyl(0.045, 0.12, 0.13, 14, 0xa67c45, { y: 0.27, z: -0.065, rx: 0.3 }).ring(0.056, 0.02, 0xe9e2d0, { y: 0.285, z: -0.06, rx: PI / 2 + 0.3 }).cyl(0.075, 0.045, 0.05, 12, 0xb98d52, { y: 0.335, z: -0.045, rx: 0.3 });
-      b.box(0.16, 0.14, 0.02, 0x8f6a38, { y: 0.02, z: -0.355, rx: 0.1, r: 0.012 }); for (const [x, y] of [[-0.06, 0.07], [0.06, 0.07], [-0.06, -0.03], [0.06, -0.03]]) b.box(0.03, 0.01, 0.012, 0xe9e2d0, { x, y, z: -0.367, rz: 0.7, r: 0.003 }); mesh(b, J.bag);
+      b.box(0.16, 0.14, 0.02, 0x8f6a38, { y: 0.02, z: -0.355, rx: 0.1, r: 0.012 }); for (const [x, y] of [[-0.06, 0.07], [0.06, 0.07], [-0.06, -0.03], [0.06, -0.03]]) b.box(0.03, 0.01, 0.012, 0xe9e2d0, { x, y, z: -0.367, rz: 0.7, r: 0.003 }); mesh(b, J.bag, true, 'bag');
       b = make().box(0.05, L * 0.95, 0.024, 0x6b4a26, { x: 0.02, y: 0.02, z: 0.368, rz: 0.75 }); const strap = mesh(b, J.body); J.bag.userData.strap = strap; strap.position.set(0, L * 0.45, -0.19);
     }
     if (rocker) { // наушники, пока сводит трек

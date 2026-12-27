@@ -4,7 +4,7 @@
   'use strict';
   const LAY = typeof module !== 'undefined' ? require('./lay.js') : root.LAY;
   const H = LAY.house({
-    id: 'mansion', level: 4, stars: 5, lockup: 'shut', price: 0.42, box: [4.6, 3.2, 29.4, 14.6], target: 15500, jewelCost: 2400, mid: { x: 17, z: 9.6 },
+    id: 'mansion', level: 4, stars: 5, lockup: 'shut', siren: 'police', price: 0.42, box: [4.6, 3.2, 29.4, 14.6], target: 15500, jewelCost: 2400, mid: { x: 17, z: 9.6 },
     style: { out: 0xf1e9d8, pat: 0, trim: 0xffffff, shutter: [0x2f4a5e, 0x41637c], roof: 0x3f5a6a, door: 0x5a2f26, fence: [0x23262f, 0x1a1c24], gable: 0xf1e9d8, stair: 0xe9e2d2, runner: 0x8e1f34, grand: true },
     roofs: [], chimney: [8.4, 9.4, 7],
     rooms: [
@@ -35,7 +35,7 @@
     paths: [[13.6, 14.6, 20.4, 16.4, 'stone'], [13.6, 16.4, 15.2, 20.8, 'stone'], [18.8, 16.4, 20.4, 20.8, 'stone'], [15.2, 19.9, 18.8, 21.4, 'stone'], [15.2, 16.4, 18.8, 19.9, 'stone'], [25.8, 15.8, 29, 21.4, 'drive'], [16.1, 1.2, 17.7, 3.2, 'stone']],
     rugs: [[16, 5, 17.8, 14, 0x8e1f34], [6.2, 4.4, 10.4, 7.2, 0x7a2f3a], [9.2, 10.2, 12.2, 12.2, 0x2f4a7a], [23, 10.2, 27.4, 11.8, 0x2f5a3f]],
     creaks: [],
-    lamps: `dining 8.3,5.9 up amber 8 1.45; ballroom 8.6,11.4 up white 8 1.5; foyer 17,8.6 up white 10 1.6; kitchen 24.8,6 up white 7.4 1.4; gallery 25,10.4 up amber 8 1.5`,
+    lamps: `dining 8.3,5.9 up amber 8 1.45; ballroom 8.6,11.4 up white 8 1.5; foyer 17,8.6 up white 10 1.3; kitchen 24.8,6 up white 7.4 1.4; gallery 25,10.4 up amber 8 1.5`,
     glows: [{ id: 'fire', room: null, x: 11.3, z: 9.7, color: [1, 0.5, 0.2], R: 5.2, k: 1.1, fire: true, gloss: 0.6 }], bulbs: [['fire', 11.3, 0.2, 9.02, 0.09, 0xff7a2a]],
     floods: 'flS S 13 5 12,13.6; flS2 S 21 5 22.2,13.2; flN N 13.6 4.8 15.6,4.8; flE E 8.4 4.6 28.2,9; flW W 7.4 4.6 5.6,10', wire: 'W 9.4', power: 'E 11.6', pot: [15.9, 2.7],
     giftWins: ['wKitchen', 'wKitchenE'], ajar: ['dDining', 'dKitchen', 'dKitGal'], exit: { x: 30.8, z: 21.8 },

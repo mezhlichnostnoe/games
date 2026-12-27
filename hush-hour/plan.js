@@ -3,6 +3,7 @@
   'use strict';
   const C = 0.2, FLOOR = 2.6, HALF = 0.6; // FLOOR: сколько метров звука съедает перекрытие; HALF: насколько ступени каждого этажа заходят за середину лестницы
   const unfold = typeof module !== 'undefined' ? require('./floors.js') : root.unfold;
+  const ROUND = new Set(['fountain', 'column', 'plant', 'tree', 'streetlamp', 'tyres', 'gnome', 'stool', 'deskchair', 'sidetable', 'hottub', 'firepit', 'punchbag', 'barrel', 'ringlamp', 'magictable', 'topiary', 'pedestal', 'beanbag', 'vrpod', 'dronestand', 'pouf6', 'halolamp', 'torchere', 'maskped', 'orrery', 'brazier', 'mcol', 'rocketbig', 'engine', 'capsule', 'oglobe', 'rocketped', 'ochair', 'bosschair', 'ofern']); // круглые вещи: обходим по кругу, без невидимых углов
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
   class Plan {
@@ -27,7 +28,7 @@
       for (const w of h.walls) this.addWall(w);
       for (const t of h.things) {
         this.fill(t.r, k => { if (!this.wall[k]) this.high[k] = Math.max(this.high[k], Math.min(27, Math.round(t.h * 10))); });
-        this.solids.push({ x0: t.r[0], z0: t.r[1], x1: t.r[2], z1: t.r[3], h: t.h });
+        const o = { x0: t.r[0], z0: t.r[1], x1: t.r[2], z1: t.r[3], h: t.h }; if (ROUND.has(t.k) && Math.abs(o.x1 - o.x0 - o.z1 + o.z0) < 0.06) { o.rad = (o.x1 - o.x0) / 2; o.cx = (o.x0 + o.x1) / 2; o.cz = (o.z0 + o.z1) / 2; } this.solids.push(o);
       }
       for (const f of h.fence) this.solids.push({ x0: Math.min(f[0], f[2]) - 0.05, z0: Math.min(f[1], f[3]) - 0.05, x1: Math.max(f[0], f[2]) + 0.05, z1: Math.max(f[1], f[3]) + 0.05, h: 0.9 });
       for (const q of this.regs) if (q.i) this.fill([q.x0, 0, q.x0 + C, h.D], k => { this.high[k] = 255; }); // между участками этажей не видно и не слышно
@@ -53,7 +54,7 @@
           cuts.push(o);
           if (o.t === 'door') {
             const i = this.doors.length;
-            this.doors.push(Object.assign(item, { i, lock: !!o.lock, outer: !!o.lock && !o.room, inner: o.room || null, open: 0, want: 0, speed: 2, side: 1 }));
+            this.doors.push(Object.assign(item, { i, lock: !!o.lock, outer: !!o.lock && !o.room, inner: o.room || null, card: o.card || null, open: 0, want: 0, speed: 2, side: 1 }));
             this.fill(r, k => { this.wall[k] = 3; this.high[k] = 21; this.part[k] = i; });
           } else this.fill(r, k => { this.wall[k] = 4; this.high[k] = 0; });
         }
@@ -98,7 +99,7 @@
       for (let z = 0; z < this.nz; z++) for (let x = 0; x < this.nx; x++) {
         const cx = (x + 0.5) * C, cz = (z + 0.5) * C, k = z * this.nx + x;
         if (this.col[x] ? !this.in[k] : cx < 0.8 || cz < 0.8 || cx > this.house.W - 0.8 || cz > this.house.D - 0.8) { this.walk[k] = 0; continue; }
-        for (const s of this.solids) if (cx > s.x0 - R && cx < s.x1 + R && cz > s.z0 - R && cz < s.z1 + R) { this.walk[k] = 0; break; }
+        for (const s of this.solids) if (cx > s.x0 - R && cx < s.x1 + R && cz > s.z0 - R && cz < s.z1 + R && (!s.rad || Math.hypot(cx - s.cx, cz - s.cz) < s.rad + R)) { this.walk[k] = 0; break; }
       }
     }
     // Клетки, куда нельзя дойти от грузовика, проходимыми не считаются.
@@ -236,6 +237,7 @@
     push(o, R, doors) {
       const L = this.regs[this.regOf(o.x)];
       const fix = s => {
+        if (s.rad) { const dx = o.x - s.cx, dz = o.z - s.cz, d = Math.hypot(dx, dz), M = s.rad + R; if (d < M) { if (d > 1e-4) { o.x = s.cx + dx / d * M; o.z = s.cz + dz / d * M; } else o.z = s.cz + M; } return; }
         const nx = clamp(o.x, s.x0, s.x1), nz = clamp(o.z, s.z0, s.z1); let dx = o.x - nx, dz = o.z - nz; const d2 = dx * dx + dz * dz;
         if (d2 >= R * R) return;
         if (d2 > 1e-8) { const d = Math.sqrt(d2); o.x = nx + dx / d * R; o.z = nz + dz / d * R; return; }

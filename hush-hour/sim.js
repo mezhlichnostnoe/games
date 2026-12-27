@@ -1,7 +1,7 @@
 // Правила игры без картинки: вор, шум, мешок, жильцы, драка, телефон, полиция. Одинаково работает в браузере и в проверках node.
 (function (root) {
   'use strict';
-  const { Plan, Light } = typeof module !== 'undefined' ? require('./plan.js') : root, TOOLS = typeof module !== 'undefined' ? require('./tools.js') : root.TOOLS;
+  const { Plan, Light } = typeof module !== 'undefined' ? require('./plan.js') : root, TOOLS = typeof module !== 'undefined' ? require('./tools.js') : root.TOOLS, Patrol = typeof module !== 'undefined' ? require('./patrol.js') : root.Patrol, Pass = typeof module !== 'undefined' ? require('./pass.js') : root.Pass;
   const TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), hyp = Math.hypot;
   const turn = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
   const rng = seed => { let s = seed >>> 0 || 1; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
@@ -32,6 +32,12 @@
     cam: { charge: 1, warn: 5, lose: 1.2, howl: 5, rest: 8, far: 15, soft: 2.4, half: 0.36, blind: 0.9, turn: 1.1, low: 0.6 },
     motion: { on: 1.7, off: 2, charge: 0.22 }, // красный: стой, зелёный: иди
     chime: { every: 36, len: 7, mask: 0.4 }, // дом часовщика: пока часы бьют, шаги почти не слышны
+    hum: { every: 1, noise: 2.3, call: 7.5, off: 0.95 }, // напольная глушилка: гудит на noise метров; охранник не дальше call метров идёт на звук и выключает её, подойдя на off
+    toss: { base: 1.3, size: 0.9 }, // шум выложенной вещи: чем больше мест она занимала, тем громче
+    // Витрина под стеклом: разбить кулаком слышно на smash метров, вырезать стеклорезом почти бесшумно. reach — откуда достаёт кулак.
+    glass: { smash: 11, cut: 0.9, reach: 1.15, street: 16 },
+    laser: { body: 0.2, rest: 6 }, // луч на высоте груди: сработал — молчит rest секунд
+    half: 0.5, // цель заказа не набрана: скупщик платит такую долю
     radio: 4.2, // охранник зовёт полицию по рации прямо с места, столько секунд
   };
   // Удары жильцов: wind замах, reach дальность, arc половина угла, lunge шаг вперёд.
@@ -60,12 +66,13 @@
     guard: { hp: 17, brave: true, speed: 3.55, walk: 1.75, hits: ['hook', 'jab', 'slam'], ko: 1, strong: true, own: true, pass: true, torch: 7.2, half: 0.5, radio: true },
   };
 
+  const GLASS = { jcounter: 1, jtower: 1, tcounter: 1, ttower: 1, mcounter: 1, mtower: 1, ocounter: 1, otower: 1 }; // мебель со стеклом
   class Sim {
     constructor(house, o = {}) {
       this.house = house; this.k = TOOLS.tune(o.up); this.target = house.target; this.seed = o.seed || 1; this.rnd = rng(this.seed * 7919 + house.stars); this.cast = o.folk || house.folk; this.known = new Set(o.known || []);
       this.plan = new Plan(house); this.light = new Light(this.plan);
       this.t = 0; this.phase = 'play'; this.events = []; this.police = null; this.power = true; this.wire = true;
-      this.money = 0; this.cargo = []; this.stat = { noticed: 0, ko: 0, trips: 0, woke: 0, steps: 0 }; this.beep = null; this.jams = this.k.jam;
+      this.money = 0; this.cargo = []; this.stat = { noticed: 0, ko: 0, trips: 0, woke: 0, steps: 0 }; this.beep = null; this.jams = this.k.jam; this.hum = null; this.hums = this.k.humT > 0 ? 1 : 0;
       const s = house.truck.start;
       this.p = { x: s.x, z: s.z, a: Math.PI, vx: 0, vz: 0, pace: 0, crouch: false, moving: false, hp: this.k.hearts, heal: 0, bag: [], hidden: null, act: null, cd: 0, side: 1, combo: 0, swing: 0, stun: 0, down: 0, climb: null, walked: 0, loud: 0.5, burst: 0, room: 0, dash: null, dashCd: 0, power: 0, queue: false };
       this.alarm = 0; this.hush = 0; this.asked = false;
@@ -78,7 +85,8 @@
     // Двое в общих координатах: один может стоять внизу, другой уже на ступенях.
     pair(a, b) { return this.plan.pair(a.x, a.z, b.x, b.z); }
     gap(a, b) { return this.plan.dist(a.x, a.z, b.x, b.z); }
-    get used() { return this.p.bag.reduce((s, l) => s + l.size, 0); }
+    weigh(l) { return l.size > 2 ? Math.max(2, l.size - this.k.strap) : l.size; } // грузовые ремни: крупная вещь занимает меньше мест
+    get used() { return this.p.bag.reduce((s, l) => s + this.weigh(l), 0); }
     get load() { return this.used / this.k.bag; }
 
     setup() {
@@ -87,6 +95,9 @@
       this.loot = []; let id = 0;
       const put = (o, x, z, y, a) => this.loot.push(Object.assign({ id: id++, size: 1, t: 0.35, taken: false }, o, { x, z, y, a, room: this.plan.roomAt(x, z) }));
       for (const b of h.big) put(Object.assign({ big: true, hx: b.x, hz: b.z }, b), b.x, b.z, b.y, b.a);
+      // витрины: пока стекло цело, вещь видно, но не взять
+      this.cases = h.things.filter(t => GLASS[t.k]).map((t, i) => ({ id: i, t, x: (t.r[0] + t.r[2]) / 2, z: (t.r[1] + t.r[3]) / 2, open: null })); this.caseOf = (x, z) => this.cases.find(c => x > c.t.r[0] && x < c.t.r[2] && z > c.t.r[1] && z < c.t.r[3]) || null;
+      for (const l of this.loot) l.case = this.caseOf(l.x, l.z);
       const j = this.pick(h.jewel); put({ k: 'jewel', cost: h.jewelCost || 320, t: 0.5 }, j[0], j[1], j[2], j[3]);
       const free = h.places.slice(); for (const s of h.small) { const i = Math.floor(this.rnd() * free.length), p = free.splice(i, 1)[0]; put(s, p[0], p[1], p[2], p[3]); }
       // сейф: вещи внутри видны и доступны, только когда он открыт; записка с кодом лежит в одном из нескольких мест
@@ -96,7 +107,7 @@
       for (const q of h.roomKeys || []) { const a = this.pick(q.at); put({ k: 'key', cost: 0, size: 0, t: 0.3, opens: q.door }, a[0], a[1], a[2], a[3]); }
       // подарок ночи: открытое окно, ключ или незапертая задняя дверь
       const gift = h.stars === 1 && this.seed % 5 !== 0 ? 'window' : this.pick(['window', 'window', 'key', 'back']);
-      this.gift = gift; this.keys = h.keys.map(k => ({ ...k, has: false, seen: false })); this.key = false; this.ring = new Set();
+      this.gift = gift; this.keys = h.keys.map(k => ({ ...k, has: false, seen: false })); this.key = false; this.ring = new Set(); this.pass = new Set();
       const wins = this.plan.windows.filter(w => !w.small && !w.up);
       if (gift === 'window') this.pick(wins.filter(w => !w.alarm && (!h.giftWins || h.giftWins.includes(w.id)))).open = true;
       for (const w of wins) w.own = w.open; // открыто хозяином, а не вором
@@ -107,22 +118,24 @@
       this.folk = [];
       for (const q of this.cast) {
         const kind = q.kind, f = FOLK[kind], b = h.beds[q.at];
-        this.folk.push({ id: this.folk.length, kind, f, x: b.x, z: b.z, a: b.a * Math.PI / 2, bed: b, state: b.lie ? 'sleep' : b.walk ? 'dream' : 'sofa', hp: f.hp, hear: 0, sus: 0, t: 0, nap: q.nap ? q.nap[0] + this.rnd() * (q.nap[1] - q.nap[0]) : 1e9, naps: q.naps || [70, 130], path: null, speed: 0, moving: false, ko: 0, lost: 0, last: null, room: 0, walked: 0, wary: 0, rush: 0, snore: 1, jobs: [], open: 0, hit: 0, combo: 0, cool: 0, repath: 0, stagger: 0, clues: 0, fixit: null });
+        this.folk.push({ id: this.folk.length, kind, f, x: b.x, z: b.z, a: b.a * Math.PI / 2, bed: b, state: b.lie ? 'sleep' : b.walk ? 'dream' : 'sofa', hp: f.hp, hear: 0, sus: 0, t: 0, nap: q.nap ? q.nap[0] + this.rnd() * (q.nap[1] - q.nap[0]) : 1e9, naps: q.naps || [70, 130], path: null, speed: 0, moving: false, ko: 0, lost: 0, last: null, room: 0, walked: 0, wary: 0, rush: 0, snore: 1, jobs: [], open: 0, hit: 0, combo: 0, cool: 0, repath: 0, stagger: 0, clues: 0, fixit: null, card: q.card || null, fuss: 0 });
         if (b.glow) this.light.set(b.glow, true);
       }
       // что можно найти на разведке: окна с датчиками, запертые комнаты, щиток, телефонная коробка
-      const B = h.boxes; this.gear = [...this.plan.windows.filter(w => w.alarm).map(w => ({ id: 's:' + w.id, kind: 'sensor', x: w.x, z: w.z, w })), ...this.plan.doors.filter(d => d.inner).map(d => ({ id: 'k:' + d.id, kind: 'lock', x: d.x, z: d.z, d })), { id: 'power', kind: 'power', x: B.power.stand.x, z: B.power.stand.z }, { id: 'wire', kind: 'wire', x: B.wire.stand.x, z: B.wire.stand.z }];
+      const B = h.boxes; this.gear = [...this.plan.windows.filter(w => w.alarm).map(w => ({ id: 's:' + w.id, kind: 'sensor', x: w.x, z: w.z, w })), ...this.plan.doors.filter(d => d.inner).map(d => ({ id: 'k:' + d.id, kind: d.card ? 'card' : 'lock', x: d.x, z: d.z, d })), { id: 'power', kind: 'power', x: B.power.stand.x, z: B.power.stand.z }, { id: 'wire', kind: 'wire', x: B.wire.stand.x, z: B.wire.stand.z }];
       // лампы двора: nx, nz — куда светит, r — где ловит движение, look — из какого места дома на неё смотрят
       this.floods = (h.floods || []).map(q => ({ ...q, nx: [0, 1, 0, -1][q.a], nz: [1, 0, -1, 0][q.a], on: false, t: 0, rest: 0 })); for (const q of this.floods) this.gear.push({ id: 'f:' + q.id, kind: 'flood', x: q.x, z: q.z, q });
       // Камеры и датчики движения. a — куда смотрит (четверти оборота), arc — на сколько отворачивается в каждую сторону, r — дальность, T — время полного прохода.
       this.cams = [...(h.cams || []).map(q => ({ r: 5.4, arc: 0.75, T: 8, half: RULES.cam.half, ...q, type: 'cam' })), ...(h.motions || []).map(q => ({ r: 3.6, half: 0.95, ...q, type: 'motion' }))].map((q, i) => ({ ...q, base: q.a * Math.PI / 2, ang: q.a * Math.PI / 2, clock: q.ph === undefined ? i * 1.3 : q.ph, see: 0, warn: 0, howl: 0, rest: 0, gone: 0, next: 0, red: false, left: 0, jam: false }));
-      for (const q of this.cams) this.gear.push({ id: 'c:' + q.id, kind: q.type, x: q.x, z: q.z, q }); this.bong = h.chime ? { t: 14 + this.rnd() * 10, on: false } : null;
+      this.lasers = (h.lasers || []).map(q => ({ ...q, low: !!q.T, home: [q.x0, q.z0, q.x1, q.z1], x: (q.x0 + q.x1) / 2, z: (q.z0 + q.z1) / 2, rest: 0, hit: false })); for (const q of this.lasers) { this.gear.push({ id: 'z:' + q.id, kind: q.low ? 'glide' : 'laser', x: q.x + (q.go || 0) / 2, z: q.z + (q.goz || 0) / 2, q }); if (q.low) this.slide(q); }
+      for (const q of this.cams) this.gear.push({ id: 'c:' + q.id, kind: q.type, x: q.x, z: q.z, q }); (h.bots || []).forEach((b, i) => { const q = Patrol.make(this, b, i); this.cams.push(q); this.gear.push({ id: 'c:' + q.id, kind: 'bot', get x() { return q.x; }, get z() { return q.z; }, q }); }); this.bong = h.chime ? { t: 14 + this.rnd() * 10, on: false } : null;
       if (this.vault) this.gear.push({ id: 'safe', kind: 'safe', x: this.vault.x, z: this.vault.z });
       // Выходы первого этажа. sh — рольставня: k от 0 (поднята) до 1 (опущена), want — куда едет.
       this.sealed = false; this.exits = [...this.plan.doors.filter(d => d.outer), ...this.plan.windows.filter(w => !w.up)]; this.shut = null;
       if (h.lockup === 'shut') { for (const o of this.exits) o.sh = { k: 0, want: 0, rest: 0, slow: false, help: 0 }; const d = this.door('front'), s = this.plan.out(d); this.gear.push({ id: 'shutter', kind: 'shutter', x: d.x + (d.dir === 'h' ? 0 : s * 0.4), z: d.z + (d.dir === 'h' ? s * 0.4 : 0) }); }
-      this.light.set('porch', true);
+      this.light.set('porch', true); this.glow();
     }
+    glow() { for (const id of this.house.burn || []) this.light.set(id, true); } // вывески и экраны горят всю ночь, пока есть ток
     door(id) { return this.plan.doors.find(d => d.id === id); }
     some(n) { const a = Object.keys(this.house.spots), out = []; while (out.length < n && a.length) out.push(a.splice(Math.floor(this.rnd() * a.length), 1)[0]); return out; }
     // Сколько секунд жилец пролежит после нокаута номер n, без перчаток.
@@ -139,22 +152,30 @@
         f.hear = Math.min(1.2, f.hear + gain); f.heard = { x, z };
       }
     }
+    // Скрип доски узнают сразу: кто не спит, идёт проверять; спящий на первый скрип ворочается, на второй подряд просыпается.
+    squeak(x, z, r) {
+      for (const f of this.folk) {
+        if (f.state === 'ko' || this.plan.dist(f.x, f.z, x, z) > r * this.ear(f)) continue; f.heard = { x, z };
+        if (f.state !== 'sleep' && f.state !== 'dream') { f.hear = Math.max(f.hear, 1); continue; }
+        if (f.stir > 0) { f.hear = 1.2; f.stir = 0; } else { f.stir = 9; f.hear = Math.min(Math.max(f.hear, 0.45), 0.6); this.emit('stir', { f }); }
+      }
+    }
     get mask() { return this.bong && this.bong.on ? RULES.chime.mask : 1; } // бой часов прячет шаги вора
     loud(r) { this.p.burst = Math.max(this.p.burst, r * this.mask); }
     // Громкие звуки копятся у соседей. Полная шкала — они сами звонят в полицию.
     street(n) {
-      if (this.police && this.police.near) return; const was = this.alarm, N = RULES.near; this.alarm = Math.min(100, was + n * this.k.near); this.hush = N.calm;
+      if (this.police && this.police.near) return; const was = this.alarm, N = RULES.near; this.alarm = Math.min(100, was + n * this.k.near * (this.house.city ? 0.6 : 1)); this.hush = N.calm;
       if (was < N.warn && this.alarm >= N.warn && !this.asked) { this.asked = true; this.emit('neighbors'); }
       if (this.alarm >= 100 && this.police) { const P = this.police, t = Math.max(5, P.t - N.hurry); P.near = true; if (t < P.t) { P.t = t; this.emit('hurry'); } return; }
-      if (this.alarm >= 100) { const t = RULES.police + this.k.police; this.police = { t, max: t, near: true }; this.emit('police', { near: true }); }
+      if (this.alarm >= 100) { const t = RULES.police + this.k.police; this.police = { t, max: t, near: true }; this.emit('police', { near: true }); this.rouse(); }
     }
 
     update(dt, inp) {
       if (this.phase !== 'play') return;
       this.t += dt;
       this.moveDoors(dt); this.player(dt, inp); if (this.phase !== 'play') return; // уехал: в тот же миг его уже не поймать
-      for (const f of this.folk) this.ai(f, dt);
-      this.crowd(); if (this.plan.link) for (const o of [this.p, ...this.folk]) this.plan.cross(o); this.behind(); for (const b of this.beeps) this.sensor(dt, b); for (const q of this.floods) this.flood(dt, q); for (const q of this.cams) this.lens(dt, q); if (this.bong) this.chime(dt); if ((this.eyes = (this.eyes || 0) - dt) <= 0) { this.eyes = 0.3; this.scout(); }
+      for (const f of this.folk) this.ai(f, dt); Pass.step(this);
+      this.crowd(dt); if (this.plan.link) for (const o of [this.p, ...this.folk]) this.plan.cross(o); this.behind(); for (const b of this.beeps) this.sensor(dt, b); for (const q of this.floods) this.flood(dt, q); for (const q of this.cams) this.lens(dt, q); for (const q of this.lasers) { if (q.low) this.slide(q); this.beam(dt, q); } if (this.hum && this.hum.t > 0) this.buzz(dt); if (this.bong) this.chime(dt); if ((this.eyes = (this.eyes || 0) - dt) <= 0) { this.eyes = 0.3; this.scout(); }
       if (this.hush > 0) this.hush -= dt; else if (!this.police || !this.police.near) { this.alarm = Math.max(0, this.alarm - RULES.near.drop * dt); if (this.alarm < 30) this.asked = false; }
       this.lockdown(dt);
       if (this.police) {
@@ -206,15 +227,15 @@
     liftShut(o) { const q = o.sh; q.want = 0; q.k = 0; q.help = 0; q.slow = false; q.rest = RULES.shut.hold; this.plan.bar(o, false); this.emit('shutup', { o, x: o.x, z: o.z }); }
 
     // ---------- датчики на окнах ----------
-    armed(w) { return w.alarm && !w.jam && this.power; }
+    armed(w) { return w.alarm && !w.jam && this.power && !this.muffled(w.x, w.z); }
     // Отсчёт идёт у каждого открытого окна отдельно. beep — самое срочное из них: сперва те, что ещё можно успеть закрыть.
     get beep() { let r = null; for (const b of this.beeps) if (!r || (b.howl ? 100 : 0) + b.t < (r.howl ? 100 : 0) + r.t) r = b; return r; }
     set beep(v) { this.beeps = v ? [v] : []; }
     quiet(b) { this.beeps = this.beeps.filter(q => q !== b); }
     sensor(dt, b) {
-      const w = b.w, B = RULES.beep; if (!this.power || !w.open || w.jam) { this.quiet(b); this.emit('beepoff', { x: w.x, z: w.z, w }); return; }
+      const w = b.w, B = RULES.beep; if (!this.power || !w.open || w.jam || this.muffled(w.x, w.z)) { this.quiet(b); this.emit('beepoff', { x: w.x, z: w.z, w }); return; }
       b.t -= dt; b.next -= dt;
-      if (!b.howl) { if (b.next <= 0) { b.next = b.t < 2 ? 0.3 : 0.55; this.noise(w.x, w.z, B.soft, 0.7); this.emit('beep', { x: w.x, z: w.z, left: b.t }); } if (b.t <= 0) { b.howl = true; b.t = B.howl; b.next = 0; this.emit('howl', { x: w.x, z: w.z }); } return; }
+      if (!b.howl) { if (b.next <= 0) { b.next = b.t < 2 ? 0.3 : 0.55; this.noise(w.x, w.z, B.soft, 0.7); this.emit('beep', { x: w.x, z: w.z, left: b.t }); } if (b.t <= 0) { b.howl = true; b.t = B.howl; b.next = 0; this.emit('howl', { x: w.x, z: w.z }); if (this.house.siren === 'police') this.wired(); } return; }
       if (b.next <= 0) { b.next = 0.6; this.noise(w.x, w.z, B.far, 1.5); this.street(RULES.near.howl); this.emit('howling', { x: w.x, z: w.z }); }
       if (b.t <= 0) { w.jam = true; this.quiet(b); this.emit('beepoff', { x: w.x, z: w.z, w }); }
     }
@@ -227,12 +248,32 @@
       if (q.on && ((q.t -= dt) <= 0 || !this.power)) { q.on = false; this.light.set(q.id, false); this.emit('floodoff', { x: q.x, z: q.z, q }); }
     }
     // ---------- камеры и датчики движения в комнатах ----------
-    live(q) { return this.power && !q.jam; }
+    live(q) { if (q.x0 !== undefined) return this.beamOn(q); if (q.type === 'bot') return !q.jam && !(q.nap > 0) && !this.muffled(q.x, q.z); return this.power && !q.jam && !this.muffled(q.x, q.z); }
+    // ---------- напольная глушилка: на своём этаже гасит всю электронику вокруг, пока не сядет ----------
+    muffled(x, z) { const H = this.hum; return !!H && H.t > 0 && this.plan.regOf(x) === H.reg && hyp(x - H.x, z - H.z) < H.r; }
+    ahead(d, r, side = 0) { const p = this.p, o = { x: p.x + Math.sin(p.a + side) * d, z: p.z + Math.cos(p.a + side) * d }; this.plan.push(o, r, true); if (this.plan.inside(o.x, o.z) !== this.plan.inside(p.x, p.z) && this.plan.windows.some(w => (!w.open || w.bar) && (w.dir === 'h' ? (o.z - w.z) * (p.z - w.z) <= 0 && Math.abs((o.x + p.x) / 2 - w.x) < (w.to - w.from) / 2 + 0.3 : (o.x - w.x) * (p.x - w.x) <= 0 && Math.abs((o.z + p.z) / 2 - w.z) < (w.to - w.from) / 2 + 0.3))) return { x: p.x, z: p.z }; return this.plan.regOf(o.x) === this.plan.regOf(p.x) && hyp(o.x - p.x, o.z - p.z) < 1.2 && this.plan.clear(p.x, p.z, o.x, o.z, 0.4, 0.4) ? o : { x: p.x, z: p.z }; }
+    free() { const p = this.p; return this.phase === 'play' && !p.hidden && !p.climb && !(p.down > 0) && !p.dash; } // руки свободны
+    setHum() {
+      if (!this.hums || !this.free()) return false; const p = this.p, o = this.ahead(0.5, 0.2); this.hums = 0; p.act = null; this.hum = { x: o.x, z: o.z, a: p.a, t: this.k.humT, max: this.k.humT, r: this.k.humR, reg: this.plan.regOf(o.x), next: 0.6, by: null };
+      this.noise(o.x, o.z, 1.4); this.emit('humon', { x: o.x, z: o.z, r: this.k.humR }); return true;
+    }
+    buzz(dt) {
+      const H = this.hum, R = RULES.hum; H.t -= dt; H.next -= dt; if (H.t <= 0) { H.t = 0; this.emit('humoff', { x: H.x, z: H.z }); return; } if (H.by && !['check', 'look'].includes(H.by.state)) H.by = null;
+      if (H.by && hyp(H.by.x - H.x, H.by.z - H.z) < R.off) { H.t = 0; this.emit('humoff', { x: H.x, z: H.z, f: H.by }); return; }
+      if (H.next > 0) return; H.next = R.every; this.noise(H.x, H.z, R.noise, 0.45); this.emit('hum', { x: H.x, z: H.z, r: H.r });
+      if (!H.by) { const f = this.folk.filter(q => q.f.radio && ['sofa', 'walk', 'idle', 'home', 'look'].includes(q.state) && this.plan.regOf(q.x) === H.reg && this.gap(q, H) < R.call).sort((a, b) => this.gap(a, H) - this.gap(b, H))[0]; if (f) { if (f.state === 'sofa') { f.x = f.bed.out.x; f.z = f.bed.out.z; } this.investigate(f, H); H.by = f; } }
+    }
+    // Выложить вещь из мешка на пол: без номера — последнюю взятую. Лежит до конца ночи, можно забрать снова.
+    toss(id) {
+      const p = this.p, B = p.bag.filter(l => l.size), l = id === undefined ? B[B.length - 1] : B.find(q => q.id === id); if (!l || !this.free()) return false; const near = q => Math.min(9, ...this.loot.filter(o => o.floor && !o.taken && this.plan.regOf(o.x) === this.plan.regOf(q.x)).map(o => hyp(o.x - q.x, o.z - q.z))); let o = this.ahead(0.55, 0.15); if (near(o) < 0.45) o = [0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 0].map((a, i) => this.ahead(i > 5 ? 1 : 0.65, 0.15, a)).reduce((b, q) => (near(b) < 0.45 && near(q) > near(b) ? q : b), o); const r = RULES.toss.base + RULES.toss.size * l.size;
+      p.bag = p.bag.filter(q => q !== l); p.act = null; Object.assign(l, { taken: false, safe: false, t: 0.3, floor: true, tossed: true, x: o.x, z: o.z, y: 0.02 + this.plan.lift(o.x, o.z), a: p.a + 0.5 * (l.id % 3 - 1) }); this.noise(l.x, l.z, r); this.loud(r); this.emit('toss', { l }); return true;
+    }
     // Попадает ли точка в луч камеры или в зону датчика. low — на какой высоте то, что ищем, wide — запас по углу.
-    covers(q, x, z, low = 1.5, wide = 0) { if (this.plan.regOf(x) !== this.plan.regOf(q.x)) return false; const dx = x - q.x, dz = z - q.z, d = hyp(dx, dz); return d < q.r && (q.type === 'motion' || d > RULES.cam.blind) && Math.abs(turn(Math.atan2(dx, dz), q.ang)) < q.half + wide && this.plan.clear(q.x, q.z, x, z, q.type === 'cam' ? 2.3 : 1.3, low); }
+    covers(q, x, z, low = 1.5, wide = 0) { if (this.plan.regOf(x) !== this.plan.regOf(q.x)) return false; const dx = x - q.x, dz = z - q.z, d = hyp(dx, dz); return d < q.r && (q.type !== 'cam' || d > RULES.cam.blind) && Math.abs(turn(Math.atan2(dx, dz), q.ang)) < q.half + wide && this.plan.clear(q.x, q.z, x, z, q.type === 'cam' ? 2.3 : q.type === 'bot' ? Patrol.BOT.eye : 1.3, low); }
     // Камера ведёт луч туда и обратно и задерживается по краям.
     aimOf(q) { const u = (q.clock % q.T) / q.T, tri = u < 0.5 ? u * 2 : 2 - u * 2, k = clamp((tri - 0.14) / 0.72, 0, 1), e = k * k * (3 - 2 * k); return q.base + q.arc * (e * 2 - 1); }
     lens(dt, q) {
+      if (q.type === 'bot') { Patrol.step(this, dt, q); return; }
       const C = RULES.cam, p = this.p, cam = q.type === 'cam';
       if (!this.live(q)) { if (q.warn > 0 || q.howl > 0) this.emit('camoff', { x: q.x, z: q.z, q }); q.warn = q.howl = q.see = 0; q.red = false; return; }
       q.clock += dt; const busy = q.warn > 0 || q.howl > 0;
@@ -247,12 +288,31 @@
       if (q.warn > 0) {
         q.gone = hit ? 0 : q.gone + dt; q.warn -= dt; q.next -= dt; if (q.next <= 0) { q.next = q.warn < 1.6 ? 0.3 : 0.55; this.noise(q.x, q.z, C.soft, 0.7); this.emit('beep', { x: q.x, z: q.z, left: q.warn, q }); }
         if (q.gone >= C.lose) { q.warn = q.see = 0; this.emit('camcalm', { x: q.x, z: q.z, q }); }
-        else if (q.warn <= 0) { q.warn = 0; q.howl = C.howl; q.next = 0; this.emit('howl', { x: q.x, z: q.z, q }); const at = q.last || q; for (const f of this.folk) if (f.f.radio && ['sofa', 'walk', 'idle', 'home', 'look'].includes(f.state)) { if (f.state === 'sofa') { f.x = f.bed.out.x; f.z = f.bed.out.z; } this.investigate(f, at); } } // охранник слышит сирену по рации, где бы он ни был
+        else if (q.warn <= 0) { q.warn = 0; this.wail(q); }
         return;
       }
       const was = q.see; q.see = clamp(q.see + (hit ? dt / (cam ? C.charge : RULES.motion.charge) * (cam && p.crouch ? C.low : 1) : -dt * 0.7), 0, 1); if (hit && !was) this.emit('camsee', { x: q.x, z: q.z, q });
       if (q.see >= 1) { q.warn = C.warn; q.gone = 0; q.next = 0; this.emit('camwarn', { x: q.x, z: q.z, q }); }
     }
+    // Лазер: свой аккумулятор, поэтому щиток и карманная глушилка его не берут, только напольная. Вприсядку луч проходит над головой.
+    // Отсчёт кончился: сирена. Охранник слышит её по рации, где бы он ни был.
+    // Звон витрины слышит вся охрана: двое ближних бегут смотреть, остальные настороже.
+    crash(c) { this.folk.filter(f => f.f.radio && ['sofa', 'walk', 'idle', 'home', 'look'].includes(f.state)).map(f => [f, this.plan.dist(f.x, f.z, c.x, c.z)]).sort((a, b) => a[1] - b[1]).forEach(([f], i) => { if (i > 1) { f.wary = Math.min(2, f.wary + 0.5); f.heard = { x: c.x, z: c.z }; return; } if (f.state === 'sofa') { f.x = f.bed.out.x; f.z = f.bed.out.z; } this.investigate(f, { x: this.p.x, z: this.p.z }); }); }
+    wail(q) { q.howl = RULES.cam.howl; q.next = 0; this.emit('howl', { x: q.x, z: q.z, q }); if (this.house.siren === 'police') this.wired(); const at = q.last || q; for (const f of this.folk) if (f.f.radio && ['sofa', 'walk', 'idle', 'home', 'look'].includes(f.state)) { if (f.state === 'sofa') { f.x = f.bed.out.x; f.z = f.bed.out.z; } this.investigate(f, at); } }
+    far(q, x, z) { const dx = q.x1 - q.x0, dz = q.z1 - q.z0, k = clamp(((x - q.x0) * dx + (z - q.z0) * dz) / (dx * dx + dz * dz || 1), 0, 1); return hyp(x - q.x0 - dx * k, z - q.z0 - dz * k); }
+    beamOn(q) { const H = this.hum; return !(H && H.t > 0 && this.plan.regOf(q.x) === H.reg && this.far(q, H.x, H.z) < H.r); }
+    // Жёлтый луч у самого пола. Едет по рельсам туда и обратно с короткой остановкой на краях или кружит вокруг алтаря, упираясь в колонны и стены.
+    slide(q, t = this.t) { const [x0, z0, x1, z1] = q.home; if (q.spin) { const a = (t / q.T + (q.ph || 0)) * 2 * Math.PI, s = Math.sin(a), c = Math.cos(a), r = this.reach(q, a); q.a = a; q.x0 = x0 + s * q.spin; q.z0 = z0 + c * q.spin; q.x1 = x0 + s * r; q.z1 = z0 + c * r; } else { const u = (((t / q.T + (q.ph || 0)) % 1) + 1) % 1, k = clamp(((u < 0.5 ? u * 2 : 2 - u * 2) - 0.05) / 0.9, 0, 1), dx = (q.go || 0) * k, dz = (q.goz || 0) * k; q.dir = k > 0 && k < 1 ? (u < 0.5 ? 1 : -1) : 0; q.x0 = x0 + dx; q.x1 = x1 + dx; q.z0 = z0 + dz; q.z1 = z1 + dz; } q.x = (q.x0 + q.x1) / 2; q.z = (q.z0 + q.z1) / 2; }
+    reach(q, a) { const N = 240, [x, z] = q.home; if (!q.far) { q.far = []; for (let i = 0; i < N; i++) { const s = Math.sin(i / N * 2 * Math.PI), c = Math.cos(i / N * 2 * Math.PI); let r = q.spin + 0.1; while (r < 9 && this.plan.clear(x + s * q.spin, z + c * q.spin, x + s * (r + 0.1), z + c * (r + 0.1), 0.3, 0.3)) r += 0.1; q.far.push(r); } } return q.far[((Math.round(a / (2 * Math.PI) * N) % N) + N) % N]; }
+    beam(dt, q) {
+      if (q.rest > 0) q.rest -= dt; const p = this.p; q.hit = q.rest > 0; if (q.rest > 0 || p.crouch && !q.low && !p.climb && !p.dash || p.hidden || p.down > 0 || !this.beamOn(q) || this.plan.regOf(p.x) !== this.plan.regOf(q.x) || this.far(q, p.x, p.z) > RULES.laser.body) return;
+      q.rest = RULES.laser.rest; q.hit = true; this.stat.laser = (this.stat.laser || 0) + 1; this.emit('laser', { x: p.x, z: p.z, q }); this.noise(p.x, p.z, RULES.cam.far, 1.5); this.street(RULES.near.howl); this.wired();
+      for (const f of this.folk) if (f.f.radio && ['sofa', 'walk', 'idle', 'home', 'look'].includes(f.state)) { if (f.state === 'sofa') { f.x = f.bed.out.x; f.z = f.bed.out.z; } this.investigate(f, { x: p.x, z: p.z }); }
+    }
+    // Стекло витрины: how — cut или smash.
+    crackCase(c, how) { c.open = how; if (how === 'smash') { this.noise(c.x, c.z, RULES.glass.smash, 1.6); this.loud(RULES.glass.smash); this.street(RULES.glass.street); this.crash(c); } this.emit('glass', { c, how, x: c.x, z: c.z }); }
+    // Особняк и «Город»: сигнализация подключена к полиции. Сирена сразу вызывает её и роняет ставни.
+    wired() { if (!this.police) { const t = RULES.police + this.k.police; this.police = { t, max: t, wired: true }; this.emit('police', { wired: true }); this.rouse(); } this.trip(); }
     // Самая срочная тревога: сколько осталось до сирены.
     get trap() { let r = null; for (const q of this.cams) if (q.warn > 0 && (!r || q.warn < r.warn)) r = q; return r; }
     // Бой часов в доме часовщика.
@@ -263,7 +323,7 @@
       for (const o of this.floods) o.rest = RULES.flood.rest; if (f.state === 'sofa') { f.state = 'wake'; f.t = 0.6; f.why = at; this.emit('huh', { f, yard: true }); } else this.investigate(f, at);
     }
     // Вор разглядел устройство: оно останется на плане.
-    scout() { const p = this.p; if (p.hidden || p.climb) return; for (const l of this.loot) if (!l.spot && !l.taken && !l.safe && Math.abs(l.x - p.x) < 7 && hyp(l.x - p.x, l.z - p.z) < 6.5 && this.plan.clear(p.x, p.z, l.x, l.z, 1.6, 2)) l.spot = true; for (const g of this.gear) if (!this.known.has(g.id) && !(g.d && !g.d.lock) && hyp(g.x - p.x, g.z - p.z) < RULES.spot && this.plan.clear(p.x, p.z, g.x, g.z, 1.6, 2.2)) { this.known.add(g.id); this.emit('spot', { g }); return; } }
+    scout() { const p = this.p; if (p.hidden || p.climb) return; for (const q of this.lasers) if (!this.known.has('z:' + q.id) && this.far(q, p.x, p.z) < RULES.spot && this.plan.clear(p.x, p.z, q.x, q.z, 1.6, 2.2)) { this.known.add('z:' + q.id); this.emit('spot', { g: this.gear.find(g => g.q === q) }); return; } for (const l of this.loot) if (!l.spot && !l.taken && !l.safe && Math.abs(l.x - p.x) < 7 && hyp(l.x - p.x, l.z - p.z) < 6.5 && this.plan.clear(p.x, p.z, l.x, l.z, 1.6, 2)) l.spot = true; for (const g of this.gear) if (!this.known.has(g.id) && !(g.d && !g.d.lock) && hyp(g.x - p.x, g.z - p.z) < RULES.spot && this.plan.clear(p.x, p.z, g.x, g.z, 1.6, 2.2)) { this.known.add(g.id); this.emit('spot', { g }); return; } }
 
     moveDoors(dt) {
       for (const d of this.plan.doors) if (d.open !== d.want) {
@@ -313,7 +373,7 @@
       const near = this.near(), goal = near && !near.off ? near : null;
       // действие удержанием; если цель сменилась под рукой, новое действие ждёт нового нажатия
       if (p.act && inp.act && goal && p.act.id !== goal.id) { p.act = null; this.actHeld = true; }
-      if (goal && inp.act && mag < 0.3 && p.stun <= 0) {
+      if (goal && inp.act && (mag < 0.3 || goal.kind === 'swipe') && p.stun <= 0) { // карточку тащат на ходу: кнопки движения не мешают
         if (!p.act || p.act.id !== goal.id) p.act = this.fresh(inp) ? { id: goal.id, t: goal.kind === 'lift' ? (1 - goal.o.sh.k) * goal.time : 0, goal, tick: 0 } : null;
         if (p.act) {
           const a = p.act; a.t += dt; a.tick -= dt; if (goal.kind === 'crack') this.dial(dt); else if (goal.kind === 'lift') { goal.o.sh.k = Math.max(0, 1 - a.t / goal.time); goal.o.sh.slow = true; } p.a += turn(Math.atan2(goal.x - p.x, goal.z - p.z), p.a) * Math.min(1, dt * 12);
@@ -328,7 +388,7 @@
 
       // ход
       const pace = p.crouch ? 0 : clamp(inp.pace === undefined ? 1 : inp.pace, 0, 2), busy = p.stun > 0 || p.act;
-      let v = busy ? 0 : R.speed[pace] * (1 - R.loadSlow * this.load) * (p.cd > 0 ? 0.55 : 1);
+      let v = busy ? 0 : R.speed[pace] * (p.crouch ? this.k.creep : 1) * (1 - R.loadSlow * this.load * this.k.haul) * (p.cd > 0 ? 0.55 : 1);
       const k = mag > 0.12 ? v / mag : 0, tx = (inp.x || 0) * k, tz = (inp.z || 0) * k, e = Math.min(1, dt * 11);
       p.vx += (tx - p.vx) * e; p.vz += (tz - p.vz) * e; p.pace = pace;
       const ox = p.x, oz = p.z; p.x += p.vx * dt; p.z += p.vz * dt;
@@ -339,7 +399,7 @@
           this.openDoor(d, [0.95, 2, 6][pace], p); const r = [0.9, 2.6, 5.5][pace]; this.noise(d.x, d.z, r); this.loud(r);
         }
       }
-      this.plan.push(p, 0.26, true);
+      this.plan.push(p, 0.26, true); if (p.act && p.act.goal.kind === 'swipe') Pass.tail(this, dt, p.act.goal.f);
       const step = hyp(p.x - ox, p.z - oz); p.moving = step > dt * 0.35;
       if (mag > 0.12 && !busy && p.cd < -0.1) p.a += turn(Math.atan2(inp.x, inp.z), p.a) * Math.min(1, dt * 13);
       const c = this.plan.cell(p.x, p.z), room = this.plan.room[c]; if (room || !this.plan.inside(p.x, p.z)) { if (room && !p.room) this.emit('enter'); p.room = room; }
@@ -350,7 +410,7 @@
         p.walked += step;
         if (p.walked > R.stride[pace]) {
           p.walked = 0; this.stat.steps++; let r = loudness; const board = this.creak(p.x, p.z);
-          if (board !== this.board && board >= 0) { r = pace ? 4.8 : 2.2; this.loud(r); this.emit('creak', { x: p.x, z: p.z }); this.creaked = (this.creaked || 0) + 1; }
+          if (board !== this.board && board >= 0) { r = pace ? Math.max(4.8 * this.mask, r) : 1.2; this.loud(r / this.mask); this.emit('creak', { x: p.x, z: p.z, r }); this.creaked = (this.creaked || 0) + 1; if (pace) this.squeak(p.x, p.z, r); }
           this.board = board;
           this.noise(p.x, p.z, r); if (pace === 2) this.street(RULES.near.step); this.emit('step', { me: true, r, floor: this.floor(p.x, p.z), pace, soft: this.k.step });
         }
@@ -368,11 +428,11 @@
       if (r) { if (this.plan.rug[c]) return 'rug'; return this.house.rooms[r - 1].floor; }
       if (z > this.house.street.walk[1]) return 'stone';
       for (const p of this.house.paths) if (x > p[0] && x < p[2] && z > p[1] && z < p[3]) return p[4] === 'deck' ? 'deck' : 'stone';
-      return 'grass';
+      return this.house.city ? 'stone' : 'grass';
     }
     stepNoise(pace) {
-      const k = { rug: 0.55, carpet: 0.55, wood: 1, dark: 1, deck: 1.05, concrete: 1.05, tile: 1.15, check: 1.15, bath: 1.15, stone: 1, grass: 0.75 }[this.floor(this.p.x, this.p.z)] || 1;
-      return RULES.noise[pace] * k * this.k.step * (1 + RULES.loadLoud * this.load) * this.mask;
+      const k = { rug: 0.55, carpet: 0.55, wood: 1, dark: 1, deck: 1.05, concrete: 1.05, tile: 1.15, check: 1.15, bath: 1.15, stone: 1, grass: 0.75, terra: 1.15, mint: 1.15, moro: 1.15, mats: 1.05, bay: 1.05, grid: 1.05 }[this.floor(this.p.x, this.p.z)] || 1;
+      return RULES.noise[pace] * k * this.k.step * (1 + RULES.loadLoud * this.load * this.k.haul) * this.mask;
     }
     creak(x, z) { return this.house.creaks.findIndex(c => x > c[0] && x < c[2] && z > c[1] && z < c[3]); }
 
@@ -385,13 +445,14 @@
       };
       const out = !this.plan.inside(p.x, p.z);
       for (const l of this.loot) {
-        if (l.taken || l.safe || Math.abs(l.x - p.x) > 1.3 || Math.abs(l.z - p.z) > 1.3) continue;
+        if (l.taken || l.safe || l.case && !l.case.open && !l.floor || Math.abs(l.x - p.x) > 1.3 || Math.abs(l.z - p.z) > 1.3) continue;
         if (!this.plan.clear(p.x, p.z, l.x, l.z, 2, 2) || this.plan.inside(l.x, l.z) === out) continue; // сквозь закрытое окно не достать
-        const full = this.used + l.size > this.k.bag;
-        add('l' + l.id, 'take', l.x, l.z, 1.25, l.t, { l, y: l.y, off: full ? 'full' : null, noise: l.size > 1 ? 1.6 : 0, bias: full ? 0.35 : 0 });
+        const full = this.used + this.weigh(l) > this.k.bag;
+        add('l' + l.id, 'take', l.x, l.z, 1.25, l.t, { l, y: l.y, off: full ? 'full' : null, noise: l.size > 1 ? 1.6 : 0, bias: (full ? 0.35 : 0) + (l.tossed ? 0.45 : 0) });
       }
+      for (const c of this.cases) if (!c.open && !out && Math.abs(c.x - p.x) < 2.4 && Math.abs(c.z - p.z) < 2.4) { const x = clamp(p.x, c.t.r[0] + 0.15, c.t.r[2] - 0.15), z = clamp(p.z, c.t.r[1] + 0.15, c.t.r[3] - 0.15); if (this.plan.clear(p.x, p.z, x, z, 2, 2)) add('g' + c.id, 'cut', x, z, 1, this.k.cut || 1, { c, y: 1, off: this.k.cut ? null : 'glass', noise: RULES.glass.cut * this.k.hush, bias: 0.05 }); }
       const V = this.vault; if (V && !V.open && this.plan.clear(p.x, p.z, V.x, V.z, 2, 2)) { if (this.code) add('safe', 'safe', V.x, V.z, 1.2, RULES.safe.code, { y: 0.7, noise: 0.9 }); else add('safe', 'crack', V.x, V.z, 1.2, 1e9, { y: 0.7, noise: RULES.safe.work * this.k.hush }); }
-      if (this.jams > 0) for (const q of this.cams) if (this.live(q) && this.plan.clear(p.x, p.z, q.x, q.z, 2, 2.3)) add('j' + q.id, 'jam', q.x, q.z, 1.15, 1.3, { q, y: 1.7, bias: 0.2 });
+      Pass.near(this, add); Patrol.near(this, add); if (this.jams > 0) for (const q of this.cams) if (q.type !== 'bot' && this.live(q) && this.plan.clear(p.x, p.z, q.x, q.z, 2, 2.3)) add('j' + q.id, 'jam', q.x, q.z, 1.15, 1.3, { q, y: 1.7, bias: 0.2 });
       const raise = o => o.sh && o.sh.want && (o.sh.k > 0.12 || !!p.act && p.act.id === 's' + o.id);
       for (const w of this.plan.windows) {
         if (w.small || w.up) continue;
@@ -405,6 +466,7 @@
       for (const d of this.plan.doors) if (raise(d)) add('s' + d.id, 'lift', d.x, d.z, 0.95, this.k.lift, { o: d, y: 1, noise: RULES.shut.noise * this.k.hush }); else if (d.lock && !d.want) {
         const home = d.inner ? this.within(d) : !out;
         if (home) add('d' + d.id, 'unbolt', d.x, d.z, 0.95, 0.6, { d, y: 1, noise: 1.2 });
+        else if (d.card) Pass.door(this, add, d);
         else if (d.inner) { if (this.ring.has(d.id)) add('d' + d.id, 'unlockroom', d.x, d.z, 0.95, 0.7, { d, y: 1, noise: 1 }); else add('d' + d.id, 'pick', d.x, d.z, 0.95, 7 * this.k.pick, { d, y: 1, noise: 1.5 * this.k.hush }); }
         else if (this.key) add('d' + d.id, 'unlock', d.x, d.z, 0.95, 0.7, { d, y: 1, noise: 1 });
         else add('d' + d.id, 'pick', d.x, d.z, 0.95, 6 * this.k.pick, { d, y: 1, noise: 1.3 * this.k.hush });
@@ -424,17 +486,20 @@
       const p = this.p;
       if (g.l && g.l.note) { g.l.taken = true; this.code = true; this.emit('note', { l: g.l }); }
       else if (g.kind === 'safe') this.unseal();
+      else if (g.kind === 'cut') this.crackCase(g.c, 'cut');
       else if (g.l && g.l.opens) { g.l.taken = true; this.ring.add(g.l.opens); this.emit('roomkey', { l: g.l }); }
-      else if (g.l) { g.l.taken = true; p.bag.push(g.l); this.emit('take', { l: g.l }); if (g.l.glow) this.light.set(g.l.glow, false); }
+      else if (g.l) { g.l.taken = true; g.l.tossed = false; p.bag.push(g.l); this.emit('take', { l: g.l }); if (g.l.glow) this.light.set(g.l.glow, false); }
       else if (g.kind === 'pry' || g.kind === 'unlatch') { g.w.open = true; this.emit('window', { w: g.w }); if (this.armed(g.w)) this.beeps = this.beeps.filter(b => b.w !== g.w).concat({ w: g.w, t: RULES.beep.wait, next: 0.15, howl: false, out: !this.plan.inside(p.x, p.z) }); } // out: открыто снаружи, закрывать надо изнутри
       else if (g.kind === 'shutwin') { g.w.open = false; this.emit('window', { w: g.w }); }
       else if (g.kind === 'lift') this.liftShut(g.o);
+      else if (g.kind === 'switch') Patrol.off(this, g.q);
+      else if (g.kind === 'swipe') Pass.take(this, g.f);
       else if (g.kind === 'jam') { const o = g.w || g.q; this.jams--; o.jam = true; this.emit('jam', { x: o.x, z: o.z, w: g.w, q: g.q }); }
       else if (g.kind === 'climb') {
         const w = g.w, h = w.dir === 'h', side = h ? Math.sign(p.z - w.z) : Math.sign(p.x - w.x), at = h ? clamp(p.x, w.from + 0.35, w.to - 0.35) : clamp(p.z, w.from + 0.35, w.to - 0.35);
         const A = h ? { x: at, z: w.z + side * 0.5 } : { x: w.x + side * 0.5, z: at }, B = h ? { x: at, z: w.z - side * 0.62 } : { x: w.x - side * 0.62, z: at };
         p.climb = { o: w, A, B, t: 0, len: 0.85 + this.load * 0.5 }; p.a = Math.atan2(B.x - A.x, B.z - A.z); this.noise(p.x, p.z, 1.8 + this.load); this.loud(1.8 + this.load); this.emit('climb');
-      } else if (g.kind === 'pick' || g.kind === 'unlock' || g.kind === 'unlockroom' || g.kind === 'unbolt') { g.d.lock = false; g.d.mine = !!g.d.inner; g.d.keep = false; this.openDoor(g.d, 1.2, p); this.emit('unlock', { d: g.d }); }
+      } else if (g.kind === 'pick' || g.kind === 'unlock' || g.kind === 'unlockroom' || g.kind === 'unbolt' || g.kind === 'badge' || g.kind === 'clone') { g.d.lock = false; g.d.mine = !!g.d.inner; g.d.keep = false; this.openDoor(g.d, 1.2, p); this.emit('unlock', { d: g.d, how: g.kind }); }
       else if (g.k) { g.k.seen = true; if (g.k.has) { this.key = true; this.emit('key'); } else this.emit('nokey'); }
       else if (g.kind === 'wire') { this.wire = false; this.emit('wire'); }
       else if (g.kind === 'power') { this.power = false; for (const l of this.light.lamps) if (!l.city && !l.fire) this.light.set(l.id, false); this.emit('power', { on: false }); const up = this.folk.filter(f => ['sofa', 'walk', 'idle', 'home', 'look', 'check', 'shut'].includes(f.state)).sort((a, c) => this.gap(a, p) - this.gap(c, p))[0]; if (up) up.dark = 1.2; } // чинить идёт ближайший, кто не спит
@@ -464,13 +529,15 @@
       p.dash = { t: RULES.dash.len, x, z }; p.stun = 0; p.swing = 0; this.emit('dash', { x: p.x, z: p.z });
       const a = foe.atk; if (a && a.k === 'wind' && a.t <= RULES.dash.perfect && d < a.hit.reach + 0.4) { p.power = 2.2; a.dodged = true; this.emit('perfect', { f: foe }); }
     }
+    // Витрина, до которой достаёт кулак: ближняя из тех, что перед вором.
+    pane(a) { const p = this.p; let best = null, bd = RULES.glass.reach; if (!this.plan.inside(p.x, p.z)) return null; for (const c of this.cases) { if (c.open) continue; const cx = clamp(p.x, c.t.r[0] + 0.1, c.t.r[2] - 0.1), cz = clamp(p.z, c.t.r[1] + 0.1, c.t.r[3] - 0.1), d = hyp(cx - p.x, cz - p.z); if (d < bd && Math.abs(turn(Math.atan2(cx - p.x, cz - p.z), a)) < 1.1 && this.plan.clear(p.x, p.z, cx, cz, 2, 2)) { bd = d; best = { c, cx, cz }; } } return best; }
     punch(inp) {
       const p = this.p; let who = null, bd = p.power > 0 ? 3.4 : 1.55, wx = 0, wz = 0; // ответный удар достаёт издалека
       for (const f of this.folk) { if (f.state === 'ko' || f.state === 'sleep') continue; const q = this.pair(p, f); if (!q) continue; const d = hyp(q[2] - q[0], q[3] - q[1]); if (d < bd && this.plan.clear(q[0], q[1], q[2], q[3], 1.2, 1.2)) { bd = d; who = f; wx = q[2] - q[0]; wz = q[3] - q[1]; } }
       if (who && p.power > 0 && bd > 1.05) { const k = (bd - 0.95) / bd; this.plan.shove(p, wx * k, wz * k, 0.26, true); }
       p.cd = RULES.punch; p.swing = 1; p.side = -p.side; p.act = null;
       if (who) p.a = Math.atan2(wx, wz); else if (inp.aim !== undefined && inp.aim !== null) p.a = inp.aim;
-      if (!who) { this.emit('swish'); return; }
+      if (!who) { const c = this.pane(p.a); if (c) { p.a = Math.atan2(c.cx - p.x, c.cz - p.z); this.crackCase(c.c, 'smash'); } else if (!Patrol.clang(this)) this.emit('swish'); return; }
       const f = who, big = p.power > 0, open = f.open > 0 || big;
       f.hp -= big ? RULES.dash.counter : open ? 2 : 1; p.power = 0; this.street(RULES.near.hit); f.hit = 0.16; f.calm = 0; f.combo++;
       const dx = Math.sin(p.a), dz = Math.cos(p.a); f.x += dx * 0.07; f.z += dz * 0.07; this.plan.push(f, 0.26, true);
@@ -519,7 +586,7 @@
     range() { return 3.4 + 4.4 * clamp(this.light.at(this.p.x, this.p.z) * 1.25, 0, 1); } // насколько далеко сейчас видно вора
     eyeline(f) { return f.state === 'sofa' && !f.bed.stand ? 1.25 : 1.6; } // сидя видно ниже, повар у плиты стоит
     awake(f) { return !['sleep', 'ko', 'wake', 'rise'].includes(f.state); }
-    see(f, dt) {
+    see(f, dt) { if (f.state === 'sofa' && f.bed.doze) { f.eye = false; f.sus = Math.max(0, f.sus - dt * 0.4); return false; }
       const p = this.p, torch = f.f.torch && f.state !== 'sofa'; f.view = torch ? Math.max(f.f.torch, this.range()) : this.range(); f.half = torch ? f.f.half : 0.68;
       const q = this.pair(f, p), dx = q ? q[2] - q[0] : 99, dz = q ? q[3] - q[1] : 0, d = hyp(dx, dz); let k = 0;
       if (!p.hidden && p.down <= 0 && d < f.view && this.plan.level(p, f)) {
@@ -557,14 +624,15 @@
       for (const d of this.plan.doors) if (d.trace && d.open === 1 && sees(d.x, d.z, 2.2)) return { kind: 'door', d, x: d.x, z: d.z };
       for (const w of this.plan.windows) if (w.open && !w.own && !w.small && sees(w.x, w.z, 2.2)) return { kind: 'window', w, x: w.x, z: w.z };
       for (const q of this.loot) if (q.big && q.taken && q.size > 1 && !q.missed && !(f.f.own && !(f.bed.use || []).includes(q.k)) && sees(q.hx, q.hz, 2)) return { kind: 'gone', l: q, x: q.hx, z: q.hz };
+      for (const c of this.cases) if (c.open === 'smash' && !c.missed && sees(c.x, c.z, 1.6)) return { kind: 'glass', c, x: c.x, z: c.z };
       const V = this.vault; if (V && V.open && !V.missed && sees(V.x, V.z, 1)) return { kind: 'safe', x: V.x, z: V.z };
       return null;
     }
     onClue(f, c) {
       f.clues++; f.wary = Math.min(2, f.wary + 0.5); f.hear = 0;
-      const mine = !!c.l && c.l === this.lost(f), cop = c.kind === 'safe' || mine && !!c.l.dear; if (mine) { f.robbed = true; f.rush = RULES.rush.time; c.kind = 'mine'; } if (c.kind === 'safe') this.vault.missed = true; // за вскрытый сейф и за самую дорогую вещь сразу звонят в полицию
+      const mine = !!c.l && c.l === this.lost(f), cop = c.kind === 'safe' || c.kind === 'glass' || mine && !!c.l.dear; if (c.c) for (const q of this.cases) if (q.open) q.missed = true; if (mine) { f.robbed = true; f.rush = RULES.rush.time; c.kind = 'mine'; } if (c.kind === 'safe') this.vault.missed = true; // за вскрытый сейф и за самую дорогую вещь сразу звонят в полицию
       if (c.l) for (const q of this.loot) if (q.taken && q.room === c.l.room) q.missed = true;
-      this.emit('clue', { f, kind: c.kind, l: c.l, cop: cop && !this.police, last: f.clues >= 3 });
+      this.emit('clue', { f, kind: c.kind, l: c.l, cop: cop && !this.police, last: f.clues >= 3, warn: f.clues === 2 && !cop && !this.police });
       if ((f.clues >= 3 || cop) && !this.police) { f.last = { x: c.x, z: c.z }; this.toPhone(f); return; }
       const dx = f.x - c.x, dz = f.z - c.z, d = hyp(dx, dz) || 1; f.fixit = c; f.state = 'check'; f.t = 0; f.heard = null; f.jobs = mine ? this.round(f) : this.some(2); f.search = true;
       this.go(f, c.x + dx / d * 0.8, c.z + dz / d * 0.8, this.gait(f, 1.25));
@@ -580,13 +648,14 @@
     robbed(f) { const l = this.lost(f); this.onClue(f, { kind: 'mine', l, x: l.hx, z: l.hz }); }
     goHome(f) {
       if (f.shuts && this.nextShut(f)) return; // отвлёкся на шум, но выходы ещё не закрыты
+      if (this.police) { this.hunt(f); return; } // полиция едет: спать никто не ложится
       if (f.robbed) { f.search = false; if (f.rush > 0) { f.jobs = this.round(f); this.nextJob(f); return; } f.jobs = Object.keys(this.house.spots).map(k => [k === f.spot ? 2 : this.rnd(), k]).sort((a, b) => a[0] - b[0]).map(o => o[1]); this.nextJob(f); return; }
       f.state = 'home'; f.jobs = []; this.go(f, f.bed.out.x, f.bed.out.z, f.f.walk);
     }
 
     ai(f, dt) {
       const p = this.p; f.hit = Math.max(0, f.hit - dt); f.open = Math.max(0, f.open - dt); f.calm = (f.calm || 0) + dt;
-      f.hear = Math.max(0, f.hear - dt * (f.state === 'sleep' ? 0.07 : 0.13));
+      f.hear = Math.max(0, f.hear - dt * (f.state === 'sleep' ? 0.07 : 0.13)); f.stir = Math.max(0, (f.stir || 0) - dt);
       if (f.state !== 'ko' && f.calm > 14 && f.hp < f.f.hp) f.hp = Math.min(f.f.hp, f.hp + dt * 2);
       if (f.stagger > 0) { f.stagger -= dt; f.moving = false; return; }
       const watch = ['sofa', 'walk', 'idle', 'home', 'check', 'look', 'fix', 'shut'].includes(f.state);
@@ -607,7 +676,7 @@
           else if (f.nap <= 0) { f.state = 'wake'; f.t = 2.2; f.why = null; const y = f.bed.yawn || ['kitchen', 'bath']; f.jobs = this.rnd() < 0.5 ? y.slice() : y.slice().reverse(); this.emit('yawn', { f }); }
           break;
         case 'sofa':
-          f.a += turn(f.bed.a * Math.PI / 2, f.a) * Math.min(1, dt * 5); f.nap -= dt;
+          f.a += turn(f.bed.a * Math.PI / 2, f.a) * Math.min(1, dt * 5); f.nap -= dt; if (f.bed.doze) { f.snore -= dt; if (f.snore <= 0) { f.snore = 3; this.emit('snore', { f, x: f.x, z: f.z }); } }
           if (f.hear >= 0.85) { f.state = 'wake'; f.t = 0.6; f.why = f.heard; this.emit('huh', { f }); }
           else if (this.power && this.lost(f)) { f.state = 'wake'; f.t = 0.6; f.why = null; }
           else if (f.nap <= 0) { f.state = 'wake'; f.t = 0.6; f.why = null; f.walks = (f.walks || 0) + 1; f.jobs = f.bed.stroll ? [f.last1 = this.pick(f.bed.stroll.filter(k => k !== f.last1 && !(k === f.bed.late && f.walks < 3)))] : f.bed.trip ? f.bed.trip.slice() : this.some(2); }
@@ -634,7 +703,7 @@
             if (f.state === 'home' && this.lost(f)) this.robbed(f);
             else if (f.state === 'home' && f.bed.walk) { f.state = 'dream'; f.path = null; f.t = 1; f.hear = f.sus = 0; if (f.room) this.lamp({ state: '' }, f.room, false); this.emit('bed', { f }); }
             else if (f.state === 'home') { f.x = f.bed.x; f.z = f.bed.z; f.a = f.bed.a * Math.PI / 2; f.state = f.bed.lie ? 'sleep' : 'sofa'; f.hear = 0; f.moving = false; if (f.bed.lie || this.light.lit(f.bed.glow)) this.lamp({ state: '' }, f.room, false); f.snore = 3; if (f.bed.lie) this.emit('bed', { f }); }
-            else { f.state = 'idle'; const s = this.house.spots[f.spot]; f.t = f.rush > 0 ? 1 + this.rnd() * 0.8 : s && s.long ? 8 + this.rnd() * 4 : f.bed.brisk ? 1 + this.rnd() * 0.8 : 2.6 + this.rnd() * 2; if (s && s.lock && f.f.locks) this.tryLock(f, this.door(s.lock)); }
+            else { f.state = 'idle'; const s = this.house.spots[f.spot]; f.t = f.rush > 0 ? 1 + this.rnd() * 0.8 : s && s.long ? 8 + this.rnd() * 4 : f.bed.brisk ? 1 + this.rnd() * 0.8 : 2.6 + this.rnd() * 2; if (this.police) { f.state = 'look'; f.t = f.gaze = 2.4; f.base = f.face; } if (s && s.lock && f.f.locks) this.tryLock(f, this.door(s.lock)); }
           }
           break;
         case 'check':
@@ -647,11 +716,11 @@
           break;
         case 'look':
           f.t -= dt; f.moving = false; f.a = f.base + Math.sin((f.gaze - f.t) * (f.rush > 0 ? 3.6 : 1.7)) * 1.35;
-          if (f.hear >= 0.45) this.investigate(f, f.heard); else if (f.t <= 0) { if (f.search && f.jobs.length) { if (f.rush > 0 && !f.hunted) { f.hunted = true; this.emit('hunt', { f }); } this.nextJob(f); } else { f.search = false; if (!f.robbed) this.emit('calm', { f }); this.goHome(f); } }
+          if (f.hear >= 0.45) this.investigate(f, f.heard); else if (f.t <= 0) { if (f.search && f.jobs.length) { if (f.rush > 0 && !f.hunted) { f.hunted = true; this.emit('hunt', { f }); } this.nextJob(f); } else { f.search = false; if (!f.robbed && !this.police) this.emit('calm', { f }); this.goHome(f); } }
           break;
         case 'fix':
           if (f.hear >= 0.7 && this.plan.inside(f.x, f.z)) { this.investigate(f, f.heard); f.dark = 6; break; }
-          if (this.follow(f, dt)) { f.t += dt; f.a += turn(this.house.boxes.power.stand.a, f.a) * Math.min(1, dt * 6); if (f.t > 1.8) { f.t = 0; this.power = true; this.emit('power', { on: true }); this.light.set('porch', true); for (const o of this.folk) if (o.bed.glow && !this.lost(o)) this.light.set(o.bed.glow, true); this.goHome(f); } } else f.t = 0;
+          if (this.follow(f, dt)) { f.t += dt; f.a += turn(this.house.boxes.power.stand.a, f.a) * Math.min(1, dt * 6); if (f.t > 1.8) { f.t = 0; this.power = true; this.emit('power', { on: true }); this.light.set('porch', true); for (const o of this.folk) if (o.bed.glow && !this.lost(o)) this.light.set(o.bed.glow, true); this.glow(); this.goHome(f); } } else f.t = 0;
           break;
         case 'chase': this.chase(f, dt); break;
         case 'call':
@@ -686,7 +755,20 @@
       const j = f.jobs.shift(); if (!j) { this.goHome(f); return; }
       const s = this.house.spots[j]; f.spot = j; f.state = 'walk'; f.face = s.a * Math.PI / 2; this.go(f, s.x, s.z, f.f.jog && s.yard ? f.f.jog : this.gait(f));
     }
-    call(f) { const t = RULES.police + this.k.police; this.police = { t, max: t }; this.emit('police', { f }); if (!this.secure(f)) this.sweep(f); }
+    call(f) { const t = RULES.police + this.k.police; this.police = { t, max: t }; this.emit('police', { f }); this.rouse(f); if (!this.secure(f)) this.sweep(f); }
+    // Полиция вызвана: весь дом на ногах до конца ночи. Спящие, сидящие и лунатики встают один за другим, гуляющие сразу начинают обход.
+    rouse(by) {
+      let n = 0; for (const f of this.folk) {
+        if (f === by) continue;
+        if (['sleep', 'sofa', 'dream'].includes(f.state)) { f.t = (f.state === 'sofa' ? 0.6 : 1.4) + 0.5 * n++; f.state = 'wake'; f.why = null; f.jobs = []; f.path = null; f.moving = false; this.emit('up', { f }); }
+        else if (['walk', 'idle', 'home'].includes(f.state)) this.hunt(f);
+      }
+    }
+    // Следующая комната обхода: поближе, давно не осмотренная и не та, куда уже идёт другой.
+    hunt(f) {
+      const S = this.house.spots, seen = this.swept || (this.swept = {}), far = k => this.gap(f, S[k]) + (seen[k] === undefined ? 0 : Math.max(0, 40 - (this.t - seen[k]))) + (k === f.spot ? 60 : 0) + (S[k].yard ? 8 : 0) + (this.folk.some(o => o !== f && o.state === 'walk' && o.spot === k) ? 30 : 0);
+      let best = null, d = Infinity; for (const k in S) { const q = far(k); if (q < d) { d = q; best = k; } } if (!best) return; seen[best] = this.t; const s = S[best]; f.spot = best; f.jobs = []; f.search = false; f.state = 'walk'; f.face = s.a * Math.PI / 2; this.go(f, s.x, s.z, this.gait(f, 1.25));
+    }
     sweep(f) { f.state = 'check'; f.heard = f.last || this.house.mid; f.path = null; f.t = 0; } // искать вора там, где его видели
 
     chase(f, dt) {
@@ -715,21 +797,22 @@
       const p = this.p; p.hp--; p.heal = 0; p.stun = 0.32; p.act = null; this.plan.shove(p, dx * 0.45, dz * 0.45, 0.26, true); this.emit('ouch', { f });
       if (p.hp > 0) return;
       p.down = 3.6; p.vx = p.vz = 0; const n = p.bag.length;
-      p.bag.forEach((l, i) => { const a = i / n * TAU + 0.4, o = { x: p.x + Math.sin(a) * 0.65, z: p.z + Math.cos(a) * 0.65 }; this.plan.push(o, 0.15, true); l.taken = false; l.safe = false; l.t = 0.3; l.floor = true; l.x = o.x; l.z = o.z; l.y = 0.02; l.a = a; });
+      p.bag.forEach((l, i) => { const a = i / n * TAU + 0.4, o = { x: p.x + Math.sin(a) * 0.65, z: p.z + Math.cos(a) * 0.65 }; this.plan.push(o, 0.15, true); l.taken = false; l.safe = false; l.t = 0.3; l.floor = true; l.x = o.x; l.z = o.z; l.y = 0.02 + this.plan.lift(o.x, o.z); l.a = a; });
       p.bag = []; this.emit('down', { n });
     }
-    crowd() { // не проходить сквозь друг друга
+    crowd(dt) { // не проходить сквозь друг друга. Встретились на лестнице или в дверях и упёрлись — через полсекунды протискиваются
       const p = this.p;
       for (const f of this.folk) {
         if (['sleep', 'sofa', 'ko', 'wake'].includes(f.state)) continue;
         const dx = p.x - f.x, dz = p.z - f.z, d = hyp(dx, dz); if (!p.hidden && !p.climb && d < 0.62 && d > 1e-3) { const k = (0.62 - d) / d; p.x += dx * k * 0.5; p.z += dz * k * 0.5; f.x -= dx * k * 0.5; f.z -= dz * k * 0.5; this.plan.push(p, 0.26, true); this.plan.push(f, 0.22, true); }
-        for (const o of this.folk) if (o.id > f.id && !['sleep', 'sofa', 'ko', 'wake'].includes(o.state)) { const ex = o.x - f.x, ez = o.z - f.z, e = hyp(ex, ez); if (e < 0.55 && e > 1e-3) { const k = (0.55 - e) / e * 0.5; o.x += ex * k; o.z += ez * k; f.x -= ex * k; f.z -= ez * k; this.plan.push(o, 0.22, true); this.plan.push(f, 0.22, true); } } // разошлись, но не в стену
+        f.rub = this.folk.some(o => o !== f && hyp(o.x - f.x, o.z - f.z) < 0.6) ? (f.rub || 0) + dt : 0;
+        for (const o of this.folk) if (o.id > f.id && !(f.rub > 0.6 && f.state !== 'chase' && o.state !== 'chase') && !['sleep', 'sofa', 'ko', 'wake'].includes(o.state)) { const ex = o.x - f.x, ez = o.z - f.z, e = hyp(ex, ez); if (e < 0.55 && e > 1e-3) { const k = (0.55 - e) / e * 0.5; o.x += ex * k; o.z += ez * k; f.x -= ex * k; f.z -= ez * k; this.plan.push(o, 0.22, true); this.plan.push(f, 0.22, true); } } // разошлись, но не в стену
       }
     }
     // Итог ночи. Поймали — вся добыча ночи пропадает вместе с трофеем, lost: сколько забрала полиция. Накопленные деньги не трогаем.
     result() {
-      const away = this.phase === 'gone', win = away && this.money >= this.target, got = this.cargo.includes(this.wish), quiet = win && this.stat.noticed === 0 ? Math.round(this.money * RULES.quiet) : 0, wish = away && got ? this.wishPay : 0, fee = win ? Math.round(this.target * RULES.fee / 10) * 10 : 0;
-      return { win, away, money: this.money, quiet, wish, fee, sum: away ? this.money + quiet + wish + fee : 0, lost: away ? 0 : this.money, sold: this.cargo.length, stars: [win, away && got, win && this.stat.noticed === 0 && this.stat.woke === 0], trophy: away && this.cargo.find(l => l.trophy) || null, total: this.total, time: this.t };
+      const away = this.phase === 'gone', win = away && this.money >= this.target, got = this.cargo.includes(this.wish), quiet = win && this.stat.noticed === 0 ? Math.round(this.money * RULES.quiet) : 0, wish = away && got ? (win ? this.wishPay : Math.round(this.wishPay * RULES.half / 10) * 10) : 0, fee = win ? Math.round(this.target * RULES.fee / 10) * 10 : 0, cut = away && !win ? this.money - Math.round(this.money * RULES.half / 10) * 10 : 0;
+      return { win, away, money: this.money, quiet, wish, fee, cut, sum: away ? this.money - cut + quiet + wish + fee : 0, lost: away ? 0 : this.money, sold: this.cargo.length, stars: [win, away && got, win && this.stat.noticed === 0 && this.stat.woke === 0], trophy: away && this.cargo.find(l => l.trophy) || null, total: this.total, time: this.t };
     }
   }
 

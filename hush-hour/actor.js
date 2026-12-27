@@ -4,10 +4,12 @@
   const T = window.THREE, M = window.Models, PI = Math.PI, { lit } = window.Paint, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, k) => a + (b - a) * k, damp = (k, dt) => 1 - Math.exp(-k * dt);
   // ---------- люди в движении ----------
   class Actor {
-    constructor(kind, scene, un = null) { // un — свои сдвиг и освещение этажа; обёртка w ставит человека на его настоящее место
-      const P = window.Paint, was = P.at; P.at = un; this.un = un; this.kind = kind; this.mat = lit({ CHAR: 1 }); P.at = was; this.w = new T.Group(); scene.add(this.w); this.J = M.person(kind, this.mat); this.g = this.J.root; this.g.rotation.order = 'YXZ'; this.w.add(this.g); this.ph = 0; this.fade = 1; this.px = 0; this.pz = 0; this.y = 0; this.rx = 0; this.a = 0; this.v = 0; this.set = {}; this.k = {}; this.seenPos = null;
+    constructor(kind, scene, un = null, tone = 0) { // un — свои сдвиг и освещение этажа; обёртка w ставит человека на его настоящее место
+      const P = window.Paint, was = P.at; P.at = un; this.un = un; this.kind = kind; this.mat = lit({ CHAR: 1 }); if (window.Rich.on) { this.skin = window.Rich.mat({ CHAR: 1 }, {}, 1); Object.assign(this.skin.userData.u, { uFade: this.mat.userData.u.uFade, uFlash: this.mat.userData.u.uFlash }); } P.at = was; this.w = new T.Group(); scene.add(this.w); this.J = M.person(kind, this.mat, this.skin, tone); this.g = this.J.root; this.g.rotation.order = 'YXZ'; this.w.add(this.g); this.ph = 0; this.fade = 1; this.px = 0; this.pz = 0; this.y = 0; this.rx = 0; this.a = 0; this.v = 0; this.set = {}; this.k = {}; this.seenPos = null;
     }
     // s: x z a speed crouch run lie sit swing side wind rest dial guard climb y load pose
+    // Карточка на шнурке у пояса сзади: видно, у кого её можно стащить.
+    tag(c) { const k = c === 'gold' ? 0xffb52e : 0x2f8fff, W = this.J.P.w || 1, b = M.make().box(0.07, 0.05, 0.03, 0xaeb8c4, { y: 0.02, r: 0.008 }).cyl(0.01, 0.01, 0.06, 8, 0x23262f, { y: -0.02 }).box(0.22, 0.29, 0.018, k, { y: -0.19, r: 0.016, glow: 0.5 }).box(0.17, 0.1, 0.024, 0xf4f1ea, { y: -0.24, r: 0.008, glow: 0.12 }).box(0.06, 0.065, 0.027, 0x3a4256, { x: -0.04, y: -0.24, r: 0.006 }).box(0.17, 0.035, 0.024, 0xf4f1ea, { y: -0.115, r: 0.006, glow: 0.12 }), g = new T.Group(); g.position.set(-0.2 * W, 0.04, -0.155 * W); g.rotation.set(0.16, 0.9, 0, 'YXZ'); g.add(new T.Mesh(b.build(), this.mat)); this.J.hips.add(g); this.pass = g; }
     update(s, dt) {
       const J = this.J, P = J.P, fast = damp(14, dt), jump = this.seenPos && Math.hypot(s.x - this.seenPos.x, s.z - this.seenPos.z) > 0.6;
       if (!this.seenPos) { this.px = s.x; this.pz = s.z; this.a = s.a; }
@@ -30,6 +32,7 @@
       else if (pose === 'cards') { const e = Math.max(0, Math.sin(t * 2.3)); q.lean = 0.08; q.aL = -0.9; q.fL = -1.05 + 0.04 * Math.sin(t * 1.7); q.zL = 0.0; q.aR = mix(-0.75, -1.15, e); q.fR = mix(-1.35, -0.45, e); q.zR = mix(0.1, -0.12, e); q.hx = 0.12 + 0.05 * e; }
       else if (pose === 'fix') { const e = Math.sin(t * 5.4); q.lean = 0.16; q.aL = -0.95; q.fL = -0.85; q.zL = -0.05; q.aR = -1.0 + 0.08 * e; q.fR = -0.75 - 0.12 * e; q.zR = 0.06 + 0.06 * e; q.hx = 0.2; }
       else if (pose === 'guard') { const e = Math.max(0, Math.sin(t * 0.55)) ** 6; q.aL = -0.2; q.fL = -0.4; q.aR = mix(-0.55, -1.3, e); q.fR = mix(-1.05, -2.15, e); q.zR = mix(-0.12, 0.12, e); q.roll = 0.03 * Math.sin(t * 0.8); q.hx = 0.04 * e; } // стоит на посту с пончиком
+      else if (pose === 'doze') { const e = Math.sin(t * 1.3); q.lean = -0.1 + 0.015 * e; q.aL = -0.5; q.fL = -1.55; q.zL = -0.12; q.aR = -0.42; q.fR = -1.6; q.zR = 0.12; q.hx = 0.62 + 0.05 * e; q.roll = 0.05; } // спит сидя, руки на животе
       else if (pose === 'polish') { const e = Math.sin(t * 8), k = Math.sin(t * 0.7); q.lean = 0.12; q.aR = -1.5 + 0.14 * e + 0.15 * k; q.fR = -0.45; q.zR = 0.02 + 0.2 * Math.sin(t * 8 + 1.6); q.aL = 0.5; q.fL = -1.0; q.zL = 0.0; q.twist = 0.08 * k; q.hx = 0.05; }
       else if (pose === 'radio') { q.aL = -0.85; q.fL = -2.3; q.zL = 0.28; q.aR = -0.15 + 0.1 * Math.sin(t * 6); q.fR = -0.6; q.zR = -0.3; q.hx = 0.12; } // докладывает в рацию
       if (s.dream) { q.aL = -1.5 + 0.07 * Math.sin(t * 1.7); q.aR = -1.5 + 0.07 * Math.sin(t * 1.7 + 1.2); q.fL = q.fR = -0.08; q.zL = 0.1; q.zR = -0.1; q.roll = 0.06 * Math.sin(this.ph * 0.5 + t * 0.9); q.hx = 0.12; q.lean = 0.02; }
