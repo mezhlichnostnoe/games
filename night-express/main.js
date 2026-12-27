@@ -586,6 +586,8 @@ lvl = Meta.level; bestWas = Meta.save.best[Meta.index] || 0;
 S = { night: 1, grit: Meta.hullGrit, gunGrit: Meta.gunGrit, loc: lvl.home, earned: 0, hurtBoss: 0, hurtFoes: 0, why: {}, skip: false, skipT: 0, bolts: [], hard: false, riders: [], trips: null, finds: null, findNight: 0, fresh: Meta.index === 0 && !(Meta.save.best[0] > 1), cars: [], up: { wagon: 0, armor: 0, rifle: 0 }, paid: {}, hull: 1, max: 1, coal: 2 + lv('tender'), scrap: lv('stash') * 6, need: coalNeed(1), noise: 0, horde: false, spawnT: 5, kills: 0, search: null, hint: '', chase: 0, delivered: 0, boss: null };
 Object.defineProperty(S, 'wagons', { get() { return this.cars.length; }, set(n) { while (this.cars.length < n) if (cars.add('plain', 1, 0) < 0) break; this.cars.length = min(this.cars.length, n); } });
 cars.reset(); shop.reset(); nights.reset(); dawn = 0; train.x = 0; train.v = 14; train.slide.fill(0); yard.reset();
+ 
+S.pageNight = journal.roll();
 placeTown(TOWN_AT); showArmor(0);
 for (let i = 0; i < SLOTS.length; i++) setModule(i);
 const arms = lv('arsenal');
@@ -593,6 +595,9 @@ setModule(0, 'gun', arms > 2 ? 2 : 1); setModule(3, 'mortar', arms > 2 ? 2 : 1);
 Object.assign(hero, { hp: 5, pack: [], safe: 0, vx: 0, vz: 0 });
 for (const b of belts) b.update(train.x - 10, true);
 wearSkins(); wearGear(); hangTrophies(); hint('');
+}
+function placePage() {
+journal.plan((x, z) => !finds.near(x, z, 3.5) && HOUSES.every(h => abs(h.x - x) > h.obj.def.size[0] / 2 + 0.9 || abs(h.z - z) > h.obj.def.size[1] / 2 + 0.9) && [...barrels.filter(b => b.whole), ...clutter].every(c => hypot(c.x - x, c.z - z) > 1.9));
 }
 function placeTown(x, find) {
 aids.bare();
@@ -603,7 +608,7 @@ finds.plan(find);
 const clear = (x, z, r) => !finds.near(x, z, r + 2.6) && HOUSES.every(h => abs(h.x - x) > 4 + r || abs(h.z - z) > 3 + r);
 for (const f of fences) f.visible = clear(f.position.x, f.position.z, 1.6);
 for (const b of barrels) b.obj.visible = b.whole = clear(b.x, b.z, 0.8);
-journal.plan((x, z) => !finds.near(x, z, 3.5) && HOUSES.every(h => abs(h.x - x) > h.obj.def.size[0] / 2 + 0.9 || abs(h.z - z) > h.obj.def.size[1] / 2 + 0.9) && [...barrels.filter(b => b.whole), ...clutter].every(c => hypot(c.x - x, c.z - z) > 1.9));
+placePage();
 for (const c of clutter) c.obj.visible = clear(c.x, c.z, 1.2) && (c.n !== 'grave' || ['swamp', 'dead'].includes(S.loc));
 }
  
@@ -612,9 +617,11 @@ const extra = () => clamp(S.coal - S.need, 0, STOKE.max), secs = n => (n * STOKE
 const coalNeed = n => min(13, 7 + n + (Meta.index ? 1 : 0));
  
 function nextNight() {
+ 
+if (S.night === S.pageNight && !S.page && !journal.spot) S.pageNight++;
 S.coal = 2 + lv('tender') + S.riders.filter(r => r.role === 'stoker').length + (cars.has('coal') ? 3 : 0); S.hard = false; S.night++; S.need = coalNeed(S.night); nights.plan();
 cars.heal(0.06);
-S.skip = false; S.pageNight = journal.roll(); S.boss = null; S.bossDead = 0; S.rite = false; $('noise').style.opacity = 0;
+S.skip = false; S.boss = null; S.bossDead = 0; S.rite = false; $('noise').style.opacity = 0;
 go('drive');
 }
  
@@ -640,7 +647,7 @@ if (window.Host) Host.tell('score', Meta.save.sum);
 const why = toll(), grit = won ? null : Meta.lost();
 $('pTitle').textContent = won ? L('Экспресс прорвался!', 'The Express made it!') : L('Мгла догнала поезд', 'Darkness caught up with you');
 const twice = S.boss && S.boss.risen;
-const lines = [won ? (twice ? L(`${bossName()} повержен навсегда, впереди солнце.`, `${bossName()} is down for good. Dawn is here!`) : L(`${bossName()} повержен, впереди солнце.`, `${bossName()} has fallen. Dawn is here!`)) : nightOf(S.night) + '.' + (better && S.night > 1 ? L(' Новый рекорд!', ' New record!') : '')];
+const lines = [won ? (twice ? L(`${bossName()} повержен. Ты дома.`, `${bossName()} has fallen. You’re home.`) : L(`${bossName()} повержен, впереди солнце.`, `${bossName()} has fallen. Dawn is here!`)) : nightOf(S.night) + '.' + (better && S.night > 1 ? L(' Новый рекорд!', ' New record!') : '')];
 const more = [], tip = (name, text, kind = '') => more.push(`<div class="tip ${kind}"><b>${name}</b> ${text}</div>`);
 if (!won && S.boss) { const left = Math.max(1, Math.ceil(S.boss.hp / S.boss.full * 100)); more.push(`<div class="meter foe"><i style="width:${left}%"></i><span>${twice ? L(`${lord().name} после врат: ${left}%`, `${lord().name} after the gates: ${left}%`) : `${lord().name}: ${left}%`}</span></div>`); }
 if (!won && why.length) {
@@ -680,7 +687,10 @@ function depart() { reset(); train.v = 0; go('drive'); play('horn'); if (held) a
 const brew = () => { if (look && window.Wild) Wild.brew(() => mode === 'menu', t => renderer.initTexture(t)); };  
 const restart = () => fade(depart);
 const toMenu = depot => fade(() => { paused = false; syncSound(); reset(); go('menu'); Meta.openDepot(depot); brew(); });
-  const loadPages = () => bring('pages.js').then(() => journal.mark());
+  const loadPages = () => bring('pages.js').then(() => {
+journal.mark();
+if (['drive', 'arrive', 'raid'].includes(mode) && !journal.spot) placePage();
+});
 function go(next) {
 mode = next; modeT = 0; if (next !== 'drive') lurk.unwatch();
 document.body.classList.toggle('menu', next === 'menu'); document.body.classList.toggle('town', next === 'raid'); document.body.classList.toggle('over', next === 'end' || next === 'lost'); document.body.classList.toggle('lost', next === 'lost');
@@ -1133,7 +1143,7 @@ const ready = S.coal >= S.need, fromCab = hypot(townX + cabRing.position.x - her
 if (fromCab > 2.6) S.away = true;
 cabRing.visible = !lightPorch(ready, dt, fromCab < 5) && ready; cabRing.scale.setScalar(1 + sin(clock * 5) * 0.06);
 if (ready && atCab && !hero.pack.length) { S.board = (S.board || 0) + dt; if (finds.lonely()) tag('lonely', L('Без спутника? ', 'Leave them behind? ') + Math.ceil(3 - S.board), hero.x, 3.6, hero.z, '#ff8a7a'); if (S.board > (finds.lonely() ? 3 : 0.55)) return go('chase'); } else S.board = 0;  
-const carry = hero.pack.length; aids.pack(hero);
+const carry = hero.pack.length;
 const buy = !S.horde && !shop.near && SHOP.some(p => p.id !== 'fix' && priceOf(p) && S.scrap >= priceOf(p) - (S.paid[p.id] || 0)), craft = shop.hint();
 hint(S.horde && !ready ? L('Орда рядом! Неси уголь к поезду', 'The horde is close! Bring coal to the train')
 : tale ? tale
@@ -1583,8 +1593,11 @@ $('skip').onclick = skipRoad; $('way0').onclick = () => pickFork(0); $('way1').o
 document.documentElement.lang = EN ? 'en' : 'ru'; document.title = L('Ночной экспресс', 'Night Express');
 $('title').innerHTML = L('<h1>НОЧНОЙ<span>ЭКСПРЕСС</span></h1>', '<h1>NIGHT<span>EXPRESS</span></h1>');
 for (const [id, str] of [['go', L('В путь', 'All aboard')], ['skip', L('Пропустить за рекламу', 'Watch an ad to skip')], ['tHull', L('Поезд', 'Train')], ['tCoal', L('Уголь', 'Coal')], ['tScrap', L('Детали', 'Scrap')], ['tNight', L('Ночь', 'Night')]]) $(id).textContent = str;
+$('help').setAttribute('aria-label', L('Как играть', 'How to play'));
+$('mute').setAttribute('aria-label', L('Звук', 'Sound'));
+$('pause').setAttribute('aria-label', L('Пауза', 'Pause'));
 $('pause').onclick = () => setPause(true);
-const setMuted = off => { muted = off; snd('setMuted', off); $('mute').classList.toggle('off', off); };
+const setMuted = off => { muted = off; snd('setMuted', off); $('mute').classList.toggle('off', off); $('mute').setAttribute('aria-pressed', String(!off)); };
 $('mute').onclick = () => { snd('unlock'); setMuted(!muted); Meta.mute(muted); if (window.Host) Host.tell('mute', muted); };
 if (window.Host) { Host.hold = on => { held = on; if (on) away(); syncSound(); }; Host.change = syncSound; Host.sound = () => setMuted(Host.muted); Host.merged = Meta.adopt; if (Host.held) Host.hold(true); }
 setMuted(!!Meta.save.mute || !!(window.Host && Host.muted));
@@ -1761,14 +1774,40 @@ const tags = {}, rows = []; let taught = -9;
 function tag(id, str, x, y, z, color = '#fff', at, look) {  
 const t = tags[id] || (tags[id] = { el: document.body.appendChild(Object.assign(document.createElement('div'), { className: 'ui tag' })) });
 const p = at ? { ...at, ok: true } : toScreen(x, y, z);
-if (t.str !== str) { t.str = str; if (look && look.html) t.el.innerHTML = look.html; else t.el.textContent = str; t.half = look && look.half || max(...str.split('\n').map(s => s.length)) * 4.2 + 6; }
+if (t.str !== str) { t.str = str; if (look && look.html) t.el.innerHTML = look.html; else t.el.textContent = str; const lines = str.split('\n'); t.half = look && look.half || max(...lines.map(s => s.length)) * 4.8 + 6; t.hh = id === 'bale' ? 15 : lines.length * 9; }
 if (look && look.name && t.name !== look.name) { t.name = look.name; t.el.className = 'ui tag ' + look.name; }
  
 t.on = p.ok && p.x > -20 && p.x < innerWidth + 20 && p.y > 8 && p.y < innerHeight - (innerHeight < 500 ? 62 : 92);
 p.x = clamp(p.x, t.half, innerWidth - t.half);
 if (mode === 'raid') { const low = innerHeight < 520; if (at) { if (p.x - t.half < 190 && p.y < (low ? 122 : 146)) p.y = low ? 122 : 146; } else if (p.y < 48 || (p.y < (low ? 104 : 128) && p.x - t.half < (low ? 190 : innerWidth < 500 ? 172 : 250)) || (p.y < (low ? 114 : 122) && abs(p.x - innerWidth / 2) < 160 + t.half)) t.on = false; if (underBig(p.x, p.y, t.half)) t.on = false; } else if (id === 'teach') taught = clock; else if (underBig(p.x, p.y, t.half)) t.on = false;  
  
-if (t.on && str.includes('\n')) { for (let i = 0; i < rows.length; i++) { const r = rows[i]; if (abs(r.x - p.x) < r.half + t.half - 8 && abs(r.y - p.y) < 36) { p.y = r.y - 37; i = -1; } } rows.push({ x: p.x, y: p.y, half: t.half }); }
+if (t.on && mode === 'raid') {
+const y0 = p.y, low = innerHeight < 520;
+const top = max(48, p.x - t.half < (low ? 190 : innerWidth < 500 ? 172 : 250) ? (low ? 104 : 128) : 0,
+abs(p.x - innerWidth / 2) < 160 + t.half ? (low ? 114 : 122) : 0);
+const bottom = innerHeight - (low ? 62 : 92);
+let up = y0, down = y0;
+ 
+for (let i = 0; i < rows.length; i++) {
+const r = rows[i], gap = r.hh + t.hh + 4;
+if (abs(r.x - p.x) >= r.half + t.half + 3) continue;
+if (abs(r.y - up) < gap) { up = r.y - gap - 0.5; i = -1; }
+if (abs(r.y - down) < gap) { down = r.y + gap + 0.5; i = -1; }
+}
+const fits = y => y >= top + t.hh && y <= bottom && abs(y - y0) < 88 &&
+!underBig(p.x, y - t.hh, t.half) && !underBig(p.x, y + t.hh, t.half);
+const above = fits(up), below = fits(down);
+if (above || below) {
+p.y = above && (!below || y0 - up <= down - y0) ? up : down;
+rows.push({ x: p.x, y: p.y, half: t.half, hh: t.hh });
+} else t.on = false;
+} else if (t.on && str.includes('\n')) {
+for (let i = 0; i < rows.length; i++) {
+const r = rows[i];
+if (abs(r.x - p.x) < r.half + t.half - 8 && abs(r.y - p.y) < 36) { p.y = r.y - 37; i = -1; }
+}
+rows.push({ x: p.x, y: p.y, half: t.half });
+}
 t.look = `${put2d(p.x, p.y)};color:${color}`;
 }
 const INSIDE = { coal: L('Уголь', 'Coal'), shop: L('Детали', 'Scrap'), forge: L('Оружие', 'Weapons'), depot: L('Оружие', 'Weapons') };  
@@ -1784,6 +1823,7 @@ if (on && hp < old) { me.classList.remove('hit'); void me.offsetWidth; me.classL
 }
 function drawTags(dt) {
 if (mode === 'raid' && !(rescue && rescue.on())) {
+aids.pack(hero);  
 shop.tags(dt);
 for (const h of HOUSES) if (h.n) tag(h.id, (Meta.save.won[0] ? '' : INSIDE[h.id] + ' ') + '×' + h.n, townX + h.dx, 5.3, h.dz - 0.4, '#ffd48a');
 }

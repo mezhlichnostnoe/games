@@ -81,17 +81,23 @@ on = true; at = -1; t = 0; asked = 0; clear(); if (!sets) sets = build(); $('lea
 const box = sets.house.children[0].children[0].geometry; if (!box.boundingBox) box.computeBoundingBox(); sets.window = has('towel_house') ? Arts.still('towel_house').points.window : [0.9, 2.1, box.boundingBox.max.z + 0.05]; next();
 }
 function next() { at++; t = 0; told = {}; const s = SHOTS[at]; if (!s) return end(); $('black').style.opacity = 0; s.start(); g.cut(); }
+function showSkip(visible) {
+const button = $('leave');
+if (button.disabled === !visible) return;
+button.disabled = !visible;
+button.classList.toggle('on', visible);
+}
 function step(dt) {
-if (!on) return; t += dt; asked = max(0, asked - dt); $('leave').classList.toggle('on', asked > 0); const s = SHOTS[at]; s.step(dt);
+if (!on) return; t += dt; asked = max(0, asked - dt); showSkip(asked > 0); const s = SHOTS[at]; s.step(dt);
 if (t > s.len - 0.32) $('black').style.opacity = 1; if (t > s.len) next();
 }
-function tidy() { on = false; g.floor(-1e6); if (sets) for (const k of ['halt', 'house', 'specs', 'step']) sets[k].visible = false; $('tale').classList.remove('on'); $('leave').classList.remove('on'); }
+function tidy() { on = false; g.floor(-1e6); if (sets) for (const k of ['halt', 'house', 'specs', 'step']) sets[k].visible = false; $('tale').classList.remove('on'); showSkip(false); }
 function end() {
 tidy(); trip.end(); B = null; $('black').style.opacity = 0; g.cut(); done();
 }
  
 const tap = () => { if (on) asked = 2.6; }; $('leave').onclick = () => { if (!on) return; play('click'); end(); };
-addEventListener('keydown', e => { if (!on || g.still()) return; if (e.code === 'Space' || e.code === 'Enter') { if (asked > 0) end(); else tap(); } });
+addEventListener('keydown', e => { if (!on || g.still()) return; if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); if (e.repeat) return; if (asked > 0) end(); else tap(); } });
  
 const reset = () => { if (on) tidy(); };
 return { start, step, tap, reset, view: () => SHOTS[max(0, at)].view(), SHOTS, jump: i => { at = i - 1; next(); }, get on() { return on; }, get at() { return at; }, get P() { return P; }, get t() { return t; },
