@@ -146,12 +146,18 @@ const landGLSL=(()=>{
  float roadD(vec2 p){vec2 a=abs(p),b=min(a,abs(a-348.));return min(b.x,b.y);}
  `
 })()
+// Высота земли в точке, как в сетке земли (клетка 6 м, два треугольника)
+const heightGLSL=`uniform highp sampler2D uH;
+ float gy(vec2 p){vec2 q=clamp((p+720.)/6.,vec2(0.),vec2(239.99));ivec2 i=ivec2(floor(q));vec2 f=fract(q);
+  float a=texelFetch(uH,i,0).r,b=texelFetch(uH,i+ivec2(1,0),0).r,c=texelFetch(uH,i+ivec2(0,1),0).r,d=texelFetch(uH,i+ivec2(1,1),0).r;
+  return f.x+f.y<=1.?a*(1.-f.x-f.y)+b*f.x+c*f.y:d*(f.x+f.y-1.)+b*(1.-f.y)+c*(1.-f.x);}
+`
 function groundMaterial(){
  let m=new T.MeshStandardMaterial({roughness:1,envMapIntensity:.5})
  m.onBeforeCompile=s=>{
-  s.uniforms.uNoise={value:Gfx.noise};s.uniforms.uGravel={value:Gfx.gravel};s.uniforms.uGlint=Gfx.share.glint
+  s.uniforms.uNoise={value:Gfx.noise};s.uniforms.uGravel={value:Gfx.gravel};s.uniforms.uGlint=Gfx.share.glint;s.uniforms.uZone=Gfx.share.zone;s.uniforms.uTime=Gfx.share.time
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vG;').replace('#include <begin_vertex>','#include <begin_vertex>\nvG=(modelMatrix*vec4(position,1.)).xyz;')
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vG;float gRough,gH,gWet;\n'+landGLSL+'uniform sampler2D uGravel;uniform float uGlint;vec4 gG;float gK;vec2 gCr=vec2(0.);\n')
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vG;float gRough,gH,gWet;\n'+landGLSL+'uniform sampler2D uGravel;uniform float uGlint,uTime;uniform vec3 uZone;vec4 gG;float gK;vec2 gCr=vec2(0.);\n')
   .replace('#include <color_fragment>',`
    vec2 p=vG.xz;float far=length(vViewPosition);
    vec4 n1=texture2D(uNoise,p*.0063),n2=texture2D(uNoise,p*.047),n3=texture2D(uNoise,p*.31),n4=texture2D(uNoise,p*1.13);
@@ -193,6 +199,15 @@ function groundMaterial(){
    gCr=normalize(cp+vec2(.001))*cy*(smoothstep(.25,.75,cd)*(1.-smoothstep(.85,1.05,cd))*-1.05+smoothstep(1.,1.15,cd)*(1.-smoothstep(1.2,1.9,cd))*.55);
    float wet=max(road*smoothstep(.52,.66,n2.b*.62+rut*.34+n1.r*.12),max(cy*(1.-smoothstep(.36,.46,cd)),(1.-road)*.9*smoothstep(.735,.775,n2.b*.7+n1.g*.3)));
    gRough=mix(.80,.62,road);c*=1.-.45*wet;gRough=mix(gRough,.07,wet*smoothstep(.3,.7,max(rut,max(hole,1.-road))));gWet=wet;gK*=1.-wet;
+   // Пожар: за границей круга всё выгорело, у кромки тлеет, рядом земля подсвечена огнём
+   float zd=length(p-uZone.xy)-uZone.z;
+   if(zd>-34.){
+    float ash=smoothstep(-1.5,3.5,zd+(n3.r-.5)*7.);vec4 n5=texture2D(uNoise,p*3.1);
+    c=mix(c,vec3(.0165,.0150,.0140)*(.45+1.1*gG.a)*(.7+.7*n3.r)+vec3(.030,.029,.028)*smoothstep(.50,.80,n2.g)*gG.a,ash*.95);gRough=mix(gRough,.97,ash);gWet*=1.-ash;
+    float e=smoothstep(.60,.80,n5.g*.45+n4.r*.6)*smoothstep(.42,.66,n2.r*.6+n3.g*.45)*exp(-max(zd,0.)*.055)*ash;
+    totalEmissiveRadiance+=vec3(2.6,.36,.03)*e*(.5+.5*sin(uTime*2.1+n2.r*70.));
+    totalEmissiveRadiance+=(c+.010)*vec3(3.7,1.12,.20)*exp(-abs(zd)*.14)*(.82+.18*sin(uTime*11.+n1.g*50.)*sin(uTime*7.+p.x*.3));
+   }
    diffuseColor.rgb*=c;`)
   .replace('#include <roughnessmap_fragment>','float roughnessFactor=gRough;')
   // Без теней низкое солнце бликовало в лужах и на мокрой дороге сквозь дома: яркость прямого блика ограничена, отражение неба остаётся
@@ -433,17 +448,14 @@ function grassField(){
  let count=15000,o=new Float32Array(count*4);for(let i=0;i<o.length;i++)o[i]=R()
  g.setAttribute('off',new T.InstancedBufferAttribute(o,4));g.instanceCount=count
  let m=new T.MeshLambertMaterial({side:T.DoubleSide,color:0xffffff})
- m.userData={cam:{value:new T.Vector2()},press:{value:Array.from({length:6},()=>new T.Vector3(1e5,1e5,0))}}
+ m.userData={cam:{value:new T.Vector2()},span:{value:GRASS*2},press:{value:Array.from({length:6},()=>new T.Vector3(1e5,1e5,0))}}
  m.onBeforeCompile=s=>{
-  Object.assign(s.uniforms,{uNoise:{value:Gfx.noise},uH:{value:heightTex},uCam:m.userData.cam,uPress:m.userData.press,uTime:Gfx.share.time})
+  Object.assign(s.uniforms,{uNoise:{value:Gfx.noise},uH:{value:heightTex},uCam:m.userData.cam,uSpan:m.userData.span,uPress:m.userData.press,uTime:Gfx.share.time,uZone:Gfx.share.zone})
   s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
-   attribute vec4 off;uniform highp sampler2D uH;uniform vec2 uCam;uniform vec3 uPress[6];uniform float uTime;varying vec3 vGr;
-   ${landGLSL}
-   float gy(vec2 p){vec2 q=clamp((p+720.)/6.,vec2(0.),vec2(239.99));ivec2 i=ivec2(floor(q));vec2 f=fract(q);
-    float a=texelFetch(uH,i,0).r,b=texelFetch(uH,i+ivec2(1,0),0).r,c=texelFetch(uH,i+ivec2(0,1),0).r,d=texelFetch(uH,i+ivec2(1,1),0).r;
-    return f.x+f.y<=1.?a*(1.-f.x-f.y)+b*f.x+c*f.y:d*(f.x+f.y-1.)+b*(1.-f.y)+c*(1.-f.x);}`)
+   attribute vec4 off;uniform vec2 uCam;uniform vec3 uPress[6],uZone;uniform float uTime,uSpan;varying vec3 vGr;
+   ${landGLSL}${heightGLSL}`)
   .replace('#include <begin_vertex>',`
-   float S=${(GRASS*2).toFixed(1)};vec2 c=mod(off.xy*S-uCam,S)-S*.5+uCam;
+   float S=uSpan;vec2 c=mod(off.xy*S-uCam,S)-S*.5+uCam;
    vec4 n1=texture2D(uNoise,c*.0063),n2=texture2D(uNoise,c*.047);
    int id=cropId(c+(n2.rg-.5)*7.);float hub=smoothstep(150.,104.,hubD(c)+(n1.g-.5)*46.);
    float k=mix(cropH(id),.8,hub);float rd=roadD(c)+(n2.r-.5)*3.2;
@@ -452,7 +464,7 @@ function grassField(){
    vec3 cw=crater(c);if(cw.z>.1)k*=smoothstep(1.05,2.1,length(cw.xy)/cw.z);
    k*=1.-smoothstep(S*.36,S*.5,length(c-uCam));
    for(int i=0;i<6;i++)k*=mix(.16,1.,smoothstep(2.6,4.,length(c-uPress[i].xy)));
-   if(max(abs(c.x),abs(c.y))>718.)k=0.;
+   if(max(abs(c.x),abs(c.y))>718.)k=0.;k*=1.-smoothstep(-2.5,1.5,length(c-uZone.xy)-uZone.z);
    float a=off.w*6.283;mat2 rot=mat2(cos(a),-sin(a),sin(a),cos(a));
    vec3 transformed=vec3(rot*position.xz*(.7+.3*min(k,1.)),position.y*k*.62).xzy;
    float wv=sin(uTime*1.7+c.x*.16+c.y*.11)*.5+sin(uTime*3.1+c.x*.7)*.18;
@@ -468,7 +480,7 @@ function grassField(){
 }
 function updateGrass(cam,t,near){
  if(!grassMesh)return
- let f=new T.Vector3(0,0,-1).applyQuaternion(cam.quaternion),k=GRASS*.62/max(.2,hypot(f.x,f.z)),u=grassMesh.material.userData
+ let f=new T.Vector3(0,0,-1).applyQuaternion(cam.quaternion),u=grassMesh.material.userData,half=quality?GRASS:GRASS*.5,k=half*.62/max(.2,hypot(f.x,f.z));u.span.value=half*2
  u.cam.value.set(cam.position.x+f.x*k,cam.position.z+f.z*k)
  let l=[t,...near.filter(a=>a!==t)];for(let i=0;i<6;i++)l[i]?u.press.value[i].set(l[i].x,l[i].z,0):u.press.value[i].set(1e5,1e5,0)
 }

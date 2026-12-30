@@ -159,7 +159,7 @@ function drawReview(s, index = -1) {
   }
   const ring = (p, r) => c.arc(pixel(p.x), pixel(p.z), r, 0, TAU)
   const dot = (p, r, col) => {c.beginPath(); ring(p, r); c.fillStyle = col; c.fill(); c.strokeStyle = '#1c140a'; c.lineWidth = 2.5; c.stroke()}
-  pencil('#31566e', 3.4, () => ring(j.end.zone, j.end.zone.r / 2.25))
+  pencil('#c23c16', 3.4, () => ring(j.end.zone, j.end.zone.r / 2.25))
   pencil('#9c2f1c', 4.2, () => {for (let p of j.points) c.lineTo(pixel(p.x), pixel(p.z))})
   dot(j.points[0], 8, mint)
   for (let e of j.events) if (!['hit', 'hurt'].includes(e.type)) dot(e, 6.5, eventColor[e.type])

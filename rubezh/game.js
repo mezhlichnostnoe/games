@@ -369,7 +369,45 @@ function act(action) {
   if (action === 'quit') panel('quit')
 
 }
+// Последняя сцена: свою гибель или последний взрыв досматриваем, бой за кадром ещё идёт, потом выходят итоги. Нажатие торопит
+const epilogueTime = 2.8
+function epilogue() {
+  let t = state.tanks[0], win = state.winner === t, by = t.loss?.by
+  state.after = epilogueTime
+  overlay.classList.add('after')
+  overlay.insertAdjacentHTML('afterbegin', '<div class="verdict' + (win ? ' win' : '') + '"><b>' + (state.demo ? L.demoEnd : win ? L.victory : by === L.zone ? L.burntOut : L.knockedOut) + '</b>' + (win || state.demo || !t.loss ? '' : '<span>' + L.rank + t.loss.rank + L.outOf + (by === L.zone ? '' : '  ·  ' + by) + '</span>') + '</div>')
+}
+function finishEpilogue() {
+  if (!(state?.after > 0)) return false
+  if (state.after > epilogueTime - .8) return true // в момент гибели игрок ещё жмёт на спуск
+  state.after = 0
+  overlay.classList.remove('after')
+  overlay.querySelector('.verdict')?.remove()
+  return true
+}
+function playEpilogue(dt) { // время чуть замедлено; если бой окончен, стоит всё, кроме взрывов
+  let slow = dt * .62
+  if ((state.after -= dt) <= 0) {
+    state.after = .001;
+    finishEpilogue();
+    return
+  }
+  if (!state.finished) {
+    acc += slow
+    while (acc >= rules.step) {
+      rememberPoses(state);
+      step(state, {});
+      acc -= rules.step
+    }
+  } else {
+    state.tail = (state.tail || 0) + slow
+    for (let list of [state.fx, state.clouds])
+      for (let i = list.length - 1; i >= 0; i--)
+        if ((list[i].life -= slow) <= 0) list.splice(i, 1)
+  }
+}
 overlay.onclick = e => {
+  if (finishEpilogue()) return
   let b = e.target.closest('button');
   if (b) act(b.dataset.action)
 }
@@ -382,6 +420,7 @@ function pause() {
 }
 window.addEventListener('keydown', e => {
   if(!state||Platform.blocked())return
+  if(mode==='end'&&!e.repeat&&finishEpilogue())return
   if ((inBattle(mode)||mode==='watch') && ['Space','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault()
   if (e.repeat) return
   if(e.code==='KeyV')abortFire()
@@ -618,7 +657,9 @@ function frame(now) {
       actions = {};
       acc -= rules.step
       if (state.finished || inBattle(mode) && state.tanks[0].hp <= 0) {
+        let seen = mode !== 'map'
         panel('end');
+        if (seen) epilogue()
         break
       }
 
@@ -626,11 +667,13 @@ function frame(now) {
     }
   }
   live = inBattle(mode) || mode === 'watch'
+  const after = mode === 'end' && state.after > 0
+  if (after) playEpilogue(dt)
   let t = state.tanks[watch]
   if (mode === 'map') planner(state,t)
   if (state.offer || shownOffer) showOffer()
   let front = mode === 'front' || mode === 'crew' || mode === 'help' && helpPage === 'front'
-  if ((mode !== 'map' || frameHandle%3===0) && (front || live || frameHandle < 2)) {
+  if ((mode !== 'map' || frameHandle%3===0) && (front || live || after || frameHandle < 2)) {
     let a = front ? -.72 + .055 * sin(now * .00017) : wrap(yaw-yawStep*(1-clamp(acc/rules.step,0,1)))
     let shot = front ? {
       ...t,
@@ -642,11 +685,13 @@ function frame(now) {
       gun: .47
     } : t
     let render=()=>{
-      let v=updateScene(state,shot,a,zoom,pitch,front,dt)
+      let tail=state.tail||0;state.time+=tail
+      let v=updateScene(state,shot,a,zoom,pitch,front,after?dt*.62:dt)
+      state.time-=tail
       if (live && mode!=='map') drawHUD(state,t,a,v,zoom,keys.KeyM && mode==='watch',mode==='watch')
       else if (mode!=='map') ctx.clearRect(0,0,W,H)
     }
-    if (live) smoothFrame(state,clamp(acc/rules.step,0,1),render)
+    if (live || after) smoothFrame(state,clamp(acc/rules.step,0,1),render)
     else render()
   }
   mixBattle(state,t,yaw,live)

@@ -174,7 +174,7 @@ const translations = {
   repairKey: ["R   Ремонт  ×", "R   Repair  ×"],
   smokeKey: ["Q   Дым  ×", "Q   Smoke  ×"],
   pauseKey: ["P / Esc  •  Пауза", "P / Esc  •  Pause"],
-  outside: ["ВНЕ ЗОНЫ   •   Вернитесь в круг", "OUTSIDE   •   Return to the circle"],
+  outside: ["ВЫ В ОГНЕ   •   Назад в круг", "IN THE FIRE   •   Back to the circle"],
   brakeKey: ["E   Тормозите", "E   Brake"],
   driveKey: ["W   Вперёд   •   Зажмите E в 10 м от отметки", "W   Drive   •   Hold E within 10 m"],
   ceasefire: ["Огонь через ", "Fire in "],
@@ -186,7 +186,7 @@ const translations = {
   pin: ["Отметка", "Waypoint"],
   shrinking: ["Сжатие ", "Closing "],
   circle: ["Круг ", "Circle "],
-  outsideCaps: ["ВНЕ ЗОНЫ", "OUTSIDE"],
+  outsideCaps: ["ВЫ В ОГНЕ", "IN THE FIRE"],
   legendShort: ["◆ Деталь    □ Склад    + Ремонт    ⌂ Смена машины", "◆ Parts    □ Depot    + Repair    ⌂ Upgrade"],
   route: ["МАРШРУТ", "ROUTE"],
   partsLoot: ["Детали и трофеи", "Parts and salvage"],
@@ -371,6 +371,8 @@ const translations = {
   choose: ["Выбор детали", "Choose a part"],
   rotate: ["Поверните устройство горизонтально", "Rotate your device to landscape"],
   wait: ["Загрузка карты", "Loading the map"],
+  knockedOut: ["Машина подбита", "Tank destroyed"],
+  burntOut: ["Машина сгорела", "Tank burned out"],
   noGL: ["Нужен браузер с поддержкой WebGL. Включите аппаратное ускорение или откройте игру в другом браузере.", "This game needs WebGL. Turn on hardware acceleration or try another browser."],
   level: ["Уровень ботов", "Bot difficulty"]
 }

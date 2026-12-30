@@ -178,8 +178,9 @@ const Sound=(()=>{
  // ---------- Долина ----------
  function valley(s,t,deep){
   const T0=clock,blow=.75+.25*sin(T0*.31)+.2*sin(T0*.113+1)
-  ring('rainL','rain',air,.062,1,9000,-.75);ring('rainR','rain',air,.062,.93,9000,.75);ring('wind','wind',air,.085*blow,.9+.12*blow,1800,.25*sin(T0*.07))
-  if(T0>next.front){if(next.front)play('front',any(.10,.24),{bus:air,pan:any(-.8,.8),rate:any(.8,1.15),lp:900});next.front=T0+any(13,38)}
+  const w=Gfx.sky.now,wet=.078*w.rain*(1+.35*w.gust),gale=.085*min(1.7,w.wind)
+  ring('rainL','rain',air,wet,1,9000,-.75);ring('rainR','rain',air,wet,.93,9000,.75);ring('wind','wind',air,gale*blow,.9+.12*blow+.10*w.gust,1800+900*w.gust,.25*sin(T0*.07))
+  if(T0>next.front){if(next.front){const q=any(0,TAU);Object.assign(farGlow,{at:visualTime,dir:q,power:any(.5,1)});play('front',any(.10,.24),{bus:air,pan:.8*sin(atan2(cos(q),-sin(q))-look),rate:any(.8,1.15),lp:900,wait:any(1.4,3)})}next.front=T0+any(13,38)} // сначала зарница, звук доходит позже
   if(T0>next.crow){if(next.crow&&!deep)play('crow',any(.035,.08),{bus:air,pan:any(-.9,.9),rate:any(.92,1.06),lp:3200});next.crow=T0+any(28,80)}
  }
  function around(s,t){
@@ -187,8 +188,9 @@ const Sound=(()=>{
   fires.sort((a,b)=>a[0]-b[0]);fires.length=min(fires.length,2)
   for(const [d,u] of fires){const p=place(u,13);ring('f'+u.id,'fire',world,p.g*.34*(1-(s.time-u.loss.at)/30),1,p.lp,p.pan)}
   if(clock>next.creak){next.creak=clock+any(9,24);const w=s.world.sites.find(p=>(p.kind==='scrap'||p.kind==='wreck')&&d2(p,t)<2200);if(w){const p=place(w,12);play('creak',p.g*.16,p)}}
-  // Стена зоны: слышна за семьдесят метров, снаружи давит со всех сторон
-  const z=s.zone,gap=z.r-dist(t,z);ring('zone','zone',world,gap>0?.20*soft(75,0,gap):.30,1,gap>0?600+3400*soft(60,5,gap):7000,gap>0?sin(bearing(z,t)-look)*.6:0)
+  // Кромка пожара: издали глухой гул с той стороны, вблизи рёв и треск, за кромкой или в последнем круге огонь со всех сторон
+  const z=s.zone,gap=z.r-dist(t,z),far=max(0,gap),near=soft(170,0,far),lp=420+7600*soft(105,2,far),to=gap>0?sin(bearing(z,t)-look)*.7:0,wide=max(.2+.5*soft(50,0,far),.8*soft(90,30,z.r)),loud=.24*near*near
+  ring('zoneL','zone',world,loud,1,lp,clamp(to-wide,-1,1));ring('zoneR','zone',world,loud,.93,lp,clamp(to+wide,-1,1))
   if(z.closing&&next.closing===false)play('radio',.20,{bus:ui,wild:0});next.closing=!!z.closing
   if(s.count<=4&&!s.finished&&t.hp>0)ring('tense','tense',music,.24)
  }
@@ -220,6 +222,8 @@ const Sound=(()=>{
   }
   origin=page;sweep()
  }
+ // Гром после молнии: q куда ударило, far 0 рядом … 1 за холмами. Зовёт scene.js
+ function thunder(q,far){if(!ctx||!ready||ctx.state!=='running')return;const near=(1-far)**2;play('thunder',.13+.40*near,{bus:air,wait:.18+far*3.4,pan:.65*sin(atan2(cos(q),-sin(q))-look),lp:420+9500*near,rate:any(.88,1.06),wild:0})}
  // Забор, стог или столб под гусеницей. Зовёт landscape.js. Когда ломается много подряд, каждый следующий тише и реже
  const rubble={n:0,at:0}
  function crunch(o,t){
@@ -229,7 +233,7 @@ const Sound=(()=>{
   else if(/drum|barrel|pump|tank|trough|can|plough|harrow|sign|boiler|pipe/.test(k))play('tin',g*.5,{...p,wild:.2});else play('wood',g*(/stump|bench/.test(k)?.34:.52),{...p,wild:.2})
  }
  window.addEventListener('click',e=>{if(e.target.closest?.('button,[data-entry]'))play('click',.34,{bus:ui})},true)
- return {unlock,frame,crunch,play,bank,get ctx(){return ctx},get on(){return ready},get voices(){return voices},get rings(){return rings},get car(){return car},get last(){return lim}}
+ return {unlock,frame,crunch,thunder,play,bank,get ctx(){return ctx},get on(){return ready},get voices(){return voices},get rings(){return rings},get car(){return car},get last(){return lim}}
 })()
 function unlockAudio(){Sound.unlock()}
 function soundFrame(s,t,yaw,playing){Sound.frame(s,t,yaw,playing)}

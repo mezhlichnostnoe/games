@@ -5,7 +5,7 @@ const T=THREE
 const SURF={paint:0,plaster:1,planks:2,shingle:3,sheet:4,bark:5,brick:6,steel:7}
 const Gfx=(()=>{
  const sunDir=new T.Vector3(-.70,.46,.52).normalize()
- const share={time:{value:0},wind:{value:1},glint:{value:1e3},px:{value:.0013}}
+ const share={time:{value:0},wind:{value:1},glint:{value:1e3},px:{value:.0013},zone:{value:new T.Vector3(0,0,1e5)},smoke:{value:0}}
  // ---------- Шум с бесшовным повтором ----------
  function tileNoise(size,cells,seed){
   let R=rng(seed),g=new Float32Array(cells*cells),out=new Float32Array(size*size)
@@ -92,7 +92,21 @@ const Gfx=(()=>{
  const surf=surfaces(),noise=noiseMap()
 
  // ---------- Туман: расстояние, высота, подсветка у солнца ----------
- const fogSun=new T.Color(.47,.42,.35),haze=new T.Color(.232,.246,.250)
+ const haze=new T.Color(.232,.246,.250)
+ // Погода: у каждой карты своя и вся мрачная. Цвета линейные: haze даль, lit и dark светлые и тёмные места туч, disc просвет у солнца.
+ // ember 1: туман у солнца горит рыжим (число едет в целой части плотности тумана, чтобы не заводить ещё одну настройку во всех материалах)
+ const weathers=[
+  {name:'rain',haze:[.232,.246,.250],lit:[.330,.350,.365],dark:[.060,.068,.082],disc:[.62,.50,.34],low:.46,thick:.0027,veil:.20,ember:0,sun:0xd9d0c0,power:1.7,top:0xb4bcc2,under:0x5a5246,fill:2.1,rain:.72,gust:0,wind:1,storm:0},
+  {name:'storm',haze:[.150,.166,.180],lit:[.215,.236,.262],dark:[.026,.031,.043],disc:[.14,.14,.14],low:.46,thick:.0034,veil:.20,ember:0,sun:0xb4c2d0,power:1.35,top:0xa9b6c6,under:0x54514a,fill:2.25,rain:1,gust:1,wind:2.1,storm:1},
+  {name:'fog',haze:[.205,.214,.214],lit:[.262,.272,.272],dark:[.150,.160,.165],disc:[.20,.185,.15],low:.40,thick:.0078,veil:.85,ember:0,sun:0xcfcabf,power:1.0,top:0xb9bfc0,under:0x5c564a,fill:2.25,rain:0,gust:0,wind:.45,storm:0},
+  {name:'dusk',haze:[.150,.136,.138],lit:[.205,.172,.168],dark:[.030,.032,.043],disc:[1.15,.27,.045],low:.09,thick:.0027,veil:.09,ember:1,sun:0xff9258,power:3.1,top:0xa0a8ba,under:0x5c483a,fill:2.6,rain:0,gust:0,wind:1.2,storm:0}
+ ]
+ const sky={uSun:{value:sunDir.clone()},uHaze:{value:haze.clone()},uLit:{value:new T.Color()},uDark:{value:new T.Color()},uDisc:{value:new T.Color()},uEmber:{value:0},uVeil:{value:.2},uFlash:{value:new T.Vector4(1,0,0,0)},uFar:{value:new T.Vector3(1,0,0)},now:weathers[0]}
+ function setWeather(i){
+  let w=sky.now=weathers[i];sunDir.set(-.70,max(.30,w.low),.52).normalize();sky.uSun.value.set(-.70,w.low,.52).normalize()
+  for(let [u,k] of [['uHaze','haze'],['uLit','lit'],['uDark','dark'],['uDisc','disc']])sky[u].value.setRGB(...w[k]);sky.uEmber.value=w.ember;sky.uVeil.value=w.veil;sky.uFlash.value.z=sky.uFar.value.z=0;share.wind.value=w.wind
+  return w
+ }
  const V=v=>'vec3('+[v.x??v.r,v.y??v.g,v.z??v.b].map(n=>n.toFixed(4)).join()+')'
  T.ShaderChunk.fog_pars_vertex='#ifdef USE_FOG\n varying vec3 vFogP;\n#endif'
  T.ShaderChunk.fog_vertex='#ifdef USE_FOG\n vFogP=transpose(mat3(viewMatrix))*mvPosition.xyz;\n#endif'
@@ -100,11 +114,11 @@ const Gfx=(()=>{
  T.ShaderChunk.fog_fragment=`#ifdef USE_FOG
   float fogD=length(vFogP);vec3 fogV=vFogP/max(fogD,.01);
   float fogY=cameraPosition.y+vFogP.y;
-  float fogK=1.-exp(-pow(fogD*fogDensity,1.35));
+  float fogE=floor(fogDensity+.0001),fogK=1.-exp(-pow(fogD*(fogDensity-fogE),1.35));
   float low=exp(-max(fogY+3.,0.)*.16)*smoothstep(60.,360.,fogD)*.55;
   fogK=clamp(fogK+low*(1.-fogK),0.,1.);
   float fogS=pow(max(dot(fogV,${V(sunDir)}),0.),5.);
-  gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(fogColor,${V(fogSun)},fogS*.45),fogK);
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor*mix(vec3(1.),mix(vec3(2.03,1.71,1.40),vec3(3.4,1.45,.80),fogE),fogS*.45),fogK);
  #endif`
 
  // ---------- Единый материал поверхностей ----------
@@ -113,7 +127,7 @@ const Gfx=(()=>{
   let m=new T.MeshStandardMaterial({roughness:1,metalness:0,envMapIntensity:.75,vertexColors:armor||art})
   m.userData.camo={value:new T.Color(0x3c452e)};m.userData.burn={value:0};m.userData.base={value:new T.Color(0x5d6b3e)};m.userData.mark={value:new T.Color(0xf2b23c)}
   m.onBeforeCompile=s=>{
-   Object.assign(s.uniforms,{uSurf:{value:surf},uNoise:{value:noise},uCamo:m.userData.camo,uBurn:m.userData.burn,uBase:m.userData.base,uMark:m.userData.mark})
+   Object.assign(s.uniforms,{uSurf:{value:surf},uNoise:{value:noise},uZone:share.zone,uCamo:m.userData.camo,uBurn:m.userData.burn,uBase:m.userData.base,uMark:m.userData.mark})
    s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
     #ifdef USE_COLOR
     attribute float aSurf;attribute vec4 aData;uniform vec3 uBase,uMark;varying vec3 vArt;${art?'attribute vec4 iWall,iRoof,iTrim;':''}
@@ -144,7 +158,7 @@ const Gfx=(()=>{
     #endif`)
    s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
     precision highp sampler2DArray;
-    uniform sampler2DArray uSurf;uniform sampler2D uNoise;uniform vec3 uCamo;uniform float uBurn;
+    uniform sampler2DArray uSurf;uniform sampler2D uNoise;uniform vec3 uCamo,uZone;uniform float uBurn;
     varying float vSurf;varying vec3 vLP,vLN,vWP;float sGloss,sMetal,sRough,sAO=1.;
     #ifdef USE_COLOR
     varying vec3 vArt;
@@ -183,6 +197,7 @@ const Gfx=(()=>{
     // Подтёки под крышей и сырость у земли там, куда не достаёт свет
     diffuseColor.rgb*=mix(vec3(.60,.56,.50),vec3(1.),smoothstep(.25,.85,sAO));`:''}
     diffuseColor.rgb*=.80+.36*wn.r;
+    {float zd=length(vWP.xz-uZone.xy)-uZone.z;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.026,.023,.021)*(.5+st.r),.86*smoothstep(-2.,26.,zd+(wn.g-.5)*16.));}
     {// Мокрые потёки и сажа на стенах
      float wall=1.-abs(normalize(vLN).y),drip=texture2D(uNoise,vec2((vWP.x+vWP.z)*.31,vWP.y*.035)).g*.6+texture2D(uNoise,vec2((vWP.x-vWP.z)*.93,vWP.y*.06)).b*.4;
      diffuseColor.rgb*=1.-wall*.55*smoothstep(.42,.70,drip);diffuseColor.rgb*=mix(.74,1.,smoothstep(.3,.6,wn.g));sRough*=.80;}
@@ -191,7 +206,9 @@ const Gfx=(()=>{
     if(layer>.5&&layer<3.5)diffuseColor.rgb*=1.-.22*smoothstep(.45,.8,st.a);`))
    .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(sRough,.08,1.);')
    .replace('#include <metalnessmap_fragment>','float metalnessFactor=sMetal;')
-   .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=mix(.12,1.,sAO);reflectedLight.indirectSpecular*=sAO*sAO;reflectedLight.directDiffuse*=mix(.55,1.,sAO);reflectedLight.directSpecular*=sAO;')
+   .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=mix(.12,1.,sAO);reflectedLight.indirectSpecular*=sAO*sAO;reflectedLight.directDiffuse*=mix(.55,1.,sAO);reflectedLight.directSpecular*=sAO;'+(armor?`
+    // Мокрая броня на просвет ловит небо: светлая кромка отделяет машину от тёмной земли
+    {float rim=1.-saturate(dot(normal,normalize(vViewPosition)));rim*=rim;reflectedLight.indirectSpecular+=fogColor*(1.-uBurn)*sAO*.80*rim*rim*smoothstep(-.35,.55,normalize(vLN).y)*smoothstep(.35,1.1,lp.y);}`:''))
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     {vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);vec2 sx=dFdx(suv),sy=dFdy(suv);
      // Рельеф по соседним выборкам, а не по квадратам 2×2, иначе видна сетка пикселей
@@ -216,21 +233,22 @@ const Gfx=(()=>{
  function leafMaterial(fir){
   let m=new T.MeshStandardMaterial({map:atlas,alphaTest:.4,alphaToCoverage:true,side:T.DoubleSide,roughness:.86,envMapIntensity:.6})
   m.onBeforeCompile=s=>{
-   s.uniforms.uTime=share.time
-   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float aShade;uniform float uTime;varying float vShade;')
+   s.uniforms.uTime=share.time;s.uniforms.uZone=share.zone
+   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float aShade;uniform float uTime;uniform vec3 uZone;varying float vShade,vBurnt;')
    .replace('#include <begin_vertex>',`#include <begin_vertex>
-    vShade=aShade;
+    vShade=aShade;vBurnt=0.;
     #ifdef USE_INSTANCING
+     vBurnt=smoothstep(-3.,30.,length(instanceMatrix[3].xz-uZone.xy)-uZone.z+4.*sin(instanceMatrix[3].x*1.7));
      float ph=instanceMatrix[3].x*.31+instanceMatrix[3].z*.23;
      transformed.xz+=vec2(sin(uTime*1.3+ph)+.5*sin(uTime*3.1+position.x*19.+ph),cos(uTime*1.1+ph)+.5*sin(uTime*2.7+position.z*17.+ph))*${fir?'.004':'.007'}*position.y;
     #endif`)
-   s.fragmentShader=s.fragmentShader.replace('#include <common>','#undef OPAQUE\n#include <common>\nvarying float vShade;')
+   s.fragmentShader=s.fragmentShader.replace('#include <common>','#undef OPAQUE\n#include <common>\nvarying float vShade,vBurnt;')
    // Дальние уровни текстуры теряют плотность, возвращаем её
    .replace('#include <alphatest_fragment>',`vec2 mt=vMapUv*1024.;float ml=max(0.,.5*log2(max(dot(dFdx(mt),dFdx(mt)),dot(dFdy(mt),dFdy(mt)))));
     // Карточка, повёрнутая ребром, исчезает, иначе она тянется полосой
     vec3 fn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));diffuseColor.a*=smoothstep(.16,.46,abs(dot(fn,normalize(vViewPosition))));
-    diffuseColor.a=clamp((diffuseColor.a*(1.+ml*.32)-.4)/max(fwidth(diffuseColor.a),.02)+.5,0.,1.);if(diffuseColor.a<.02)discard;`)
-   .replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.62)*mix(.42,1.12,vShade);')
+    diffuseColor.a=clamp((diffuseColor.a*(1.+ml*.32)-.4)/max(fwidth(diffuseColor.a),.02)+.5,0.,1.);if(vBurnt>.01){vec2 k=floor(vMapUv*15.);diffuseColor.a*=step(vBurnt*1.06,.12+fract(sin(dot(k,vec2(12.9898,78.233)))*43758.5453));}if(diffuseColor.a<.02)discard;`)
+   .replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.62)*mix(.42,1.12,vShade);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.018,.015),min(1.,vBurnt*2.));')
    .replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0','1.0'))
    .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=.30+.85*vShade;reflectedLight.indirectSpecular*=vShade*.6;')
    // Просвет листьев против солнца
@@ -263,31 +281,46 @@ const Gfx=(()=>{
 
  // ---------- Небо ----------
  function skyMaterial(){
-  return new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{uTime:share.time,uNoise:{value:noise}},
+  return new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{uTime:share.time,uNoise:{value:noise},uSmoke:share.smoke,uSun:sky.uSun,uHaze:sky.uHaze,uLit:sky.uLit,uDark:sky.uDark,uDisc:sky.uDisc,uEmber:sky.uEmber,uVeil:sky.uVeil,uFlash:sky.uFlash,uFar:sky.uFar},
    vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-   fragmentShader:`varying vec3 v;uniform float uTime;uniform sampler2D uNoise;
+   fragmentShader:`varying vec3 v;uniform float uTime,uSmoke,uEmber,uVeil;uniform vec3 uSun,uHaze,uLit,uDark,uDisc,uFar;uniform vec4 uFlash;uniform sampler2D uNoise;
    vec4 nz(vec2 p){p=p*256.-.5;vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(uNoise,(i+f+.5)/256.,-1.);}
    float dens(vec2 p){return nz(p*.5).r*.52+nz(p*1.3+.3).g*.26+nz(p*1.9+.1).b*.13+nz(p*6.3).b*.06+nz(p*17.).b*.03;}
-   void main(){vec3 d=normalize(v),S=${V(sunDir)};float h=max(d.y,0.),sd=max(dot(d,S),0.);
+   void main(){vec3 d=normalize(v),S=uSun;float h=max(d.y,0.),sd=max(dot(d,S),0.);
     // Низкая сплошная облачность: рваное брюхо туч, редкий бледный просвет там, где солнце
     vec2 uv=d.xz/(d.y+.20)*.085+vec2(uTime*.0011,uTime*.0003);
     float a=dens(uv),b=dens(uv+S.xz*.03),big=nz(uv*.21+.4).a;
     float t=smoothstep(.36,.66,a*.75+big*.28),edge=clamp((a-b)*4.5+.45,0.,1.);
-    vec3 c=mix(vec3(.330,.350,.365),vec3(.060,.068,.082),t);c*=.70+.60*edge;c*=mix(.92,.44,smoothstep(.05,.75,h));
-    c+=vec3(.62,.50,.34)*pow(sd,7.)*(1.-t*.85)*.55+vec3(.9,.78,.58)*pow(sd,60.)*(1.-t)*.6;
-    vec3 fogc=mix(${V(haze)},${V(fogSun)},pow(sd,5.)*.45);
-    c=mix(fogc,c,smoothstep(-.01,.20,d.y));
+    vec3 c=mix(uLit,uDark,t);c*=.70+.60*edge;c*=mix(.92,.44,smoothstep(.05,.75,h));
+    c+=uDisc*(pow(sd,7.)*(1.-t*.85)*.55+pow(sd,60.)*(1.-t)*.9)*(1.-.84*uEmber);
+    // Закат: под тучами у горизонта тлеет рыжая полоса, край туч подсвечен снизу
+    if(uEmber>0.){float side=smoothstep(-.35,.95,dot(normalize(d.xz+vec2(1e-4)),normalize(S.xz)));c+=uDisc*uEmber*side*side*(exp(-h*17.)*.62*(.35+.9*(1.-t))+edge*edge*(1.-t*.7)*exp(-h*4.2)*.30);}
+    vec3 fogc=uHaze*mix(vec3(1.),mix(vec3(2.03,1.71,1.40),vec3(3.4,1.45,.80),uEmber),pow(sd,5.)*.45);
+    c=mix(fogc,c,smoothstep(-.01,uVeil,d.y));
+    // Зарница далёкого боя у горизонта
+    vec2 dh=normalize(d.xz+vec2(1e-4));if(uFar.z>0.)c+=vec3(1.3,.55,.17)*uFar.z*exp(-h*17.)*pow(max(dot(dh,uFar.xy),0.),70.);
+    // Молния: тучи вспыхивают изнутри, иногда виден сам разряд (w — его номер)
+    if(uFlash.z>0.){
+     float near=max(dot(dh,uFlash.xy),0.);c+=vec3(.50,.58,.76)*uFlash.z*(.07+.42*near*near*near)*(.10+1.1*(1.-t)*edge+.30*edge)*exp(-h*1.4);
+     if(uFlash.w>0.&&near>.5){float lx=dh.x*uFlash.y-dh.y*uFlash.x,q=uFlash.w*7.31,px=(nz(vec2(h*.012+q,q)).r-.5)*.34+(nz(vec2(h*.055+q,q+.3)).g-.5)*.10+(nz(vec2(h*.23,q+.6)).b-.5)*.035,
+      px2=px+(h-.16)*(.55+.5*sin(q*9.))+(nz(vec2(h*.09+q,q+.8)).r-.5)*.10;
+      float up=smoothstep(.52,.30,h+t*.10);c+=vec3(5.,6.2,8.)*uFlash.z*up*(exp(-abs(lx-px)*520.)+exp(-abs(lx-px)*60.)*.10+step(h,.16)*exp(-abs(lx-px2)*700.)*.45);}
+    }
+    if(uSmoke>0.)c=mix(c,vec3(.118,.086,.062)*(.45+1.1*a)*(1.1-.5*h),uSmoke*.94);
     gl_FragColor=vec4(c,1.);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
    }`})
  }
+ // Отражения и рассеянный свет снимаются с неба текущей погоды. Сцена и шейдер живут всю игру: повторная съёмка занимает миллисекунды
+ let studio=null
  function environment(renderer){
-  let g=new T.PMREMGenerator(renderer),s=new T.Scene(),mat=skyMaterial()
-  s.add(new T.Mesh(new T.SphereGeometry(50,32,20),mat))
-  let earth=new T.Mesh(new T.CircleGeometry(49,32).rotateX(-PI/2),new T.MeshBasicMaterial({color:0x2e2a22}));earth.position.y=-2;s.add(earth)
+  if(!studio){
+   let s=new T.Scene(),earth=new T.Mesh(new T.CircleGeometry(49,32).rotateX(-PI/2),new T.MeshBasicMaterial({color:0x2e2a22}));earth.position.y=-2
+   s.add(new T.Mesh(new T.SphereGeometry(50,32,20),skyMaterial()),earth);studio={s,g:new T.PMREMGenerator(renderer)}
+  }
   let tm=renderer.toneMapping;renderer.toneMapping=T.NoToneMapping
-  let rt=g.fromScene(s,.02);renderer.toneMapping=tm;g.dispose();mat.dispose()
+  let rt=studio.g.fromScene(studio.s,.02);renderer.toneMapping=tm
   return rt.texture
  }
 
@@ -310,11 +343,13 @@ const Gfx=(()=>{
    this.a=new T.InstancedBufferAttribute(new Float32Array(MAX*4),4);this.b=new T.InstancedBufferAttribute(new Float32Array(MAX*4),4);this.c=new T.InstancedBufferAttribute(new Float32Array(MAX*4),4)
    g.setAttribute('iPos',this.a);g.setAttribute('iCol',this.b);g.setAttribute('iVar',this.c)
    this.mesh=new T.Mesh(g,new T.ShaderMaterial({transparent:true,depthWrite:false,fog:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
-    uniforms:T.UniformsUtils.merge([T.UniformsLib.fog,{map:{value:null}}]),
+    uniforms:T.UniformsUtils.merge([T.UniformsLib.fog,{map:{value:null},uLamp:{value:new T.Vector4()}}]),
     // iPos: место и размер; iCol: цвет и непрозрачность; iVar: поворот, свечение, вытянутость, форма (0 клуб, 1 мягкая точка, 2 язык пламени, 3 раскалённый клуб: в красном канале жар, в зелёном цвет дыма)
-    vertexShader:`attribute vec4 iPos,iCol,iVar;varying vec4 vC,vV;varying vec2 vU;
+    vertexShader:`attribute vec4 iPos,iCol,iVar;uniform vec4 uLamp;varying vec4 vC,vV;varying vec2 vU;
      #include <fog_pars_vertex>
      void main(){vU=uv;vC=iCol;vV=iVar;vec4 mvPosition=viewMatrix*vec4(iPos.xyz,1.);
+     // Вспышка и пожар освещают дым и пыль вокруг себя (uLamp: место и сила)
+     vec3 dl=iPos.xyz-uLamp.xyz;float lamp=uLamp.w/pow(dot(dl,dl)+1.5,.85);if(iVar.w>2.5)vC.b=min(lamp*.15,.5);else vC.rgb*=1.+min(lamp,9.)*(1.-iVar.y)*vec3(1.,.36,.08);
      vec2 p=position.xy*vec2(1.,iVar.z);float s=sin(iVar.x),c=cos(iVar.x);
      mvPosition.xy+=mat2(c,s,-s,c)*p*iPos.w;gl_Position=projectionMatrix*mvPosition;
      #include <fog_vertex>
@@ -324,9 +359,10 @@ const Gfx=(()=>{
      #include <fog_pars_fragment>
      void main(){bool boil=vV.w>2.5,fire=vV.w>1.5&&!boil;vec2 q=vU;if(fire)q.x+=(sin(q.y*6.-uT*11.+vV.x*40.)*.08+sin(q.y*13.-uT*17.+vV.x*70.)*.035)*q.y;vec4 t=texture2D(map,q);float a=(fire?t.b:boil?t.a:mix(t.a,t.g,vV.w))*vC.a;
      vec3 c=vC.rgb*(fire?mix(vec3(1.2,1.1,1.),vec3(.8,.46,.24),vU.y):vec3(mix(.45+t.r*1.05,1.,vV.w)));
-     if(boil){ // остывает пятнами: в трещинах дыма ещё виден жар, цвет идёт от белого через рыжий к багровому
-      float n=t.r*1.35-.22+(texture2D(map,q*vec2(.47,.53)+vec2(.21,.13)).r-.5)*.9,h=max(vC.r*1.5*(n*.75+t.g*.75)-(1.-vC.r)*.42,0.);
-      c=vec3(vC.g)*(.35+t.r*1.1)+vec3(h*7.6*min(1.,h*2.6),h*h*4.0*min(1.,h*1.5),h*h*h*h*1.7);
+     if(boil){ // остывает пятнами: в трещинах дыма ещё виден жар, цвет идёт от белого через жёлтый и рыжий к багровому.
+      // Рыжий тут нарочно неяркий: ярче 1,5 тонмаппинг выбеливает его в розовый. Где горячо, копоть темнее, иначе серый с красным дают тот же розовый
+      float n=t.r*1.35-.22+(texture2D(map,q*vec2(.47,.53)+vec2(.21,.13)).r-.5)*.9,h=max(vC.r*1.34*(n*.75+t.g*.75)-(1.-vC.r)*.42,0.),w=smoothstep(.62,1.2,h);
+      c=vC.g*(1.+vC.b*vec3(1.,.36,.08))*(.35+t.r*1.1)*(1.-.88*smoothstep(0.,.26,h))+vec3(2.6*pow(h,1.35)+7.*w,.95*pow(h,2.3)+6.*w,.05*h*h*h+3.4*smoothstep(.8,1.35,h));
      }
      gl_FragColor=vec4(c,1.);
      #include <fog_fragment>
@@ -479,5 +515,6 @@ const Gfx=(()=>{
   })
   return out
  }
- return {sunDir,share,surf,noise,gravel,surfaceMaterial,leafMaterial,skyMaterial,environment,Puffs,Post,Kit,profile,loft,rounded,exposure,haze,fogColor:haze.getHex(),glsl:V}
+ setWeather(0)
+ return {sunDir,share,surf,noise,gravel,surfaceMaterial,leafMaterial,skyMaterial,environment,Puffs,Post,Kit,profile,loft,rounded,exposure,sky,weathers,setWeather,glsl:V}
 })()

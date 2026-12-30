@@ -81,8 +81,8 @@ function mapView(s,t,yaw,contacts,big){
  if(big)rect(0,0,W,H,'rgba(8,9,8,.74)')
  ctx.save();ctx.beginPath();ctx.rect(ox,oy,size,size);ctx.clip();cacheMap??=mapBase(s.world);ctx.imageSmoothingQuality='high';ctx.drawImage(cacheMap,X(-720),Y(-720),1440*k,1440*k)
  for(let i=-720;i<720;i+=180){rect(X(i),oy,1,size,'rgba(52,40,24,.30)');rect(ox,Y(i),size,1,'rgba(52,40,24,.30)')}
- let z=s.zone;ctx.beginPath();ctx.rect(ox,oy,size,size);ctx.arc(X(z.x),Y(z.z),z.r*k,0,TAU,true);ctx.fillStyle=hatch();ctx.fill('evenodd');pencil(X(z.x),Y(z.z),z.r*k,'#31566e',2.2*U)
- ctx.setLineDash([6,5]);circle(X(z.next.x),Y(z.next.z),z.next.r*k,'#7c2f22',1.8*U);ctx.setLineDash([])
+ let z=s.zone;ctx.beginPath();ctx.rect(ox,oy,size,size);ctx.arc(X(z.x),Y(z.z),z.r*k,0,TAU,true);ctx.fillStyle=hatch();ctx.fill('evenodd');pencil(X(z.x),Y(z.z),z.r*k,'#c23c16',2.8*U)
+ ctx.setLineDash([6,5]);circle(X(z.next.x),Y(z.next.z),z.next.r*k,'#24506b',2*U);ctx.setLineDash([])
  rect(ox,oy,size,size,big?'rgba(16,14,9,.13)':'rgba(14,14,10,.30)')
  for(let p of s.world.sites){
   if(p.ready>s.time&&p.kind!=='shop'||p.kind==='scrap'&&dist(t,p)>t.spot)continue
@@ -115,7 +115,7 @@ function mapNotes(s,t){
   Look.lamp(x+31,y+112,26,z.closing?'#ff5a34':'#ffa63d',z.closing||z.until<12?.55+.45*sin(s.time*6):.12);textAt((z.closing?L.closing:L.nextClose)+'  '+stamp(ceil(z.until)),x+50,y+118,15,z.closing?red:white);if(out)tag(L.outsideCaps,x+w/2,y+176,red,15)
   Look.plate(X,y,w,262);textAt(L.route,X+20,y+34,17,gold,'left',true,true)
   signs4.forEach(([kind,name],i)=>{siteIcon({kind},X+33,y+62+i*31,1.05);textAt(name,X+54,y+67+i*31,14)})
-  ctx.setLineDash([6,5]);path([[X+21,y+190],[X+45,y+190]],'#d0533b',2.4);ctx.setLineDash([]);textAt(L.nextCircle,X+54,y+195,14);textAt(L.removePin,X+20,y+224,13,dim);textAt(L.returnMap,X+20,y+244,13,dim);return
+  ctx.setLineDash([6,5]);path([[X+21,y+190],[X+45,y+190]],'#6f9fbd',2.6);ctx.setLineDash([]);textAt(L.nextCircle,X+54,y+195,14);textAt(L.removePin,X+20,y+224,13,dim);textAt(L.returnMap,X+20,y+244,13,dim);return
  }
  const left=max(66,b.ox/2),top=touchMode?31:46,x=b.ox+b.size+rim+12
  tag(ceil(t.hp)+' / '+t.cap,left,top,bad?red:mint,14);tag((z.closing?L.shrinking:L.circle)+stamp(ceil(z.until)),left,top+29,z.closing?red:white,13);if(out)tag(L.outsideCaps,left,top+58,red,13)
