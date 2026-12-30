@@ -81,7 +81,7 @@
       glows: [{ id: 'cast', room: null, x: 24.4, z: 4.9, color: [1, 0.5, 0.9], R: 5.6, k: 1.25, gloss: 0.3 }],
       cams: 'camLand 15.75,14.45,1.5 arc=0.7 r=6.6 T=8.5 ph=2',
       beds: {
-        stream: { x: 24.4, z: 5, a: 2, y: 0.46, use: 'goldmic', glow: 'cast', ear: 0.3, pose: 'stream', stroll: ['dress', 'bath2'], out: { x: 23.2, z: 5.6 } },
+        stream: { x: 24.4, z: 5, a: 2, y: 0.46, fwd: 0.09, use: 'goldmic', glow: 'cast', ear: 0.3, pose: 'stream', stroll: ['dress', 'bath2'], out: { x: 23.2, z: 5.6 } },
         master: { x: 24.4, z: 10.4, a: 0, y: 0.62, out: { x: 22.6, z: 10.6 }, lie: true, yawn: ['bath2', 'landing'] },
       },
       spots: 'dress 14.4,12,1; landing 17.4,12.4,0; bath2 13.8,6.4,3',

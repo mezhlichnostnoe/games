@@ -75,7 +75,7 @@
       glows: [{ id: 'spy', room: null, x: 13.4, z: 11.6, color: [0.45, 0.85, 1], R: 5.6, k: 1.15, gloss: 0.3 }],
       cams: 'camLobby 19.05,10.05,2.5 arc=0.65 r=6.6 T=8 ph=6', motions: 'motDepot 13.85,10.05,2.5 r=5.4 half=0.8 ph=2',
       lasers: 'lzA 19.4,11 26,11; lzB 19.4,7.9 26,7.9; lzC 22.8,3.6 22.8,7.9; lzD 19.4,12.2 21.8,14.6; lzE 26,12.2 23.6,14.6',
-      beds: { desk: { x: 13.4, z: 11.75, a: 2, y: 0.46, ear: 0.9, glow: 'spy', pose: 'watch', trip: ['depR', 'lobR', 'back1'], out: { x: 14, z: 12.4 } } },
+      beds: { desk: { x: 13.4, z: 11.75, a: 2, y: 0.46, fwd: 0.17, ear: 0.9, glow: 'spy', pose: 'watch', trip: ['depR', 'lobR', 'back1'], out: { x: 14, z: 12.4 } } },
       spots: 'depR 11.8,8.2,2; lobR 15.8,8.4,0; low1 16.8,11.8,0',
       big: `moongem 22.6,13,0.93 $16000 s3 t2 trophy dear; collar 20.75,4.8,0.65 $3600 t0.6; bracelet 21.6,4.8,0.65 $2400 t0.5; pearls 23.95,4.8,0.65 $3000 t0.5; rings 24.8,4.8,0.65 $3200 t0.5; egg 20.4,7,0.93 $6200 s2 t1; collar 25.2,7,0.93 $4200 t0.6
         cash 11.2,6.35,0.76 $2400 t0.5; tablet 15.2,14.2,0.92,2 $860 t0.5; radio 16,14.25,0.92,2 $700 s2 t0.9`,

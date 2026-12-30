@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const T = window.THREE, PI = Math.PI, U = window.Paint.U, C3 = (r, g, b) => new T.Vector3(r, g, b), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), damp = (k, dt) => 1 - Math.exp(-k * dt), rand = s => () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  const GLASS = { jcounter: [0.63, 0.97, 0.06], jtower: [0.89, 1.49, 0.05], tcounter: [0.63, 0.97, 0.06], ttower: [0.89, 1.49, 0.05], mcounter: [0.63, 0.97, 0.06], mtower: [0.89, 1.49, 0.05], ocounter: [0.63, 0.97, 0.06], otower: [0.89, 1.49, 0.05] }, FLAT = k => k.endsWith('counter'); // где у мебели стекло: низ, верх, отступ от края
+  const GLASS = { jcounter: [0.63, 0.97, 0.06], jtower: [0.89, 1.49, 0.05], tcounter: [0.63, 0.97, 0.06], ttower: [0.89, 1.49, 0.05], mcounter: [0.63, 0.97, 0.06], mtower: [0.89, 1.49, 0.05], ocounter: [0.63, 0.97, 0.06], otower: [0.89, 1.49, 0.05], dcounter: [0.63, 0.97, 0.06], dtower: [0.89, 1.49, 0.05] }, FLAT = k => k.endsWith('counter'); // где у мебели стекло: низ, верх, отступ от края
 
   // ---------- улица ----------
   // Дома стоят вплотную: ряд за магазином, по одному двору слева и справа, дальше вдоль дороги. С юга домов нет, там камера.
@@ -80,7 +80,7 @@
         gl_FragColor=vec4(q*c*k*v*flick*(1.-smoothstep(.75,1.,y)),1.);}` };
   function rays(V, L) {
     const h = V.house, RR = window.Rich, P = V.plan, posts = []; for (const q of h.lasers || []) {
-      if (P.regOf((q.x0 + q.x1) / 2) !== L.i) continue; const low = q.T ? 1 : 0, y = low ? 0.3 : 1.3, l = Math.hypot(q.x1 - q.x0, q.z1 - q.z0), dx = (q.x1 - q.x0) / l, dz = (q.z1 - q.z0) / l, g = new T.BufferGeometry(); g.setAttribute('e', new T.BufferAttribute(new Float32Array([0, -1, 1, -1, 1, 1, 0, -1, 1, 1, 0, 1]), 2)); g.setAttribute('position', new T.BufferAttribute(new Float32Array(18), 3));
+      if (P.regOf(q.spin ? q.x0 : (q.x0 + q.x1) / 2) !== L.i) continue; if (q.on) { window.VaultView.veil(V, q, L, posts); continue; } const low = q.T ? 1 : 0, y = low ? 0.3 : 1.3, l = Math.hypot(q.x1 - q.x0, q.z1 - q.z0), dx = (q.x1 - q.x0) / l, dz = (q.z1 - q.z0) / l, g = new T.BufferGeometry(); g.setAttribute('e', new T.BufferAttribute(new Float32Array([0, -1, 1, -1, 1, 1, 0, -1, 1, 1, 0, 1]), 2)); g.setAttribute('position', new T.BufferAttribute(new Float32Array(18), 3));
       const mk = (fl, wd) => { const f = fl ? 0 : 0.11, m = new T.Mesh(g, new T.ShaderMaterial({ ...RAY, uniforms: { uTime: U.uTime, uVis: U.uVis, uSize: U.uSize, a: { value: C3(q.x0 + dx * f, fl ? 0.045 : y, q.z0 + dz * f) }, b: { value: C3(q.x1 - dx * f, fl ? 0.045 : y, q.z1 - dz * f) }, wd: { value: wd }, floor_: { value: fl }, low: { value: low }, k: { value: 0 }, hot: { value: 0 }, near: { value: 0 } } })); m.frustumCulled = false; m.renderOrder = fl ? 3 : 6; m.visible = false; V.into.add(m); return m; };
       const D = { id: q.id, L, beam: mk(0, 0.34), mark: mk(1, low ? 0.62 : 0.42), k: 0, hot: 0, low }; (V.rays = V.rays || []).push(D); const ry = Math.atan2(dx, dz); if (low) { slider(V, q, D, posts, ry); continue; } posts.push({ k: 'laserpost', x: q.x0, z: q.z0, ry }, { k: 'laserpost', x: q.x1, z: q.z1, ry: ry + PI });
     }
@@ -88,13 +88,13 @@
   }
   // Жёлтый луч: рельсы на полу и каретки на них, или кольцо с излучателем вокруг алтаря. Двигаются вместе с лучом из правил.
   function slider(V, q, D, posts, ry) {
-    const RR = window.Rich, head = k => { const m = new T.Mesh(RR.geo(k), RR.mat()); m.castShadow = true; m.frustumCulled = false; V.into.add(m); return m; }; D.heads = []; if (q.spin) { if (RR.has('spinhead')) { const m = head('spinhead'); m.position.set(q.x0, 0, q.z0); D.ring = m; } return; } if (!RR.has('beamhead')) return;
+    const RR = window.Rich, head = k => { const m = new T.Mesh(RR.geo(k), RR.mat()); m.castShadow = true; m.frustumCulled = false; V.into.add(m); return m; }; D.heads = []; if (q.spin) { if (RR.has('spinhead')) { const m = head('spinhead'), k = q.spin / 0.8; m.position.set(q.x0, 0, q.z0); m.scale.set(k, 1, k); D.ring = m; } if (q.lim && RR.has('beamhead')) { const n = Math.round(q.lim * 18), R = q.lim + 0.06; for (let i = 0; i < n; i++) { const t = i / n * 2 * PI; posts.push({ k: 'beamrail', x: q.x0 + Math.sin(t) * R, z: q.z0 + Math.cos(t) * R, ry: t, sx: 2 * PI * R / n * 1.04 }); } D.tail = head('beamhead'); D.tailR = R; } return; } if (!RR.has('beamhead')) return;
     const go = q.go || q.goz || 0, l = Math.abs(go) + 0.3, a = q.go ? 0 : 1; for (const [x, z] of [[q.x0, q.z0], [q.x1, q.z1]]) posts.push({ k: 'beamrail', x: x + (q.go || 0) / 2, z: z + (q.goz || 0) / 2, a, sx: l }); const h0 = head('beamhead'), h1 = head('beamhead'); h0.rotation.y = ry; h1.rotation.y = ry + PI; D.heads.push(h0, h1);
   }
   function tick(V, dt) {
     const s = V.sim, p = s.p, play = V.mode === 'play'; for (const D of V.rays || []) {
       const q = s.lasers.find(o => o.id === D.id); if (!q) continue; const on = play && D.L.i === V.act && D.L.rev > 0.25 && s.beamOn(q) ? 1 : 0; D.k += (on - D.k) * damp(on ? 5 : 14, dt); D.hot += ((q.rest > 5 ? 1 : 0) - D.hot) * damp(9, dt); const near = p.crouch && !D.low ? 0 : clamp(1.6 - s.far(q, p.x, p.z), 0, 1); D.near = (D.near || 0) + (near - (D.near || 0)) * damp(8, dt);
-      if (D.low) { const l = Math.hypot(q.x1 - q.x0, q.z1 - q.z0) || 1, dx = (q.x1 - q.x0) / l, dz = (q.z1 - q.z0) / l; if (D.ring) D.ring.rotation.y = q.a; for (const [i, h] of D.heads.entries()) h.position.set(i ? q.x1 : q.x0, 0, i ? q.z1 : q.z0); for (const m of [D.beam, D.mark]) { const u = m.material.uniforms, f = m === D.beam ? 0.08 : 0, e = D.ring ? 0.14 : 0; u.a.value.x = q.x0 + dx * (f - e); u.a.value.z = q.z0 + dz * (f - e); u.b.value.x = q.x1 - dx * (D.ring ? 0 : f); u.b.value.z = q.z1 - dz * (D.ring ? 0 : f); } }
+      if (D.low) { const l = Math.hypot(q.x1 - q.x0, q.z1 - q.z0) || 1, dx = (q.x1 - q.x0) / l, dz = (q.z1 - q.z0) / l; if (D.ring) D.ring.rotation.y = q.a; if (D.tail) { D.tail.position.set(D.ring.position.x + Math.sin(q.a) * D.tailR, 0, D.ring.position.z + Math.cos(q.a) * D.tailR); D.tail.rotation.y = q.a + PI; } for (const [i, h] of D.heads.entries()) h.position.set(i ? q.x1 : q.x0, 0, i ? q.z1 : q.z0); for (const m of [D.beam, D.mark]) { const u = m.material.uniforms, f = m === D.beam ? 0.08 : 0, e = D.ring ? 0.14 : 0; u.a.value.x = q.x0 + dx * (f - e); u.a.value.z = q.z0 + dz * (f - e); u.b.value.x = q.x1 - dx * (D.ring ? 0 : f); u.b.value.z = q.z1 - dz * (D.ring ? 0 : f); } }
       for (const m of [D.beam, D.mark]) { m.visible = D.k > 0.01; const u = m.material.uniforms; u.k.value = D.k; u.hot.value = D.hot; u.near.value = D.near; }
     }
     const act = p.act && p.act.goal && p.act.goal.kind === 'cut' ? p.act : null; for (const J of V.jars || []) {

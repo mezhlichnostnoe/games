@@ -49,7 +49,7 @@
     beds: {
       hall: { x: 20, z: 11.7, a: 3, y: 0, stand: true, brisk: true, pose: 'guard', trip: ['land1', 'egy1', 'land2', 'gal1', 'dino1', 'kni1', 'rest1', 'dino2', 'gem1', 'store1'], out: { x: 20, z: 11.7 } },
       nap: { x: 13.25, z: 14.6, a: 2, y: 0.42, ear: 0.5, doze: true, pose: 'doze', trip: ['kni1', 'dino1', 'yardN'], out: { x: 13.25, z: 13.9 } },
-      desk: { x: 19.6, z: 4.8, a: 2, y: 0.46, ear: 0.9, glow: 'spy', pose: 'watch', trip: ['coffee', 'store1', 'gem1'], out: { x: 19.6, z: 5.4 } },
+      desk: { x: 19.6, z: 4.8, a: 2, y: 0.46, fwd: 0.17, ear: 0.9, glow: 'spy', pose: 'watch', trip: ['coffee', 'store1', 'gem1'], out: { x: 19.6, z: 5.4 } },
     },
     folk: [{ kind: 'guard', at: 'hall', nap: [24, 34], naps: [24, 36] }, { kind: 'guard', at: 'nap', nap: [180, 240], naps: [150, 210] }, { kind: 'guard', at: 'desk', nap: [90, 130], naps: [90, 130] }],
     spots: 'dino1 13.4,12.9,1; dino2 16.8,8.9,2; kni1 8.4,13.6,2; gem1 25.2,12.4,2; rest1 10.4,7.4,2; store1 26,6.7,2; coffee 18,6.4,0 long; yardN 12.4,2.3,2 yard',

@@ -79,7 +79,7 @@
       lamps: `store 12,6.2 up green 6.4 1.2; gen 12,11.6 up amber 6.6 1.2; lobby 16.2,7.4 up cold 6 1.2; bunker 23,8.4 up green 6 1.05; bunk 19.9,12.4 up warm 7 1.35`,
       glows: [{ id: 'spy', room: null, x: 21.6, z: 5.7, color: [0.45, 0.85, 1], R: 6, k: 1.15, gloss: 0.3 }],
       cams: 'camLobby 15.35,4.75,0.5 arc=0.7 r=6 T=8.5 ph=5',
-      beds: { spy: { x: 21.6, z: 5.95, a: 2, y: 0.46, use: 'laptop', glow: 'spy', ear: 0.8, pose: 'watch', stroll: ['store', 'gen', 'bunk', 'lobby'], out: { x: 22.3, z: 6.5 } } },
+      beds: { spy: { x: 21.6, z: 5.95, a: 2, y: 0.46, fwd: 0.13, use: 'laptop', glow: 'spy', ear: 0.8, pose: 'watch', stroll: ['store', 'gen', 'bunk', 'lobby'], out: { x: 22.3, z: 6.5 } } },
       spots: 'store 12.4,5.8,2; gen 10.6,10.6,2; bunk 21.6,11.4,2; lobby 16.4,9.4,0',
       big: `laptop 22,8.25,0.76 $780 s2 t0.6; foilhat 21.3,8.3,0.76 $640 t0.4; cash 11.5,7.15,0.9 $1500 t0.8; caviar 12.3,7.15,0.9 $440 t0.6; toolbox 12.6,13.95,0.9,2 $420 s2 t0.7; drill 13.35,13.95,0.9,2 $300 s1 t0.6; vr 24.6,7.1,0.85,3 $480 t0.4; telescope 23.6,12,0 $760 s3 t1.2`,
       places: '24.6,7.9,0.85,3; 19.5,12.6,0.76,0; 20.3,12.5,0.76,0; 13.8,8.85,0.9,2', ajar: ['bGen', 'bSpy', 'bSpyBunk'],

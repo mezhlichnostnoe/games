@@ -44,7 +44,7 @@
     giftWins: ['wLiving', 'wLivingE'], ajar: ['dWork', 'dKitchen', 'dWorkKit', 'dMaster', 'dBathM'],
     cams: 'camClocks 12.85,14.65,2.5 arc=0.7 r=7 T=8.5; camFoyer 17.85,9.75,3.5 arc=0.65 r=5.6 T=8 ph=4',
     beds: {
-      bench: { x: 10.2, z: 5.6, a: 2, y: 0.46, use: 'pocket', glow: 'loupe', pose: 'repair', stroll: ['clocks', 'kitchen', 'living'], out: { x: 10.9, z: 6 } },
+      bench: { x: 10.2, z: 5.6, a: 2, y: 0.46, fwd: 0.06, use: 'pocket', glow: 'loupe', pose: 'repair', stroll: ['clocks', 'kitchen', 'living'], out: { x: 10.9, z: 6 } },
       master: { x: 21.9, z: 5.3, a: 0, y: 0.62, out: { x: 20.45, z: 5.6 }, lie: true, yawn: ['bath', 'kitchen'] },
       roam: { x: 20, z: 13.6, a: 0, walk: true, out: { x: 20, z: 13.6 } },
     },

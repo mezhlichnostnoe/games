@@ -1,7 +1,7 @@
 // Правила игры без картинки: вор, шум, мешок, жильцы, драка, телефон, полиция. Одинаково работает в браузере и в проверках node.
 (function (root) {
   'use strict';
-  const { Plan, Light } = typeof module !== 'undefined' ? require('./plan.js') : root, TOOLS = typeof module !== 'undefined' ? require('./tools.js') : root.TOOLS, Patrol = typeof module !== 'undefined' ? require('./patrol.js') : root.Patrol, Pass = typeof module !== 'undefined' ? require('./pass.js') : root.Pass;
+  const { Plan, Light } = typeof module !== 'undefined' ? require('./plan.js') : root, TOOLS = typeof module !== 'undefined' ? require('./tools.js') : root.TOOLS, Patrol = typeof module !== 'undefined' ? require('./patrol.js') : root.Patrol, Pass = typeof module !== 'undefined' ? require('./pass.js') : root.Pass, Crates = typeof module !== 'undefined' ? require('./crates.js') : root.Crates, Vault = typeof module !== 'undefined' ? require('./vault.js') : root.Vault;
   const TAU = Math.PI * 2, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), hyp = Math.hypot;
   const turn = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
   const rng = seed => { let s = seed >>> 0 || 1; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
@@ -66,10 +66,11 @@
     guard: { hp: 17, brave: true, speed: 3.55, walk: 1.75, hits: ['hook', 'jab', 'slam'], ko: 1, strong: true, own: true, pass: true, torch: 7.2, half: 0.5, radio: true },
   };
 
-  const GLASS = { jcounter: 1, jtower: 1, tcounter: 1, ttower: 1, mcounter: 1, mtower: 1, ocounter: 1, otower: 1 }; // мебель со стеклом
+  const GLASS = { jcounter: 1, jtower: 1, tcounter: 1, ttower: 1, mcounter: 1, mtower: 1, ocounter: 1, otower: 1, dcounter: 1, dtower: 1 }; // мебель со стеклом
   class Sim {
     constructor(house, o = {}) {
-      this.house = house; this.k = TOOLS.tune(o.up); this.target = house.target; this.seed = o.seed || 1; this.rnd = rng(this.seed * 7919 + house.stars); this.cast = o.folk || house.folk; this.known = new Set(o.known || []);
+      this.twist = o.twist && root.Daily && root.Daily.twists[o.twist] ? o.twist : null; const W = this.twist ? root.Daily.twists[this.twist] : {}; // условие заказа дня
+      this.house = house; this.k = TOOLS.tune(W.up ? {} : o.up); this.target = o.goal ? Math.round(house.target * o.goal / 100) * 100 : house.target; this.seed = o.seed || 1; this.rnd = rng(this.seed * 7919 + house.stars); this.cast = o.folk || (W.cast ? W.cast(house, house.folk) : house.folk); this.known = new Set(o.known || []);
       this.plan = new Plan(house); this.light = new Light(this.plan);
       this.t = 0; this.phase = 'play'; this.events = []; this.police = null; this.power = true; this.wire = true;
       this.money = 0; this.cargo = []; this.stat = { noticed: 0, ko: 0, trips: 0, woke: 0, steps: 0 }; this.beep = null; this.jams = this.k.jam; this.hum = null; this.hums = this.k.humT > 0 ? 1 : 0;
@@ -77,7 +78,7 @@
       this.p = { x: s.x, z: s.z, a: Math.PI, vx: 0, vz: 0, pace: 0, crouch: false, moving: false, hp: this.k.hearts, heal: 0, bag: [], hidden: null, act: null, cd: 0, side: 1, combo: 0, swing: 0, stun: 0, down: 0, climb: null, walked: 0, loud: 0.5, burst: 0, room: 0, dash: null, dashCd: 0, power: 0, queue: false };
       this.alarm = 0; this.hush = 0; this.asked = false;
       for (const d of this.plan.doors) d.shut = undefined, d.auto = d.trace = false, this.plan.setDoor(d);
-      this.setup();
+      this.setup(); this.limit = 0; if (W.start) W.start(this, (o.min || 4) * 60);
       this.light.update();
     }
     emit(type, d) { this.events.push(Object.assign({ type }, d)); }
@@ -102,8 +103,8 @@
       const free = h.places.slice(); for (const s of h.small) { const i = Math.floor(this.rnd() * free.length), p = free.splice(i, 1)[0]; put(s, p[0], p[1], p[2], p[3]); }
       // сейф: вещи внутри видны и доступны, только когда он открыт; записка с кодом лежит в одном из нескольких мест
       const V = h.safe; this.vault = null; this.code = false; if (V) { this.vault = { x: V.x, z: V.z, a: V.a, open: false, need: [0, 0, 0].map(() => Math.floor(this.rnd() * 10)), at: 0, pos: 0, hot: 0, tries: 0 }; for (const l of V.loot) put(Object.assign({ safe: true }, l), l.x, l.z, l.y, V.a); const n = this.pick(h.notes); put({ k: 'note', cost: 0, size: 0, t: 0.3, note: true }, n[0], n[1], n[2], n[3]); }
-      this.total = this.loot.reduce((s, l) => s + l.cost, 0);
-      this.wish = this.pick(this.loot.filter(l => l.cost >= 100 && !l.trophy && !l.safe && l.size < 4)); this.wishPay = Math.round(this.target * 0.02) * 10; // особый заказ: одна вещь на выбор заказчика
+      Crates.fill(this, put); Vault.setup(this); this.total = this.loot.reduce((s, l) => s + l.cost, 0);
+      this.wish = this.pick(this.loot.filter(l => l.cost >= (h.wishMin || 100) && !l.trophy && !l.safe && l.size < 4)); this.wishPay = Math.round(this.target * 0.02) * 10; // особый заказ: одна вещь на выбор заказчика
       for (const q of h.roomKeys || []) { const a = this.pick(q.at); put({ k: 'key', cost: 0, size: 0, t: 0.3, opens: q.door }, a[0], a[1], a[2], a[3]); }
       // подарок ночи: открытое окно, ключ или незапертая задняя дверь
       const gift = h.stars === 1 && this.seed % 5 !== 0 ? 'window' : this.pick(['window', 'window', 'key', 'back']);
@@ -117,7 +118,7 @@
       // жильцы
       this.folk = [];
       for (const q of this.cast) {
-        const kind = q.kind, f = FOLK[kind], b = h.beds[q.at];
+        const kind = q.kind, f = FOLK[kind], b = q.bed || h.beds[q.at];
         this.folk.push({ id: this.folk.length, kind, f, x: b.x, z: b.z, a: b.a * Math.PI / 2, bed: b, state: b.lie ? 'sleep' : b.walk ? 'dream' : 'sofa', hp: f.hp, hear: 0, sus: 0, t: 0, nap: q.nap ? q.nap[0] + this.rnd() * (q.nap[1] - q.nap[0]) : 1e9, naps: q.naps || [70, 130], path: null, speed: 0, moving: false, ko: 0, lost: 0, last: null, room: 0, walked: 0, wary: 0, rush: 0, snore: 1, jobs: [], open: 0, hit: 0, combo: 0, cool: 0, repath: 0, stagger: 0, clues: 0, fixit: null, card: q.card || null, fuss: 0 });
         if (b.glow) this.light.set(b.glow, true);
       }
@@ -127,7 +128,7 @@
       this.floods = (h.floods || []).map(q => ({ ...q, nx: [0, 1, 0, -1][q.a], nz: [1, 0, -1, 0][q.a], on: false, t: 0, rest: 0 })); for (const q of this.floods) this.gear.push({ id: 'f:' + q.id, kind: 'flood', x: q.x, z: q.z, q });
       // Камеры и датчики движения. a — куда смотрит (четверти оборота), arc — на сколько отворачивается в каждую сторону, r — дальность, T — время полного прохода.
       this.cams = [...(h.cams || []).map(q => ({ r: 5.4, arc: 0.75, T: 8, half: RULES.cam.half, ...q, type: 'cam' })), ...(h.motions || []).map(q => ({ r: 3.6, half: 0.95, ...q, type: 'motion' }))].map((q, i) => ({ ...q, base: q.a * Math.PI / 2, ang: q.a * Math.PI / 2, clock: q.ph === undefined ? i * 1.3 : q.ph, see: 0, warn: 0, howl: 0, rest: 0, gone: 0, next: 0, red: false, left: 0, jam: false }));
-      this.lasers = (h.lasers || []).map(q => ({ ...q, low: !!q.T, home: [q.x0, q.z0, q.x1, q.z1], x: (q.x0 + q.x1) / 2, z: (q.z0 + q.z1) / 2, rest: 0, hit: false })); for (const q of this.lasers) { this.gear.push({ id: 'z:' + q.id, kind: q.low ? 'glide' : 'laser', x: q.x + (q.go || 0) / 2, z: q.z + (q.goz || 0) / 2, q }); if (q.low) this.slide(q); }
+      this.lasers = (h.lasers || []).map(q => ({ ...q, low: !!q.T && !q.on, live: true, home: [q.x0, q.z0, q.x1, q.z1], x: (q.x0 + q.x1) / 2, z: (q.z0 + q.z1) / 2, rest: 0, hit: false })); for (const q of this.lasers) { this.gear.push({ id: 'z:' + q.id, kind: q.on ? 'curtain' : q.low ? 'glide' : 'laser', x: q.x + (q.go || 0) / 2, z: q.z + (q.goz || 0) / 2, q }); if (q.low) this.slide(q); }
       for (const q of this.cams) this.gear.push({ id: 'c:' + q.id, kind: q.type, x: q.x, z: q.z, q }); (h.bots || []).forEach((b, i) => { const q = Patrol.make(this, b, i); this.cams.push(q); this.gear.push({ id: 'c:' + q.id, kind: 'bot', get x() { return q.x; }, get z() { return q.z; }, q }); }); this.bong = h.chime ? { t: 14 + this.rnd() * 10, on: false } : null;
       if (this.vault) this.gear.push({ id: 'safe', kind: 'safe', x: this.vault.x, z: this.vault.z });
       // Выходы первого этажа. sh — рольставня: k от 0 (поднята) до 1 (опущена), want — куда едет.
@@ -175,9 +176,10 @@
       this.t += dt;
       this.moveDoors(dt); this.player(dt, inp); if (this.phase !== 'play') return; // уехал: в тот же миг его уже не поймать
       for (const f of this.folk) this.ai(f, dt); Pass.step(this);
-      this.crowd(dt); if (this.plan.link) for (const o of [this.p, ...this.folk]) this.plan.cross(o); this.behind(); for (const b of this.beeps) this.sensor(dt, b); for (const q of this.floods) this.flood(dt, q); for (const q of this.cams) this.lens(dt, q); for (const q of this.lasers) { if (q.low) this.slide(q); this.beam(dt, q); } if (this.hum && this.hum.t > 0) this.buzz(dt); if (this.bong) this.chime(dt); if ((this.eyes = (this.eyes || 0) - dt) <= 0) { this.eyes = 0.3; this.scout(); }
+      this.crowd(dt); if (this.plan.link) for (const o of [this.p, ...this.folk]) this.plan.cross(o); this.behind(); for (const b of this.beeps) this.sensor(dt, b); for (const q of this.floods) this.flood(dt, q); for (const q of this.cams) this.lens(dt, q); for (const q of this.lasers) { if (q.T) this.slide(q); if (q.on) Vault.pulse(this, q); this.beam(dt, q); } if (this.hum && this.hum.t > 0) this.buzz(dt); if (this.bong) this.chime(dt); if ((this.eyes = (this.eyes || 0) - dt) <= 0) { this.eyes = 0.3; this.scout(); Crates.scan(this, 0.3); }
       if (this.hush > 0) this.hush -= dt; else if (!this.police || !this.police.near) { this.alarm = Math.max(0, this.alarm - RULES.near.drop * dt); if (this.alarm < 30) this.asked = false; }
       this.lockdown(dt);
+      if (this.limit > 0) { const was = this.limit; this.limit -= dt; if (was > 30 && this.limit <= 30) this.emit('patrol'); if (this.limit <= 0) { this.limit = 0; this.phase = 'busted'; this.emit('busted'); return; } } // заказ на скорость: патруль приезжает точно в срок
       if (this.police) {
         const was = this.police.t; this.police.t -= dt;
         if (was > 12 && this.police.t <= 12) this.emit('siren');
@@ -288,7 +290,7 @@
       if (q.warn > 0) {
         q.gone = hit ? 0 : q.gone + dt; q.warn -= dt; q.next -= dt; if (q.next <= 0) { q.next = q.warn < 1.6 ? 0.3 : 0.55; this.noise(q.x, q.z, C.soft, 0.7); this.emit('beep', { x: q.x, z: q.z, left: q.warn, q }); }
         if (q.gone >= C.lose) { q.warn = q.see = 0; this.emit('camcalm', { x: q.x, z: q.z, q }); }
-        else if (q.warn <= 0) { q.warn = 0; this.wail(q); }
+        else if (q.warn <= 0) { if (hit) { q.warn = 0; this.wail(q); } else q.warn = 0.001; } // ушёл из луча или замер до нуля — сирена завоет, только если попадёшься снова
         return;
       }
       const was = q.see; q.see = clamp(q.see + (hit ? dt / (cam ? C.charge : RULES.motion.charge) * (cam && p.crouch ? C.low : 1) : -dt * 0.7), 0, 1); if (hit && !was) this.emit('camsee', { x: q.x, z: q.z, q });
@@ -303,9 +305,9 @@
     beamOn(q) { const H = this.hum; return !(H && H.t > 0 && this.plan.regOf(q.x) === H.reg && this.far(q, H.x, H.z) < H.r); }
     // Жёлтый луч у самого пола. Едет по рельсам туда и обратно с короткой остановкой на краях или кружит вокруг алтаря, упираясь в колонны и стены.
     slide(q, t = this.t) { const [x0, z0, x1, z1] = q.home; if (q.spin) { const a = (t / q.T + (q.ph || 0)) * 2 * Math.PI, s = Math.sin(a), c = Math.cos(a), r = this.reach(q, a); q.a = a; q.x0 = x0 + s * q.spin; q.z0 = z0 + c * q.spin; q.x1 = x0 + s * r; q.z1 = z0 + c * r; } else { const u = (((t / q.T + (q.ph || 0)) % 1) + 1) % 1, k = clamp(((u < 0.5 ? u * 2 : 2 - u * 2) - 0.05) / 0.9, 0, 1), dx = (q.go || 0) * k, dz = (q.goz || 0) * k; q.dir = k > 0 && k < 1 ? (u < 0.5 ? 1 : -1) : 0; q.x0 = x0 + dx; q.x1 = x1 + dx; q.z0 = z0 + dz; q.z1 = z1 + dz; } q.x = (q.x0 + q.x1) / 2; q.z = (q.z0 + q.z1) / 2; }
-    reach(q, a) { const N = 240, [x, z] = q.home; if (!q.far) { q.far = []; for (let i = 0; i < N; i++) { const s = Math.sin(i / N * 2 * Math.PI), c = Math.cos(i / N * 2 * Math.PI); let r = q.spin + 0.1; while (r < 9 && this.plan.clear(x + s * q.spin, z + c * q.spin, x + s * (r + 0.1), z + c * (r + 0.1), 0.3, 0.3)) r += 0.1; q.far.push(r); } } return q.far[((Math.round(a / (2 * Math.PI) * N) % N) + N) % N]; }
+    reach(q, a) { const N = 240, [x, z] = q.home; if (!q.far) { q.far = []; for (let i = 0; i < N; i++) { const s = Math.sin(i / N * 2 * Math.PI), c = Math.cos(i / N * 2 * Math.PI); let r = q.spin + 0.1; while (r < (q.lim || 9) && this.plan.clear(x + s * q.spin, z + c * q.spin, x + s * (r + 0.1), z + c * (r + 0.1), 0.3, 0.3)) r += 0.1; q.far.push(r); } } return q.far[((Math.round(a / (2 * Math.PI) * N) % N) + N) % N]; }
     beam(dt, q) {
-      if (q.rest > 0) q.rest -= dt; const p = this.p; q.hit = q.rest > 0; if (q.rest > 0 || p.crouch && !q.low && !p.climb && !p.dash || p.hidden || p.down > 0 || !this.beamOn(q) || this.plan.regOf(p.x) !== this.plan.regOf(q.x) || this.far(q, p.x, p.z) > RULES.laser.body) return;
+      if (q.rest > 0) q.rest -= dt; const p = this.p; q.hit = q.rest > 0; if (q.rest > 0 || !q.live || p.crouch && !q.low && !q.on && !p.climb && !p.dash || p.hidden || p.down > 0 || !this.beamOn(q) || this.plan.regOf(p.x) !== this.plan.regOf(q.x) || this.far(q, p.x, p.z) > RULES.laser.body) return;
       q.rest = RULES.laser.rest; q.hit = true; this.stat.laser = (this.stat.laser || 0) + 1; this.emit('laser', { x: p.x, z: p.z, q }); this.noise(p.x, p.z, RULES.cam.far, 1.5); this.street(RULES.near.howl); this.wired();
       for (const f of this.folk) if (f.f.radio && ['sofa', 'walk', 'idle', 'home', 'look'].includes(f.state)) { if (f.state === 'sofa') { f.x = f.bed.out.x; f.z = f.bed.out.z; } this.investigate(f, { x: p.x, z: p.z }); }
     }
@@ -431,7 +433,7 @@
       return this.house.city ? 'stone' : 'grass';
     }
     stepNoise(pace) {
-      const k = { rug: 0.55, carpet: 0.55, wood: 1, dark: 1, deck: 1.05, concrete: 1.05, tile: 1.15, check: 1.15, bath: 1.15, stone: 1, grass: 0.75, terra: 1.15, mint: 1.15, moro: 1.15, mats: 1.05, bay: 1.05, grid: 1.05 }[this.floor(this.p.x, this.p.z)] || 1;
+      const k = { rug: 0.55, carpet: 0.55, wood: 1, dark: 1, deck: 1.05, concrete: 1.05, tile: 1.15, check: 1.15, bath: 1.15, stone: 1, grass: 0.75, terra: 1.15, mint: 1.15, moro: 1.15, mats: 1.05, bay: 1.05, grid: 1.05, dock: 1.05 }[this.floor(this.p.x, this.p.z)] || 1;
       return RULES.noise[pace] * k * this.k.step * (1 + RULES.loadLoud * this.load * this.k.haul) * this.mask;
     }
     creak(x, z) { return this.house.creaks.findIndex(c => x > c[0] && x < c[2] && z > c[1] && z < c[3]); }
@@ -445,14 +447,14 @@
       };
       const out = !this.plan.inside(p.x, p.z);
       for (const l of this.loot) {
-        if (l.taken || l.safe || l.case && !l.case.open && !l.floor || Math.abs(l.x - p.x) > 1.3 || Math.abs(l.z - p.z) > 1.3) continue;
-        if (!this.plan.clear(p.x, p.z, l.x, l.z, 2, 2) || this.plan.inside(l.x, l.z) === out) continue; // сквозь закрытое окно не достать
+        const box = l.crate && !l.floor ? l.crate : null, far = box ? 2 : 1.3; if (l.taken || l.safe || l.case && !l.case.open && !l.floor || Math.abs(l.x - p.x) > far || Math.abs(l.z - p.z) > far) continue;
+        const [lx, lz] = box ? Crates.edge(p, box) : [l.x, l.z]; if (!this.plan.clear(p.x, p.z, lx, lz, 2, 2) || this.plan.inside(l.x, l.z) === out) continue; // сквозь закрытое окно не достать
         const full = this.used + this.weigh(l) > this.k.bag;
-        add('l' + l.id, 'take', l.x, l.z, 1.25, l.t, { l, y: l.y, off: full ? 'full' : null, noise: l.size > 1 ? 1.6 : 0, bias: (full ? 0.35 : 0) + (l.tossed ? 0.45 : 0) });
+        add('l' + l.id, 'take', lx, lz, box ? Crates.CRATE.reach : 1.25, l.t, { l, y: l.y, off: full ? 'full' : null, noise: l.size > 1 ? 1.6 : 0, bias: (full ? 0.35 : 0) + (l.tossed ? 0.45 : 0) - (box && !full ? 0.25 : 0) });
       }
       for (const c of this.cases) if (!c.open && !out && Math.abs(c.x - p.x) < 2.4 && Math.abs(c.z - p.z) < 2.4) { const x = clamp(p.x, c.t.r[0] + 0.15, c.t.r[2] - 0.15), z = clamp(p.z, c.t.r[1] + 0.15, c.t.r[3] - 0.15); if (this.plan.clear(p.x, p.z, x, z, 2, 2)) add('g' + c.id, 'cut', x, z, 1, this.k.cut || 1, { c, y: 1, off: this.k.cut ? null : 'glass', noise: RULES.glass.cut * this.k.hush, bias: 0.05 }); }
-      const V = this.vault; if (V && !V.open && this.plan.clear(p.x, p.z, V.x, V.z, 2, 2)) { if (this.code) add('safe', 'safe', V.x, V.z, 1.2, RULES.safe.code, { y: 0.7, noise: 0.9 }); else add('safe', 'crack', V.x, V.z, 1.2, 1e9, { y: 0.7, noise: RULES.safe.work * this.k.hush }); }
-      Pass.near(this, add); Patrol.near(this, add); if (this.jams > 0) for (const q of this.cams) if (q.type !== 'bot' && this.live(q) && this.plan.clear(p.x, p.z, q.x, q.z, 2, 2.3)) add('j' + q.id, 'jam', q.x, q.z, 1.15, 1.3, { q, y: 1.7, bias: 0.2 });
+      const V = this.vault; if (V && !V.open && this.plan.clear(p.x, p.z, V.x, V.z, 2, 2)) { if (this.code) add('safe', V.big ? 'vault' : 'safe', V.x, V.z, 1.2, V.big ? Vault.VAULT.code : RULES.safe.code, { y: V.big ? 1.1 : 0.7, noise: V.big ? 2 * this.k.hush : 0.9 }); else add('safe', 'crack', V.x, V.z, 1.2, 1e9, { y: 0.7, noise: RULES.safe.work * this.k.hush }); }
+      Pass.near(this, add); Patrol.near(this, add); Crates.near(this, add, out); if (this.jams > 0) for (const q of this.cams) if (q.type !== 'bot' && this.live(q) && this.plan.clear(p.x, p.z, q.x, q.z, 2, 2.3)) add('j' + q.id, 'jam', q.x, q.z, 1.15, 1.3, { q, y: 1.7, bias: 0.2 });
       const raise = o => o.sh && o.sh.want && (o.sh.k > 0.12 || !!p.act && p.act.id === 's' + o.id);
       for (const w of this.plan.windows) {
         if (w.small || w.up) continue;
@@ -463,7 +465,7 @@
         else if (this.armed(w) && this.jams > 0) add('j' + w.id, 'jam', cx, cz, 0.72, 1.3, { w, y: 1 });
         else add('w' + w.id, out ? 'pry' : 'unlatch', cx, cz, 0.72, out ? 4 * this.k.pick : 0.9, { w, y: 1, noise: out ? 2.4 * this.k.hush : 1, danger: this.armed(w) });
       }
-      for (const d of this.plan.doors) if (raise(d)) add('s' + d.id, 'lift', d.x, d.z, 0.95, this.k.lift, { o: d, y: 1, noise: RULES.shut.noise * this.k.hush }); else if (d.lock && !d.want) {
+      for (const d of this.plan.doors) if (raise(d)) add('s' + d.id, 'lift', d.x, d.z, 0.95, this.k.lift, { o: d, y: 1, noise: RULES.shut.noise * this.k.hush }); else if (d.lock && !d.want && !d.round) {
         const home = d.inner ? this.within(d) : !out;
         if (home) add('d' + d.id, 'unbolt', d.x, d.z, 0.95, 0.6, { d, y: 1, noise: 1.2 });
         else if (d.card) Pass.door(this, add, d);
@@ -485,7 +487,9 @@
     perform(g) {
       const p = this.p;
       if (g.l && g.l.note) { g.l.taken = true; this.code = true; this.emit('note', { l: g.l }); }
-      else if (g.kind === 'safe') this.unseal();
+      else if (g.l && g.l.tells) { g.l.taken = true; Crates.book(this, g.l); }
+      else if (g.cr) { if (g.kind === 'pet') Crates.pet(this, g.cr); else Crates.open(this, g.cr); }
+      else if (g.kind === 'safe' || g.kind === 'vault') this.unseal();
       else if (g.kind === 'cut') this.crackCase(g.c, 'cut');
       else if (g.l && g.l.opens) { g.l.taken = true; this.ring.add(g.l.opens); this.emit('roomkey', { l: g.l }); }
       else if (g.l) { g.l.taken = true; g.l.tossed = false; p.bag.push(g.l); this.emit('take', { l: g.l }); if (g.l.glow) this.light.set(g.l.glow, false); }
@@ -512,10 +516,10 @@
       if (a !== b) { const hit = b % 10 === need; if (hit) { V.hot = S.hot * this.k.ear; V.seen = true; } this.emit('dialtick', { hit, n: b % 10 }); }
     }
     dialStop(a) {
-      const V = this.vault, S = RULES.safe; if (a.t < 0.2) return; if (V.hot > 0) { V.pos = V.need[V.at]; V.at++; V.hot = 0; if (V.at >= V.need.length) { this.unseal(); return; } this.emit('dialset', { at: V.at }); return; }
+      const V = this.vault, S = RULES.safe; if (a.t < 0.2) return; if (V.hot > 0) { V.pos = V.need[V.at]; V.at++; V.hot = 0; if (V.at >= V.need.length) { this.stat.ear = 1; this.unseal(); return; } this.emit('dialset', { at: V.at }); return; }
       V.tries++; this.noise(this.p.x, this.p.z, S.miss * this.k.hush); this.loud(S.miss * this.k.hush); this.emit('dialmiss');
     }
-    unseal() { const V = this.vault; V.open = true; V.at = V.need.length; for (const l of this.loot) if (l.safe) { l.safe = false; l.spot = true; } this.emit('safeopen', { x: V.x, z: V.z }); }
+    unseal() { const V = this.vault; V.open = true; V.at = V.need.length; for (const l of this.loot) if (l.safe && !l.crate) { l.safe = false; l.spot = !V.big; } if (V.big) Vault.open(this); else this.emit('safeopen', { x: V.x, z: V.z }); }
     unhide() { const p = this.p; if (!p.hidden) return; p.hidden = null; this.emit('hide', { on: false }); }
     climb(dt) {
       const p = this.p, c = p.climb; c.t += dt / c.len; const k = clamp(c.t, 0, 1), e = k * k * (3 - 2 * k);
@@ -625,12 +629,13 @@
       for (const w of this.plan.windows) if (w.open && !w.own && !w.small && sees(w.x, w.z, 2.2)) return { kind: 'window', w, x: w.x, z: w.z };
       for (const q of this.loot) if (q.big && q.taken && q.size > 1 && !q.missed && !(f.f.own && !(f.bed.use || []).includes(q.k)) && sees(q.hx, q.hz, 2)) return { kind: 'gone', l: q, x: q.hx, z: q.hz };
       for (const c of this.cases) if (c.open === 'smash' && !c.missed && sees(c.x, c.z, 1.6)) return { kind: 'glass', c, x: c.x, z: c.z };
+      const cr = Crates.clue(this, sees); if (cr) return cr;
       const V = this.vault; if (V && V.open && !V.missed && sees(V.x, V.z, 1)) return { kind: 'safe', x: V.x, z: V.z };
       return null;
     }
     onClue(f, c) {
       f.clues++; f.wary = Math.min(2, f.wary + 0.5); f.hear = 0;
-      const mine = !!c.l && c.l === this.lost(f), cop = c.kind === 'safe' || c.kind === 'glass' || mine && !!c.l.dear; if (c.c) for (const q of this.cases) if (q.open) q.missed = true; if (mine) { f.robbed = true; f.rush = RULES.rush.time; c.kind = 'mine'; } if (c.kind === 'safe') this.vault.missed = true; // за вскрытый сейф и за самую дорогую вещь сразу звонят в полицию
+      const mine = !!c.l && c.l === this.lost(f), cop = c.kind === 'safe' || c.kind === 'glass' || mine && !!c.l.dear; if (c.c) for (const q of this.cases) if (q.open) q.missed = true; if (c.cr) Crates.miss(this, c.cr); if (mine) { f.robbed = true; f.rush = RULES.rush.time; c.kind = 'mine'; } if (c.kind === 'safe') this.vault.missed = true; // за вскрытый сейф и за самую дорогую вещь сразу звонят в полицию
       if (c.l) for (const q of this.loot) if (q.taken && q.room === c.l.room) q.missed = true;
       this.emit('clue', { f, kind: c.kind, l: c.l, cop: cop && !this.police, last: f.clues >= 3, warn: f.clues === 2 && !cop && !this.police });
       if ((f.clues >= 3 || cop) && !this.police) { f.last = { x: c.x, z: c.z }; this.toPhone(f); return; }
@@ -797,7 +802,7 @@
       const p = this.p; p.hp--; p.heal = 0; p.stun = 0.32; p.act = null; this.plan.shove(p, dx * 0.45, dz * 0.45, 0.26, true); this.emit('ouch', { f });
       if (p.hp > 0) return;
       p.down = 3.6; p.vx = p.vz = 0; const n = p.bag.length;
-      p.bag.forEach((l, i) => { const a = i / n * TAU + 0.4, o = { x: p.x + Math.sin(a) * 0.65, z: p.z + Math.cos(a) * 0.65 }; this.plan.push(o, 0.15, true); l.taken = false; l.safe = false; l.t = 0.3; l.floor = true; l.x = o.x; l.z = o.z; l.y = 0.02 + this.plan.lift(o.x, o.z); l.a = a; });
+      p.bag.forEach((l, i) => { const a = i / n * TAU + 0.4, o = { x: p.x, z: p.z }, was = this.plan.inside(p.x, p.z); for (const r of [0.65, 0.45, 0.25]) { const q = { x: p.x + Math.sin(a) * r, z: p.z + Math.cos(a) * r }; this.plan.push(q, 0.15, true); if (this.plan.inside(q.x, q.z) === was && this.plan.clear(p.x, p.z, q.x, q.z, 0.5, 0.3)) { o.x = q.x; o.z = q.z; break; } } l.taken = false; l.safe = false; l.t = 0.3; l.floor = true; l.x = o.x; l.z = o.z; l.y = 0.02 + this.plan.lift(o.x, o.z); l.a = a; });
       p.bag = []; this.emit('down', { n });
     }
     crowd(dt) { // не проходить сквозь друг друга. Встретились на лестнице или в дверях и упёрлись — через полсекунды протискиваются
@@ -806,7 +811,7 @@
         if (['sleep', 'sofa', 'ko', 'wake'].includes(f.state)) continue;
         const dx = p.x - f.x, dz = p.z - f.z, d = hyp(dx, dz); if (!p.hidden && !p.climb && d < 0.62 && d > 1e-3) { const k = (0.62 - d) / d; p.x += dx * k * 0.5; p.z += dz * k * 0.5; f.x -= dx * k * 0.5; f.z -= dz * k * 0.5; this.plan.push(p, 0.26, true); this.plan.push(f, 0.22, true); }
         f.rub = this.folk.some(o => o !== f && hyp(o.x - f.x, o.z - f.z) < 0.6) ? (f.rub || 0) + dt : 0;
-        for (const o of this.folk) if (o.id > f.id && !(f.rub > 0.6 && f.state !== 'chase' && o.state !== 'chase') && !['sleep', 'sofa', 'ko', 'wake'].includes(o.state)) { const ex = o.x - f.x, ez = o.z - f.z, e = hyp(ex, ez); if (e < 0.55 && e > 1e-3) { const k = (0.55 - e) / e * 0.5; o.x += ex * k; o.z += ez * k; f.x -= ex * k; f.z -= ez * k; this.plan.push(o, 0.22, true); this.plan.push(f, 0.22, true); } } // разошлись, но не в стену
+        for (const o of this.folk) if (o.id > f.id && !(f.rub > 0.6 && f.state !== 'chase' && o.state !== 'chase' && (f.moving || o.moving)) && !['sleep', 'sofa', 'ko', 'wake'].includes(o.state)) { let ex = o.x - f.x, ez = o.z - f.z, e = hyp(ex, ez); if (e < 0.02) { ex = Math.sin(f.id * 2.1 + 0.7) * 0.02; ez = Math.cos(f.id * 2.1 + 0.7) * 0.02; e = 0.02; } if (e < 0.55) { const k = Math.min((0.55 - e) * 0.5, f.rub > 0.6 ? dt * 0.9 : 1) / e; o.x += ex * k; o.z += ez * k; f.x -= ex * k; f.z -= ez * k; this.plan.push(o, 0.22, true); this.plan.push(f, 0.22, true); } } // разошлись, но не в стену
       }
     }
     // Итог ночи. Поймали — вся добыча ночи пропадает вместе с трофеем, lost: сколько забрала полиция. Накопленные деньги не трогаем.

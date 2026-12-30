@@ -107,6 +107,7 @@
     const R = window.Rich, dish = k === 'dishes', y = dish ? 0 : a[0], Z = dish ? a[0] : a[1], o = a.slice(dish ? 1 : 2), at = (id, more) => (R.has(id) ? Object.assign({ k: id, x, y, z: Z, wz: Z - 0.1 }, more) : null);
     if (k === 'pic') return at('pic' + ART[hung++ % ART.length], { sx: o[0] / 0.47, sy: o[1] / 0.55 }); if (k === 'poster') return at('w_poster_' + (o[2] || 'bolt'), { c: swap([0x203448, 0xe0c050], o) }); if (k === 'hood') return at('hood'); if (k === 'neon') return at('w_neon_' + o[1], { c: swap([0xff5fd0], o) });
     if (['frieze', 'oscreen', 'skywall', 'flightmap', 'plantwall', 'clocks3'].includes(k) || k.startsWith('bigpic')) return at(k);
+    if (k === 'wall3') return at(o[0], { y: o[1] || 0 }); // вещь склада или банка: высота уже в самой модели
     if (k === 'wclock') return at('wclock' + (o[0] || 0), { y: y + 0.22 }) || at('w_wclock' + (o[0] || 0)); if (k === 'clock') return at('w_clock', { c: swap([0xd2463a], o) }); if (k === 'banner') return at('w_banner', { c: swap([0xc4302b, 0xf4e9c8], o) }); return at('w_' + k, k === 'pegs' && o[0] ? { sx: o[0] / 2.4 } : {});
   };
   // Лампа на тумбочке под светящимся абажуром.

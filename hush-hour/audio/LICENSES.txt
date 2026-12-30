@@ -1,0 +1,140 @@
+# Звуковые исходники · «Тихий час»
+
+В таблице для каждого файла из src/ указаны автор, источник и общий [полный текст CC0 1.0 Universal](CC0.txt). [Оригинал Creative Commons](https://creativecommons.org/publicdomain/zero/1.0/legalcode.en). Правообладатели разрешили копирование, переработку и коммерческое распространение без обязательной подписи.
+
+Оркестр записан [Versilian Studios](https://versilian-studios.com/vsco-community/), [лицензия набора](https://github.com/sgossner/VSCO-2-CE/blob/master/LICENSE). Взяты только отдельные звуки инструментов. В местных именах файлов диез заменён буквой s. Голоса из Freesound получены как открытые MP3 с указанной в таблице площадки без входа. На исходных страницах проверено CC0. Для записей Kenney использованы местные оригиналы из foley/src с [заявлением автора](../../../foley/src/kenney-license.txt).
+
+| Файл | Автор | Источник | Лицензия |
+|---|---|---|---|
+| [BKCtbss_Pizz_As0_v1_rr1.wav](src/BKCtbss_Pizz_As0_v1_rr1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_A%230_v1_rr1.wav) | [CC0](CC0.txt) |
+| [BKCtbss_Pizz_D1_v1_rr1.wav](src/BKCtbss_Pizz_D1_v1_rr1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_D1_v1_rr1.wav) | [CC0](CC0.txt) |
+| [BKCtbss_Pizz_A1_v1_rr1.wav](src/BKCtbss_Pizz_A1_v1_rr1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Solo%20Contrabass/Pizz/BKCtbss_Pizz_A1_v1_rr1.wav) | [CC0](CC0.txt) |
+| [pizzT_E1_v1_RR1.wav](src/pizzT_E1_v1_RR1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Cello%20Section/pizzT/pizzT_E1_v1_RR1.wav) | [CC0](CC0.txt) |
+| [pizzT_B1_v1_RR1.wav](src/pizzT_B1_v1_RR1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Cello%20Section/pizzT/pizzT_B1_v1_RR1.wav) | [CC0](CC0.txt) |
+| [pizzT_D2_v1_RR1.wav](src/pizzT_D2_v1_RR1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Cello%20Section/pizzT/pizzT_D2_v1_RR1.wav) | [CC0](CC0.txt) |
+| [pizzT_A2_v1_RR1.wav](src/pizzT_A2_v1_RR1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Cello%20Section/pizzT/pizzT_A2_v1_RR1.wav) | [CC0](CC0.txt) |
+| [VlnEns_Spic_A2_v1_rr1.wav](src/VlnEns_Spic_A2_v1_rr1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Violin%20Section/Spic/VlnEns_Spic_A2_v1_rr1.wav) | [CC0](CC0.txt) |
+| [VlnEns_Spic_D3_v1_rr1.wav](src/VlnEns_Spic_D3_v1_rr1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Violin%20Section/Spic/VlnEns_Spic_D3_v1_rr1.wav) | [CC0](CC0.txt) |
+| [VlnEns_Spic_A3_v1_rr1.wav](src/VlnEns_Spic_A3_v1_rr1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Violin%20Section/Spic/VlnEns_Spic_A3_v1_rr1.wav) | [CC0](CC0.txt) |
+| [ViolaEns_pizz_E2_v1_rr1.wav](src/ViolaEns_pizz_E2_v1_rr1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Viola%20Section/pizz/ViolaEns_pizz_E2_v1_rr1.wav) | [CC0](CC0.txt) |
+| [ViolaEns_pizz_B2_v1_rr1.wav](src/ViolaEns_pizz_B2_v1_rr1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Viola%20Section/pizz/ViolaEns_pizz_B2_v1_rr1.wav) | [CC0](CC0.txt) |
+| [ViolaEns_pizz_F3_v1_rr1.wav](src/ViolaEns_pizz_F3_v1_rr1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Viola%20Section/pizz/ViolaEns_pizz_F3_v1_rr1.wav) | [CC0](CC0.txt) |
+| [ViolaEns_pizz_C4_v1_rr1.wav](src/ViolaEns_pizz_C4_v1_rr1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Strings/Viola%20Section/pizz/ViolaEns_pizz_C4_v1_rr1.wav) | [CC0](CC0.txt) |
+| [PSBassoon_A1_v1_rr1.wav](src/PSBassoon_A1_v1_rr1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Woodwinds/Bassoon/stac/PSBassoon_A1_v1_rr1.wav) | [CC0](CC0.txt) |
+| [PSBassoon_E2_v1_rr1.wav](src/PSBassoon_E2_v1_rr1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Woodwinds/Bassoon/stac/PSBassoon_E2_v1_rr1.wav) | [CC0](CC0.txt) |
+| [PSBassoon_A2_v1_rr1.wav](src/PSBassoon_A2_v1_rr1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Woodwinds/Bassoon/stac/PSBassoon_A2_v1_rr1.wav) | [CC0](CC0.txt) |
+| [PSBassoon_C3_v1_rr1.wav](src/PSBassoon_C3_v1_rr1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Woodwinds/Bassoon/stac/PSBassoon_C3_v1_rr1.wav) | [CC0](CC0.txt) |
+| [DCClar_stac_As2_v1_rr1_sum.wav](src/DCClar_stac_As2_v1_rr1_sum.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Woodwinds/Clarinet/stac/DCClar_stac_A%232_v1_rr1_sum.wav) | [CC0](CC0.txt) |
+| [DCClar_stac_D3_v1_rr1_sum.wav](src/DCClar_stac_D3_v1_rr1_sum.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Woodwinds/Clarinet/stac/DCClar_stac_D3_v1_rr1_sum.wav) | [CC0](CC0.txt) |
+| [DCClar_stac_As3_v1_rr1_sum.wav](src/DCClar_stac_As3_v1_rr1_sum.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Woodwinds/Clarinet/stac/DCClar_stac_A%233_v1_rr1_sum.wav) | [CC0](CC0.txt) |
+| [Marimba_hit_Outrigger_G2_loud_01.wav](src/Marimba_hit_Outrigger_G2_loud_01.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Marimba/Marimba_hit_Outrigger_G2_loud_01.wav) | [CC0](CC0.txt) |
+| [Marimba_hit_Outrigger_B2_loud_01.wav](src/Marimba_hit_Outrigger_B2_loud_01.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Marimba/Marimba_hit_Outrigger_B2_loud_01.wav) | [CC0](CC0.txt) |
+| [Marimba_hit_Outrigger_F3_loud_01.wav](src/Marimba_hit_Outrigger_F3_loud_01.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Marimba/Marimba_hit_Outrigger_F3_loud_01.wav) | [CC0](CC0.txt) |
+| [Marimba_hit_Outrigger_C4_loud_01.wav](src/Marimba_hit_Outrigger_C4_loud_01.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Marimba/Marimba_hit_Outrigger_C4_loud_01.wav) | [CC0](CC0.txt) |
+| [glock_medium_G4.wav](src/glock_medium_G4.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/Percussion/Glock/glock_medium_G4.wav) | [CC0](CC0.txt) |
+| [snare1_click.wav](src/snare1_click.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/snare/drum1/snare1_click.wav) | [CC0](CC0.txt) |
+| [snare1_p_1.wav](src/snare1_p_1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/snare/drum1/snare1_p_1.wav) | [CC0](CC0.txt) |
+| [snare1_ppp_2.wav](src/snare1_ppp_2.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/snare/drum1/snare1_ppp_2.wav) | [CC0](CC0.txt) |
+| [bdrum_muted_mp_1.wav](src/bdrum_muted_mp_1.wav) | Versilian Studios / Sam Gossner | [VSCO 2 CE](https://github.com/sgossner/VSCO-2-CE/blob/master/VSCO%201%20Percussion/drums/bass/bdrum_muted_mp_1.wav) | [CC0](CC0.txt) |
+| [man-snoring-s0170.wav](src/man-snoring-s0170.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/man-snoring-s0170.html) | [CC0](CC0.txt) |
+| [yawn-1-s1406.wav](src/yawn-1-s1406.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/yawn-1-s1406.html) | [CC0](CC0.txt) |
+| [sigh-by-the-mouth-s1405.wav](src/sigh-by-the-mouth-s1405.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/sigh-by-the-mouth-s1405.html) | [CC0](CC0.txt) |
+| [punch-4-s2459.wav](src/punch-4-s2459.wav) | Joseph Sardin при участии Kellian F. и Yoann B. | [BigSoundBank](https://bigsoundbank.com/punch-4-s2459.html) | [CC0](CC0.txt) |
+| [punch-6-s2461.wav](src/punch-6-s2461.wav) | Joseph Sardin при участии Kellian F. и Yoann B. | [BigSoundBank](https://bigsoundbank.com/punch-6-s2461.html) | [CC0](CC0.txt) |
+| [punch-9-s2464.wav](src/punch-9-s2464.wav) | Joseph Sardin при участии Kellian F. и Yoann B. | [BigSoundBank](https://bigsoundbank.com/punch-9-s2464.html) | [CC0](CC0.txt) |
+| [punch-12-s2467.wav](src/punch-12-s2467.wav) | Joseph Sardin при участии Kellian F. и Yoann B. | [BigSoundBank](https://bigsoundbank.com/punch-12-s2467.html) | [CC0](CC0.txt) |
+| [whoosh-3-s1795.wav](src/whoosh-3-s1795.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/whoosh-3-s1795.html) | [CC0](CC0.txt) |
+| [whoosh-6-s1799.wav](src/whoosh-6-s1799.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/whoosh-6-s1799.html) | [CC0](CC0.txt) |
+| [whoosh-9-s1802.wav](src/whoosh-9-s1802.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/whoosh-9-s1802.html) | [CC0](CC0.txt) |
+| [yawn-2-s1407.wav](src/yawn-2-s1407.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/yawn-2-s1407.html) | [CC0](CC0.txt) |
+| [frosthardr-346634.mp3](src/frosthardr-346634.mp3) | frosthardr | [Freesound](https://freesound.org/people/frosthardr/sounds/346634/) · [MP3](https://soundofyoutube.com/sfx/confused-cartoon-character-gasps-346634) | [CC0](CC0.txt) |
+| [morganveilleux-389996.mp3](src/morganveilleux-389996.mp3) | morganveilleux | [Freesound](https://freesound.org/people/morganveilleux/sounds/389996/) · [MP3](https://soundofyoutube.com/sfx/man-takes-deep-gasp-breath-389996) | [CC0](CC0.txt) |
+| [Leemuffin-567777.mp3](src/Leemuffin-567777.mp3) | Leemuffin | [Freesound](https://freesound.org/people/Leemuffin/sounds/567777/) · [MP3](https://soundofyoutube.com/sfx/inquisitive-moment-of-confused-realization-567777) | [CC0](CC0.txt) |
+| [bookPlace1.ogg](src/bookPlace1.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [bookPlace2.ogg](src/bookPlace2.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [dropLeather.ogg](src/dropLeather.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [cloth1.ogg](src/cloth1.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [cloth2.ogg](src/cloth2.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [cloth3.ogg](src/cloth3.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [cloth4.ogg](src/cloth4.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [handleSmallLeather.ogg](src/handleSmallLeather.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+
+## Обработка
+
+Оригинальная музыка «Ключ под ковриком» и монтаж для игры выполнены Астрой по заданию 11. Любые права на новые звуковые материалы в out/, которыми создатель этих материалов вправе распорядиться, предоставлены на тех же условиях [CC0](CC0.txt). Новая партитура — [score.cjs](score.cjs), монтаж по событиям и исходникам — [effects.cjs](effects.cjs), [objects.cjs](objects.cjs) и [places.cjs](places.cjs). Громкость настроена в [balance.cjs](balance.cjs). Игра и исходный звук кнопки «Было» не входят в эту подборку.
+
+## Дополнительные исходники для групп 4–8
+
+| Файл | Автор | Источник | Лицензия |
+|---|---|---|---|
+| [apartment-closed-window-s2387.mp3](src/apartment-closed-window-s2387.mp3) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/apartment-closed-window-s2387.html) | [CC0](CC0.txt) |
+| [broken-glass-s0771.wav](src/broken-glass-s0771.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/broken-glass-s0771.html) | [CC0](CC0.txt) |
+| [campaign-at-night-1-s0110.mp3](src/campaign-at-night-1-s0110.mp3) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/campaign-at-night-1-s0110.html) | [CC0](CC0.txt) |
+| [car-starting-and-departure-s0189.wav](src/car-starting-and-departure-s0189.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/car-starting-and-departure-s0189.html) | [CC0](CC0.txt) |
+| [coin-in-cup-1-s0339.wav](src/coin-in-cup-1-s0339.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/coin-in-cup-1-s0339.html) | [CC0](CC0.txt) |
+| [coins-1-s0193.wav](src/coins-1-s0193.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/coins-1-s0193.html) | [CC0](CC0.txt) |
+| [coins-2-s0194.wav](src/coins-2-s0194.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/coins-2-s0194.html) | [CC0](CC0.txt) |
+| [computer-1-ventilation-s0125.mp3](src/computer-1-ventilation-s0125.mp3) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/computer-1-ventilation-s0125.html) | [CC0](CC0.txt) |
+| [creak1.ogg](src/creak1.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [creak2.ogg](src/creak2.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [creak3.ogg](src/creak3.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [doorClose_1.ogg](src/doorClose_1.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [doorClose_2.ogg](src/doorClose_2.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [doorClose_3.ogg](src/doorClose_3.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [doorClose_4.ogg](src/doorClose_4.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [doorOpen_1.ogg](src/doorOpen_1.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [doorOpen_2.ogg](src/doorOpen_2.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [electric-circuit-breaker-s1092.wav](src/electric-circuit-breaker-s1092.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/electric-circuit-breaker-s1092.html) | [CC0](CC0.txt) |
+| [electric-switch-s0026.wav](src/electric-switch-s0026.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/electric-switch-s0026.html) | [CC0](CC0.txt) |
+| [handleSmallLeather2.ogg](src/handleSmallLeather2.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [keys-in-a-hand-s0445.wav](src/keys-in-a-hand-s0445.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/keys-in-a-hand-s0445.html) | [CC0](CC0.txt) |
+| [manual-roller-shutter-closing-in-1-s2472.wav](src/manual-roller-shutter-closing-in-1-s2472.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/manual-roller-shutter-closing-in-1-s2472.html) | [CC0](CC0.txt) |
+| [metalClick.ogg](src/metalClick.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [metalLatch.ogg](src/metalLatch.ogg) | Kenney Vleugels | [50 RPG sound effects](https://opengameart.org/content/50-rpg-sound-effects) | [CC0](CC0.txt) |
+| [mirror-explodes-s0387.wav](src/mirror-explodes-s0387.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/mirror-explodes-s0387.html) | [CC0](CC0.txt) |
+| [neon-or-transformer-1-s2118.wav](src/neon-or-transformer-1-s2118.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/neon-or-transformer-1-s2118.html) | [CC0](CC0.txt) |
+| [paris-by-night-s0680.mp3](src/paris-by-night-s0680.mp3) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/paris-by-night-s0680.html) | [CC0](CC0.txt) |
+| [road-map-1-s2796.wav](src/road-map-1-s2796.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/road-map-1-s2796.html) | [CC0](CC0.txt) |
+| [scissors-s0008.wav](src/scissors-s0008.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/scissors-s0008.html) | [CC0](CC0.txt) |
+| [siren-french-gendarmerie-s0886.wav](src/siren-french-gendarmerie-s0886.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/siren-french-gendarmerie-s0886.html) | [CC0](CC0.txt) |
+| [tic-tac-mechanical-alarm-clock-s1372.wav](src/tic-tac-mechanical-alarm-clock-s1372.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/tic-tac-mechanical-alarm-clock-s1372.html) | [CC0](CC0.txt) |
+| [turned-page-s0164.wav](src/turned-page-s0164.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/turned-page-s0164.html) | [CC0](CC0.txt) |
+| [ventilation-1-s0032.mp3](src/ventilation-1-s0032.mp3) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/ventilation-1-s0032.html) | [CC0](CC0.txt) |
+| [walkie-talkie-start-s0589.wav](src/walkie-talkie-start-s0589.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/walkie-talkie-start-s0589.html) | [CC0](CC0.txt) |
+| [window-s0039.wav](src/window-s0039.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/window-s0039.html) | [CC0](CC0.txt) |
+| [meow-cat-7-s1895.wav](src/meow-cat-7-s1895.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/meow-cat-7-s1895.html) | [CC0](CC0.txt) |
+| [small-mewing-of-a-cat-s0098.wav](src/small-mewing-of-a-cat-s0098.wav) | Joseph Sardin | [BigSoundBank](https://bigsoundbank.com/small-mewing-of-a-cat-s0098.html) | [CC0](CC0.txt) |
+
+
+# Шаги
+
+«50 RPG sound effects», Kenney, CC0: https://opengameart.org/content/50-rpg-sound-effects
+«Fantozzi's Footsteps (Grass/Sand & Stone)», CC0: https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+
+---
+
+CC0 1.0 Universal
+https://creativecommons.org/publicdomain/zero/1.0/legalcode.en
+
+CREATIVE COMMONS CORPORATION IS NOT A LAW FIRM AND DOES NOT PROVIDE LEGAL SERVICES. DISTRIBUTION OF THIS DOCUMENT DOES NOT CREATE AN ATTORNEY-CLIENT RELATIONSHIP. CREATIVE COMMONS PROVIDES THIS INFORMATION ON AN "AS-IS" BASIS. CREATIVE COMMONS MAKES NO WARRANTIES REGARDING THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED HEREUNDER, AND DISCLAIMS LIABILITY FOR DAMAGES RESULTING FROM THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED HEREUNDER.
+
+Statement of Purpose
+The laws of most jurisdictions throughout the world automatically confer exclusive Copyright and Related Rights (defined below) upon the creator and subsequent owner(s) (each and all, an "owner") of an original work of authorship and/or a database (each, a "Work").
+Certain owners wish to permanently relinquish those rights to a Work for the purpose of contributing to a commons of creative, cultural and scientific works ("Commons") that the public can reliably and without fear of later claims of infringement build upon, modify, incorporate in other works, reuse and redistribute as freely as possible in any form whatsoever and for any purposes, including without limitation commercial purposes. These owners may contribute to the Commons to promote the ideal of a free culture and the further production of creative, cultural and scientific works, or to gain reputation or greater distribution for their Work in part through the use and efforts of others.
+For these and/or other purposes and motivations, and without any expectation of additional consideration or compensation, the person associating CC0 with a Work (the "Affirmer"), to the extent that he or she is an owner of Copyright and Related Rights in the Work, voluntarily elects to apply CC0 to the Work and publicly distribute the Work under its terms, with knowledge of his or her Copyright and Related Rights in the Work and the meaning and intended legal effect of CC0 on those rights.
+
+1. Copyright and Related Rights. A Work made available under CC0 may be protected by copyright and related or neighboring rights ("Copyright and Related Rights"). Copyright and Related Rights include, but are not limited to, the following:
+the right to reproduce, adapt, distribute, perform, display, communicate, and translate a Work;
+moral rights retained by the original author(s) and/or performer(s);
+publicity and privacy rights pertaining to a person's image or likeness depicted in a Work;
+rights protecting against unfair competition in regards to a Work, subject to the limitations in paragraph 4(a), below;
+rights protecting the extraction, dissemination, use and reuse of data in a Work;
+database rights (such as those arising under Directive 96/9/EC of the European Parliament and of the Council of 11 March 1996 on the legal protection of databases, and under any national implementation thereof, including any amended or successor version of such directive); and
+other similar, equivalent or corresponding rights throughout the world based on applicable law or treaty, and any national implementations thereof.
+2. Waiver. To the greatest extent permitted by, but not in contravention of, applicable law, Affirmer hereby overtly, fully, permanently, irrevocably and unconditionally waives, abandons, and surrenders all of Affirmer's Copyright and Related Rights and associated claims and causes of action, whether now known or unknown (including existing as well as future claims and causes of action), in the Work (i) in all territories worldwide, (ii) for the maximum duration provided by applicable law or treaty (including future time extensions), (iii) in any current or future medium and for any number of copies, and (iv) for any purpose whatsoever, including without limitation commercial, advertising or promotional purposes (the "Waiver"). Affirmer makes the Waiver for the benefit of each member of the public at large and to the detriment of Affirmer's heirs and successors, fully intending that such Waiver shall not be subject to revocation, rescission, cancellation, termination, or any other legal or equitable action to disrupt the quiet enjoyment of the Work by the public as contemplated by Affirmer's express Statement of Purpose.
+3. Public License Fallback. Should any part of the Waiver for any reason be judged legally invalid or ineffective under applicable law, then the Waiver shall be preserved to the maximum extent permitted taking into account Affirmer's express Statement of Purpose. In addition, to the extent the Waiver is so judged Affirmer hereby grants to each affected person a royalty-free, non transferable, non sublicensable, non exclusive, irrevocable and unconditional license to exercise Affirmer's Copyright and Related Rights in the Work (i) in all territories worldwide, (ii) for the maximum duration provided by applicable law or treaty (including future time extensions), (iii) in any current or future medium and for any number of copies, and (iv) for any purpose whatsoever, including without limitation commercial, advertising or promotional purposes (the "License"). The License shall be deemed effective as of the date CC0 was applied by Affirmer to the Work. Should any part of the License for any reason be judged legally invalid or ineffective under applicable law, such partial invalidity or ineffectiveness shall not invalidate the remainder of the License, and in such case Affirmer hereby affirms that he or she will not (i) exercise any of his or her remaining Copyright and Related Rights in the Work or (ii) assert any associated claims and causes of action with respect to the Work, in either case contrary to Affirmer's express Statement of Purpose.
+4. Limitations and Disclaimers.
+a. No trademark or patent rights held by Affirmer are waived, abandoned, surrendered, licensed or otherwise affected by this document.
+b. Affirmer offers the Work as-is and makes no representations or warranties of any kind concerning the Work, express, implied, statutory or otherwise, including without limitation warranties of title, merchantability, fitness for a particular purpose, non infringement, or the absence of latent or other defects, accuracy, or the present or absence of errors, whether or not discoverable, all to the greatest extent permissible under applicable law.
+c. Affirmer disclaims responsibility for clearing rights of other persons that may apply to the Work or any use thereof, including without limitation any person's Copyright and Related Rights in the Work. Further, Affirmer disclaims responsibility for obtaining any necessary consents, permissions or other rights required for any use of the Work.
+d. Affirmer understands and acknowledges that Creative Commons is not a party to this document and has no duty or obligation with respect to this CC0 or use of the Work.

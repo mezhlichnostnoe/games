@@ -49,7 +49,7 @@
     beds: {
       hall: { x: 18.6, z: 9.2, a: 3, y: 0, stand: true, brisk: true, pose: 'guard', trip: ['land1', 'lou1', 'land2', 'land3', 'lob1', 'open1', 'open2', 'meet1', 'lob2'], out: { x: 18.6, z: 9.2 } },
       nap: { x: 11.98, z: 14, a: 1, y: 0.42, ear: 0.5, doze: true, pose: 'doze', trip: ['open1', 'lob1', 'yardN'], out: { x: 12.6, z: 14 } },
-      desk: { x: 18.6, z: 4.8, a: 2, y: 0.46, ear: 0.9, glow: 'spy', pose: 'watch', trip: ['coffee', 'back1', 'meet1'], out: { x: 18.6, z: 5.4 } },
+      desk: { x: 18.6, z: 4.8, a: 2, y: 0.46, fwd: 0.17, ear: 0.9, glow: 'spy', pose: 'watch', trip: ['coffee', 'back1', 'meet1'], out: { x: 18.6, z: 5.4 } },
     },
     folk: [{ kind: 'guard', at: 'hall', card: 'gold', nap: [30, 40], naps: [26, 40] }, { kind: 'guard', at: 'nap', card: 'blue', nap: [180, 240], naps: [150, 210] }, { kind: 'guard', at: 'desk', nap: [90, 130], naps: [90, 130] }],
     spots: 'lob1 15.2,12.2,2; lob2 18.6,12.4,3; open1 9.9,11.2,3; open2 10.5,8.5,3; meet1 23,13.6,1; back1 14.4,5.4,2; coffee 17.7,5.6,0 long; yardN 12.4,2.3,2 yard',

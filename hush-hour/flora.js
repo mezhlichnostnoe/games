@@ -1,9 +1,9 @@
 // Зелень: кроны, кусты, трава, плющ и опавшие листья из картинок веток (art/flora.py). Каждая карточка — ветка целиком, поэтому крона пышная, а точек мало.
 (function () {
   'use strict';
-  const T = window.THREE, R = window.Rich, D = window.MESH, on = R.on && !!(D && D.flora), COLS = 4, ROWS = 3, TWIG = 0, TWIG2 = 1, PINE = 2, BOX = 3, GRASS = 4, MEADOW = 5, IVY = 6, BED = 7, BLOOM = 8, FALLEN = 9, MOSS = 10, FERN = 11; let map = null;
+  const T = window.THREE, R = window.Rich, D = window.MESH, on = R.on && !!(D && D.img.flora), COLS = 4, ROWS = 3, TWIG = 0, TWIG2 = 1, PINE = 2, BOX = 3, GRASS = 4, MEADOW = 5, IVY = 6, BED = 7, BLOOM = 8, FALLEN = 9, MOSS = 10, FERN = 11; let map = null;
   const rand = seed => () => ((seed = (seed * 16807) % 2147483647) / 2147483647), V = (x, y, z) => new T.Vector3(x, y, z), UP = V(0, 1, 0);
-  function sheet() { if (map) return map; const im = new Image(); map = new T.Texture(); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8; im.onload = () => { map.image = im; map.needsUpdate = true; }; im.src = D.flora; D.flora = null; return map; }
+  function sheet() { if (map) return map; const im = new Image(); map = new T.Texture(); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8; im.onload = () => { map.image = im; map.needsUpdate = true; }; im.src = window.Pack.url('flora'); return map; }
   const cell = (i, m = 0.006) => { const u = (i % COLS) / COLS, v = 1 - (Math.floor(i / COLS) + 1) / ROWS; return [u + m, v + m, u + 1 / COLS - m, v + 1 / ROWS - m]; };
   // Набор карточек одной сеткой. sway — насколько вершину качает ветер.
   class Leaves {

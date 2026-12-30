@@ -33,7 +33,7 @@
     if (q.rest > 0) q.rest -= dt;
     if (q.warn > 0) {
       if (q.last) q.ang += clamp(turn(Math.atan2(q.last.x - q.x, q.last.z - q.z), q.ang), -BOT.turn * 1.4 * dt, BOT.turn * 1.4 * dt); q.gone = hit ? 0 : q.gone + dt; q.warn -= dt; q.next -= dt; if (q.next <= 0) { q.next = q.warn < 1.6 ? 0.3 : 0.55; S.noise(q.x, q.z, C.cam.soft, 0.7); S.emit('beep', { x: q.x, z: q.z, left: q.warn, q }); }
-      if (q.gone >= BOT.lose) { q.warn = q.see = 0; S.emit('camcalm', { x: q.x, z: q.z, q }); check(S, q); } else if (q.warn <= 0) { q.warn = 0; S.wail(q); } return;
+      if (q.gone >= BOT.lose) { q.warn = q.see = 0; S.emit('camcalm', { x: q.x, z: q.z, q }); check(S, q); } else if (q.warn <= 0) { if (hit) { q.warn = 0; S.wail(q); } else q.warn = 0.001; } return; // спрятался до нуля — робот ещё ищет, полицию вызовет, только если увидит снова
     }
     if (q.held) return; // держат кнопку на спине: он застыл
     if (near < BOT.body + 0.3 && !q.rest) { if (Math.abs(turn(Math.atan2(p.x - q.x, p.z - q.z), q.ang)) < BOT.back || p.moving && !low) { S.emit('bump', { x: q.x, z: q.z, q }); alarm(S, q, { x: p.x, z: p.z }); return; } } // наехал на вора или вор налетел на него

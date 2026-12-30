@@ -3,7 +3,7 @@
   'use strict';
   const C = 0.2, FLOOR = 2.6, HALF = 0.6; // FLOOR: сколько метров звука съедает перекрытие; HALF: насколько ступени каждого этажа заходят за середину лестницы
   const unfold = typeof module !== 'undefined' ? require('./floors.js') : root.unfold;
-  const ROUND = new Set(['fountain', 'column', 'plant', 'tree', 'streetlamp', 'tyres', 'gnome', 'stool', 'deskchair', 'sidetable', 'hottub', 'firepit', 'punchbag', 'barrel', 'ringlamp', 'magictable', 'topiary', 'pedestal', 'beanbag', 'vrpod', 'dronestand', 'pouf6', 'halolamp', 'torchere', 'maskped', 'orrery', 'brazier', 'mcol', 'rocketbig', 'engine', 'capsule', 'oglobe', 'rocketped', 'ochair', 'bosschair', 'ofern']); // круглые вещи: обходим по кругу, без невидимых углов
+  const ROUND = new Set(['bcol', 'bpigped', 'fountain', 'column', 'plant', 'tree', 'streetlamp', 'tyres', 'gnome', 'stool', 'deskchair', 'sidetable', 'hottub', 'firepit', 'punchbag', 'barrel', 'ringlamp', 'magictable', 'topiary', 'pedestal', 'beanbag', 'vrpod', 'dronestand', 'pouf6', 'halolamp', 'torchere', 'maskped', 'orrery', 'brazier', 'mcol', 'rocketbig', 'engine', 'capsule', 'oglobe', 'rocketped', 'ochair', 'bosschair', 'ofern', 'apalm', 'aucchair', 'statwrap']); // круглые вещи: обходим по кругу, без невидимых углов
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
   class Plan {
@@ -54,7 +54,7 @@
           cuts.push(o);
           if (o.t === 'door') {
             const i = this.doors.length;
-            this.doors.push(Object.assign(item, { i, lock: !!o.lock, outer: !!o.lock && !o.room, inner: o.room || null, card: o.card || null, open: 0, want: 0, speed: 2, side: 1 }));
+            this.doors.push(Object.assign(item, { i, lock: !!o.lock || !!o.round, round: !!o.round, outer: !!o.lock && !o.room, inner: o.room || null, card: o.card || null, open: 0, want: 0, speed: 2, side: 1 }));
             this.fill(r, k => { this.wall[k] = 3; this.high[k] = 21; this.part[k] = i; });
           } else this.fill(r, k => { this.wall[k] = 4; this.high[k] = 0; });
         }

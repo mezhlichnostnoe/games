@@ -106,7 +106,7 @@
       lamps: `cellar 10,6.8 up amber 6.6 1.25; lobby 15.4,6.8 up white 6 1.25; guardroom 22.6,7 up cold 7.4 1.2; vault 21.6,12 up white 7 1.4; gym 11.8,12.4 up green 8 1.35`,
       glows: [{ id: 'spy', room: null, x: 21.4, z: 4.6, color: [0.45, 0.85, 1], R: 5.6, k: 1.15, gloss: 0.3 }],
       cams: 'camLobby 16.85,3.55,3.5 arc=0.7 r=6.8 T=8 ph=6', motions: 'motVault 17.35,14.25,1.3 r=7 half=0.8 ph=2',
-      beds: { desk: { x: 21.4, z: 4.75, a: 2, y: 0.46, ear: 0.9, glow: 'spy', pose: 'watch', trip: ['gymR', 'cellarR', 'lobbyR'], out: { x: 22, z: 5.4 } } },
+      beds: { desk: { x: 21.4, z: 4.75, a: 2, y: 0.46, fwd: 0.17, ear: 0.9, glow: 'spy', pose: 'watch', trip: ['gymR', 'cellarR', 'lobbyR'], out: { x: 22, z: 5.4 } } },
       spots: 'gymR 12.4,10.8,0; cellarR 10.4,7.6,2; lobbyR 15.4,8.6,0',
       big: `ingot 18.6,9.87,0.98 $2300 s2 t0.8; ingot 19.4,9.87,0.98 $2300 s2 t0.8; ingot 21.8,12.4,0.5 $2300 s2 t0.8; crown 25.53,11.8,0.98,3 $3600 s2 t0.9; cup3 16.77,13.5,0.98,3 $900 t0.6; belt 25.6,7.4,0.85,3 $900 s2 t0.9; caviar 10.1,6.3,0.9 $700 t0.6; cheese 10.9,6.35,0.9 $620 s2 t0.8; laptop 19.2,7,0.76 $1100 s2 t0.6; radio 25.6,8,0.85,3 $700 s2 t0.9`,
       places: '10.5,6.6,0.9,0; 19.8,7.1,0.76,0; 25.6,7,0.85,3; 23.4,3.7,0.92,0', notes: '19.6,7.2,0.76,0; 12.2,9,0.9,2; 25.6,6.8,0.85,3',

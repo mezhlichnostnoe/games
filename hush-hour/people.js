@@ -31,9 +31,9 @@
   // Двое одинаковых жильцов в одном доме не близнецы: у второго и третьего свои волосы, загар и жилет.
   const TONES = { guard: [null, { 0x33241c: 0xa8522a, 0xe3a57c: 0xf0b792, 0xcf9168: 0xe0a07c, 0xe3a17c: 0xf0b792, 0xdbe337: 0xff9a3c, 0x232c40: 0x33404e }, { 0x33241c: 0x15131a, 0xe3a57c: 0xa8704a, 0xcf9168: 0x935f3e, 0xe39d7c: 0xa86a48, 0xe3a17c: 0xa8704a, 0xdbe337: 0x7fd8ff, 0xff8927: 0xffffff }] };
   function person(kind, mat, skin = mat, tone = 0) {
-    const dye = (TONES[kind] || [])[tone] || undefined;
+    const dye = kind === 'thief' ? window.Feats.dye(tone) : (TONES[kind] || [])[tone] || undefined;
     const P = LOOK[kind], E = CAST[kind], thief = kind === 'thief', thin = E ? !!E.thin : kind === 'thin' || kind === 'rocker' || kind === 'dreamer' || kind === 'owl', owl = kind === 'owl', rocker = kind === 'rocker', dreamer = kind === 'dreamer', vest = kind === 'vest', gamer = kind === 'gamer', keeper = kind === 'keeper', chef = kind === 'chef', g = new T.Group(), J = { root: g, face: {} };
-    const pre = thief ? 't_' : 'm_' + kind + '_', mesh = (b, par, cast = true, n) => { const own = n && window.Rich.has(pre + n), o = new T.Mesh(own ? window.Rich.geo(pre + n, dye) : b.build(), own ? skin : mat); o.castShadow = cast; par.add(o); return o; }; // n — деталь из Blender, если она уже запечена
+    const pre = thief ? 't_' : 'm_' + kind + '_', mesh = (b, par, cast = true, n) => { const own = n && window.Rich.has(pre + n), o = new T.Mesh(own ? window.Rich.geo(pre + n, dye) : b.build(), own ? skin : mat); o.castShadow = cast; if (own && thief) o.userData.part = pre + n; par.add(o); return o; }; // n — деталь из Blender, если она уже запечена
     const joint = (par, x, y, z) => { const j = new T.Group(); j.position.set(x, y, z); j.rotation.order = 'YXZ'; par.add(j); return j; };
     const L = 0.5 * P.tall, w = P.w; J.hips = joint(g, 0, P.hip, 0); J.body = joint(J.hips, 0, 0, 0);
 

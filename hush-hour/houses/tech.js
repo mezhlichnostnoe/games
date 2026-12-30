@@ -45,7 +45,7 @@
     beds: {
       hall: { x: 17.4, z: 12.3, a: 1, y: 0, stand: true, brisk: true, pose: 'guard', trip: ['stock1', 'land1', 'fut1', 'yardN', 'shop2', 'aren1', 'shop1'], out: { x: 17.4, z: 12.3 } },
       nap: { x: 28.2, z: 14.05, a: 3, y: 0.46, ear: 0.5, doze: true, pose: 'doze', trip: ['aren1', 'stock1', 'shop2'], out: { x: 27.3, z: 13.4 } },
-      desk: { x: 26.4, z: 4.95, a: 2, y: 0.46, ear: 0.9, glow: 'spy', pose: 'watch', trip: ['coffee', 'stock1', 'land1'], out: { x: 26.4, z: 5.6 } },
+      desk: { x: 26.4, z: 4.95, a: 2, y: 0.46, fwd: 0.17, ear: 0.9, glow: 'spy', pose: 'watch', trip: ['coffee', 'stock1', 'land1'], out: { x: 26.4, z: 5.6 } },
     },
     folk: [{ kind: 'guard', at: 'hall', nap: [24, 34], naps: [24, 36] }, { kind: 'guard', at: 'nap', nap: [180, 240], naps: [160, 220] }, { kind: 'guard', at: 'desk', nap: [100, 140], naps: [100, 140] }],
     spots: 'shop1 9,12.3,0; shop2 17.6,12.6,2; aren1 26.6,12.9,2; stock1 17,7,0; coffee 24,7.2,0 long; yardN 13.4,2.3,2 yard',
