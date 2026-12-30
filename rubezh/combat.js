@@ -70,6 +70,13 @@ function clearRay(w, a, b, h1 = 2.6, h2 = 2.1) {
   return true
 }
 
+// Smoke drifts 12 m into the playable circle. It reduces the range of
+// the sight line once, regardless of which end (or both) is in the smoke.
+function inFireHaze(z,t){
+  const d=d2(z,t)
+  return z.r>0&&d<=z.r*z.r&&d>=sq(max(0,z.r-12))
+}
+
 function visible(s, a, b) {
   const flare=b.lastPower&&s.time-b.shot<3
   if (a===b||b.hp<=0||d2(a,b)>(flare?max(250,a.spot+35):a.spot+35)**2)return false
@@ -79,6 +86,7 @@ function visible(s, a, b) {
   // After contact normal optics apply to every subsequent sighting.
   if(s.seed===3084&&s.human&&a.id===0&&!s.openingContact)range=min(range,115)
   if(flare)range=max(range,mix(range,250,b.lastPower))
+  if(inFireHaze(s.zone,a)||inFireHaze(s.zone,b))range*=.5
   return d2(a, b) <= range * range && !masked(s, a, b) && clearRay(s.world, a, b)
 }
 
@@ -300,7 +308,7 @@ function impact(s, q, u, hit) {
       face,
       turret: hit.turret
     }
-    if (u.hp <= 0) destroy(s, u, t)
+    if (u.hp <= 0) destroy(s, u, t, q.power)
   }
   t.feedback.dmg = dmg
   let detail = part ? ' • ' + part : ''
@@ -313,8 +321,8 @@ function impact(s, q, u, hit) {
     face,
     at: s.time
   }
-  let msg = dmg ? (u.hp <= 0 ? L.eliminated + u.name : L.penetrated + dmg + detail) : bounce ? L.ricochet :
-    L.blocked
+  const finish=u.toss&&q.power>=.6?L.turretOff+' · ':L.eliminated
+  let msg=dmg?(u.hp<=0?finish+u.name:L.penetrated+dmg+detail):bounce?L.ricochet:L.blocked
   tell(s, t, msg, dmg ? 'good' : 'info')
   tell(s, u, dmg ? '−' + dmg + '  ' + t.name + detail : msg, dmg ? 'bad' : 'info')
   effect(s, dmg ? 'hit' : 'spark', q, q.y, .42)

@@ -46,7 +46,7 @@ function vehicle(t,own,burnt=0,open=false,still=false){
  let sets={hull:['hull',...up('h',1),...up('h',2),...up('h',5)],turret:['turret',...up('t',1),...up('t',3),...up('t',4)],gun:['gun'+min(3,m[0])],wheel:['wheel'],idler:['idler'],sprocket:['sprocket'],link:['link']}
  // Корпус и башня склеены под набор модулей. Считаем, сколько машин держат склейку: у ненужной освобождаем память видеокарты
  let held=new Set(),geo=(k,far)=>{
-  let q=Art.geo(M,sets[k].map(n=>n+['','~','~~'][far]))
+  let q=Art.geo(sets[k][0]==='pit'||sets[k][0]==='under'?'tank0':M,sets[k].map(n=>n+['','~','~~'][far]))
   if((k==='hull'||k==='turret')&&!held.has(q)){held.add(q);q.userData.refs=(q.userData.refs||0)+1}
   return q
  }
@@ -55,6 +55,8 @@ function vehicle(t,own,burnt=0,open=false,still=false){
  for(let q of [mat,tm]){q.userData.camo.value.set(camo);q.userData.base.value.set(col);q.userData.burn.value=burnt;q.userData.mark.value.set(own?0xf2b23c:[0xd9cfae,0xb9c7cf,0xc8b46a,0xd08a62,0x9fc7b2][t.id%5])}
  let mesh=(k,q,p)=>{let o=new T.Mesh(geo(k,0),q);o.castShadow=o.receiveShadow=true;p.add(o);return o}
  let parts={hull:mesh('hull',mat,body)};if(!open){parts.turret=mesh('turret',mat,tower);parts.gun=mesh('gun',tm,barrel)}
+ // Сорванная башня: на корпусе пустой погон, у башни видно днище. Модель одна на все эпохи, высота и ширина подгоняются
+ if(t.toss)for(let [n,p] of [['pit',body],['under',tower]]){sets[n]=[n];let o=parts[n]=mesh(n,mat,p);o.scale.set(era===2?1.10:1,1,era===2?1.10:1);o.position.y=[0,-.12,-.23][era]}
  barrel.position.y=2.4;tower.add(barrel);body.add(tower);g.add(body)
  // Катки и звенья остаются на земле, корпус качается над ними
  let inst=(k,n)=>{let o=new T.InstancedMesh(geo(k,0),mat,n);o.castShadow=o.receiveShadow=true;o.frustumCulled=false;g.add(o);return o}
@@ -104,6 +106,30 @@ function freeInstances(g){
  })
  g.removeFromParent()
 }
+// Сорванная башня: взлетает, кувыркается вокруг ствола, падает скулой на землю сбоку от корпуса и раз подпрыгивает.
+// Всё считается от момента гибели, поэтому подъехавший позже видит уже лежащую
+const tossUp=new T.Vector3(0,1,0)
+function tossTurret(g,p,v,era,R){
+ let a=(p.yaw||0)-(p.gun??p.yaw??0),b=new T.Vector3(-sin(a),0,-cos(a)),h=[2.28,2.15,2.05][era],C=new T.Vector3(0,h,0)
+ // Падает туда, куда смотрит ствол, чтобы он не прошёл сквозь корпус
+ let side=abs(b.x)>.12?Math.sign(b.x):R()<.5?-1:1,roll=side*(cos(a)<0?-1:1),lay=2.23+R()*.22,X=side*(2.15+.66*abs(b.z)+1.42*abs(b.x)),Z=(R()-.5)*1.7
+ let cy=cos(p.yaw||0),sy=sin(p.yaw||0),wx=(x,z)=>p.x+x*cy-z*sy,wz=(x,z)=>p.z+x*sy+z*cy,base=ground(p.x,p.z)
+ let land=ground(wx(X,Z),wz(X,Z))-base,muzzle=ground(wx(X+b.x*5.5,Z+b.z*5.5),wz(X+b.x*5.5,Z+b.z*5.5))-base,nose=atan2(muzzle-land,5.5)-.03
+ let own=new T.Quaternion().setFromAxisAngle(tossUp,a),across=new T.Vector3().crossVectors(b,tossUp).normalize(),q=new T.Quaternion(),k=new T.Quaternion(),c=new T.Vector3()
+ let turn=(roll1,lift)=>q.setFromAxisAngle(across,lift).multiply(k.setFromAxisAngle(b,roll1)).multiply(own)
+ // Насколько центр башни выше земли, когда она лежит: по самой нижней точке модели
+ let low=0,P=Art.geo('tank'+era,['turret~~']).attributes.position;turn(roll*lay,nose);for(let i=0;i<P.count;i++){c.fromBufferAttribute(P,i).sub(C).applyQuaternion(q);if(c.y<low)low=c.y}
+ let y1=land-low-.05,up=13.2+R()*2.4,T1=(up+Math.sqrt(up*up+19.6*max(.1,h-y1)))/9.8,done=false
+ function pose(age,out){ // место центра башни относительно остова и её поворот
+  let u=clamp(age/T1,0,1),f=max(0,age-T1),hop=f<.46?1.7*f/.46*(1-f/.46)*.62:f<.68?.34*(f-.46)/.22*(1-(f-.46)/.22)*.5:0,slide=1-Math.exp(-f*6)
+  turn(roll*(lay+TAU)*u+(f<.46?roll*.20*sin(f/.46*PI):0),nose*u+.8*sin(u*PI)*(1-u*.4))
+  return out.set(X*u+side*.34*slide,f?y1+hop:h+up*age-4.9*age*age,Z*u)
+ }
+ let at=new T.Vector3()
+ g.userData.toss={T:T1,at:wx,pose,world:(age,o)=>{pose(age,o);let x=wx(o.x,o.z),z=wz(o.x,o.z);return o.set(x,base+o.y,z)},
+  update(age){if(done)return;pose(age,at);v.tower.quaternion.copy(q);v.tower.position.copy(at).sub(c.copy(C).applyQuaternion(q));done=age>T1+1.6}}
+ g.userData.detail=n=>v.detail(n===2&&!done?1:n)
+}
 // ---------- Объекты на карте ----------
 function siteModel(p){
  let g=new T.Group(),R=rng(p.id*71+9)
@@ -113,10 +139,11 @@ function siteModel(p){
  }else{
   // Брошенная или подбитая машина той же эпохи, что и погибшая
   let era=max(0,frames.findIndex(f=>f.name===p.model)),scrap=p.kind==='scrap'
-  let v=vehicle({era,id:p.id,m:[0,scrap?1:0,0,0,0,0],parts:0},false,scrap?1:.62,false,true)
+  let v=vehicle({era,id:p.id,m:[0,scrap?1:0,0,0,0,0],parts:0,toss:p.toss},false,scrap?1:.62,false,true)
   // Углы приходят из правил: башня стоит ровно там, где её объём в физике (chat/003-dims.md)
   let yaw=p.yaw||0;v.body.rotation.set(0,0,(R()-.5)*.02);v.tower.rotation.set(0,yaw-(p.gun??yaw),0);v.barrel.rotation.x=-.05-R()*.04
   v.run.odo=[p.id,p.id*.6];v.roll();g.add(v.g);g.userData.fire=scrap;g.userData.detail=v.detail
+  if(p.toss)tossTurret(g,p,v,era,R)
  }
  let park=p.park||p
  g.position.set(park.x-(p.kind==='repair'||p.kind==='depot'?3*cos(p.yaw||0):0),ground(park.x,park.z),park.z)

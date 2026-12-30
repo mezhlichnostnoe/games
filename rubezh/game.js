@@ -169,16 +169,48 @@ function resetControl(){
   keys={}
   shooting=zoom=freeLook=softLock=false
   actions={}
-  tracked=centering=pendingMove=null
+  releaseLock()
+  centering=pendingMove=null
   yawStep=moveSize=0
   stick.drive=stick.turn=0
+  if(stick.lookId!==null)stick.lookReleasedAt=state?.time??0
   stick.id=stick.lookId=null
+}
+// A lost contact leaves only its id. No coordinates, velocity or aiming
+// updates survive a broken line of sight. Releasing lock opts out immediately.
+let lostLockId=null, nextLockAt=0
+function releaseLock(){
+  tracked=null
+  lostLockId=null
+  nextLockAt=0
+}
+function checkLock(s,t){
+  if(!tracked||visible(s,t,tracked))return
+  lostLockId=tracked.id
+  nextLockAt=s.time+.55
+  tracked=null
+}
+function followLock(s,t){
+  checkLock(s,t)
+  if(!tracked){
+    let error=.31
+    for(const u of s.tanks){
+      if(s.time<nextLockAt&&u.id!==lostLockId)continue
+      if(!visible(s,t,u))continue
+      const delta=abs(wrap(bearing(t,u)-yaw))
+      if(delta<error){tracked=u;error=delta}
+    }
+  }
+  if(tracked){
+    const target=touchMode?intercept(t,tracked):tracked
+    yaw=wrap(yaw+clamp(wrap(bearing(t,target)-yaw),-.075,.075))
+  }
 }
 function centerView(){
   keys.KeyC=0
   softLock=freeLook=false
-  tracked=null
-  centering={from:yaw,time:0}
+  releaseLock()
+  centering={from:yaw,pitch,time:0}
 }
 function moveView(x,y){
   if(x||y)centering=null
@@ -218,6 +250,10 @@ const inBattle = page => page === 'play' || page === 'map'
 function showOffer() {
   let offer = inBattle(mode) && state.offer
   loot.hidden = !offer
+  if(touchMode){
+    const button=pads.querySelector('[data-pad=take]')
+    if(button)button.hidden=!offer
+  }
   if (!offer) {
     shownOffer = null
     return
@@ -225,6 +261,15 @@ function showOffer() {
   if (shownOffer !== offer) {
     shownOffer = offer
     loot.innerHTML = offerHTML(offer)
+  }
+  // Picking up the parts starts a single live deadline. Driving away never
+  // resets it, even across a map or pause transition.
+  if(dist(state.tanks[0],offer.p)>offer.p.r){
+    const header=loot.querySelector('header')
+    if(!header.dataset.kept){
+      header.dataset.kept='1'
+      header.firstChild.textContent='✓ '+L.keepChoice+' '
+    }
   }
   let left = max(0, offer.expires - state.time)
   loot.querySelector('b').textContent = ceil(left) + L.seconds
@@ -254,7 +299,7 @@ function panel(next) {
   showOffer()
   if (!moving) resetControl()
   else {keys.Space=keys.KeyC=0;freeLook=false;centering=null;yawStep=0}
-  tracked = null;
+  releaseLock()
   shooting = false;
   zoom = false;
   actions = {};
@@ -473,7 +518,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('keyup', e => {
   if(e.code==='Space'&&keys.Space&&mode==='play')actions.tap=true
   keys[e.code] = 0;
-  if (e.code === 'KeyC') tracked = null
+  if (e.code === 'KeyC') releaseLock()
 })
 window.addEventListener('mousemove', e => {
   if (mode !== 'play' && mode !== 'watch') return
@@ -493,7 +538,8 @@ renderer.domElement.onmousedown = e => {
   if(e.button===1){
     e.preventDefault()
     freeLook=true
-    tracked=centering=null
+    releaseLock()
+    centering=null
     keys.KeyC=0
   }
   if (e.button === 2) zoom = true
@@ -590,6 +636,23 @@ function mixBattle(s,t,angle,playing) {
   soundFrame(audioView,audioView.tanks[t.id],angle,playing)
 }
 
+let repairReminder=null
+function remindRepair(s,t){
+  if(repairReminder?.state!==s)repairReminder={state:s,shown:false}
+  const ready=needsRecovery(t)&&t.kits>0&&!t.repairCd
+  if(!ready){
+    if(repairReminder.note)repairReminder.note.end=s.time
+    if(t.hp>t.cap*.45||t.repairCd>0||!t.kits)repairReminder.shown=false
+    return
+  }
+  if(repairReminder.shown||s.offer||t.progress||s.time-t.hurt<.7||s.finished)return
+  // Keep hit feedback visible before suggesting a repair.
+  if(s.notices.some(n=>n.end>s.time))return
+  tell(s,t,touchMode?L.kitNowTouch:L.kitNow,'info',3.2)
+  repairReminder.shown=true
+  repairReminder.note=s.notices[0]
+}
+
 function frame(now) {
   if(Platform.blocked()){
     last=now
@@ -611,27 +674,17 @@ function frame(now) {
       if(centering&&mode==='play'){
         const u=min(1,(centering.time+=rules.step)/.25)
         yaw=wrap(centering.from+wrap(state.tanks[0].yaw-centering.from)*u*u*(3-2*u))
+        pitch=centering.pitch*(1-u*u*(3-2*u))
         if(u===1)centering=null
       }
       if (mode !== 'map') yaw = wrap(yaw + ((keys.ArrowRight || 0) - (keys.ArrowLeft || 0)) * rules.step * (zoom ? .38 : 1.55))
-      if (mode === 'play' && !freeLook && keys.KeyC) {
-        let me = state.tanks[0]
-        if (tracked && !visible(state, me, tracked)) tracked = null
-        if (!tracked) {
-          let error = .31
-          for (let u of state.tanks)
-            if (visible(state, me, u)) {
-              let a = abs(wrap(bearing(me, u) - yaw))
-              if (a < error) {
-                tracked = u;
-                error = a
-              }
-            }
-        }
-        if (tracked) yaw = wrap(yaw + clamp(wrap(bearing(me, touchMode ? intercept(me,tracked) : tracked) - yaw), -.075, .075))
-      }
+      if(mode==='play'&&!freeLook&&keys.KeyC)followLock(state,state.tanks[0])
       yawStep=wrap(yaw-oldYaw)
-      pitch *= .96
+      if(touchMode&&mode==='play'&&!centering&&stick.lookId===null&&
+         state.time-stick.lookReleasedAt>=1){
+        pitch*=.96
+        if(abs(pitch)<.0001)pitch=0
+      }
       rememberPoses(state)
       step(state, {
         drive: stick.drive || (keys.KeyW || 0) - .61 * (keys.KeyS || 0),
@@ -646,6 +699,8 @@ function frame(now) {
         kit: actions.kit,
         smoke: actions.smoke
       })
+      if(mode==='play'&&tracked)checkLock(state,state.tanks[0])
+      if(mode==='play')remindRepair(state,state.tanks[0])
       if(state.coach&&!state.coach.missed&&state.time<16&&!state.offer){
         const me=state.tanks[0]
         if(!me.parts&&abs(me.x)<10&&me.z<542&&me.v>3){

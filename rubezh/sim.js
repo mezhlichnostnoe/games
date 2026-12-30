@@ -498,8 +498,10 @@ function service(s,t,dt) {
   t.ai.plan = 0
 }
 
-function destroy(s, t, by) {
+function destroy(s, t, by, power = 0) {
   if (t.loss) return
+  // Сильный выстрел срывает башню, обычный в каждом четвёртом случае. Остов без башни ниже: укрытие из него хуже
+  t.toss = !!by && (power >= .6 || (t.id * 7 + s.count) % 4 === 0)
   t.hp = 0;
   t.v = 0;
   t.loss = {
@@ -529,12 +531,14 @@ function destroy(s, t, by) {
     slot: gear.pool[0],
     ...gear,
     ready: 0,
-    yaw: t.yaw, gun: t.gun, era: t.era, killer: by?.id, at: s.time
+    yaw: t.yaw, gun: t.gun, era: t.era, toss: t.toss, killer: by?.id, at: s.time
   })
   s.feed.unshift({
     at: s.time,
     by: by ? by.name : L.zone,
-    who: t.name,
+    name: t.name,
+    who: t.toss && power>=.6 ? t.name+' · '+L.turretOff : t.name,
+    turretOff: t.toss && power>=.6,
     victim: t.id,
     killer: by?.id
   })

@@ -149,6 +149,12 @@ const Sound=(()=>{
    }else if(f.type==='tree'){const p=place(f,15);play('tree',p.g*.42,p)}
    else if(f.type==='upgrade'){const u=nearest(f,()=>true),p=place(f,16);play('fit',u===t?.6:p.g*.4,u===t?{}:p);if(u===t){play('start',.25,{wait:.55,bus:bed});car=fresh(t,1)}}
   }
+  // Сорванная башня упала на землю. Когда именно, знает картинка: она считает дугу
+  for(let i=s.world.sites.length-1;i>=0;i--){
+   const p=s.world.sites[i];if(p.kind!=='scrap'||s.time-p.at>5)break
+   const o=p.toss&&!heard.has(p)&&props.get(p)?.userData.toss;if(!o||s.time-p.at<o.T)continue
+   heard.add(p);if(s.time-p.at<o.T+.4){const q=place(p,34);play('slam',min(1,q.g*1.15),q);if(q.d<40)dip(.25,.3)}
+  }
   // Снаряд прошёл рядом с головой
   for(const q of s.shells)if(q.t!==t){
    const r=(q.x-t.x)*q.dx+(q.z-t.z)*q.dz,b=shells.get(q);shells.set(q,r)

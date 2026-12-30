@@ -8,7 +8,7 @@ const stick = {
   x: 95,
   y: 0,
   id: null,
-  lookId: null
+  lookId: null, lookReleasedAt: 0
 }
 let softLock = false
 
@@ -18,6 +18,7 @@ function setPads(page, moving=false) {
     stick.drive = stick.turn = 0
     stick.id = null
   }
+  if(stick.lookId!==null)stick.lookReleasedAt=state.time
   stick.lookId=null
   softLock = false
   pads.dataset.page = page
@@ -32,6 +33,15 @@ function setPads(page, moving=false) {
     control('zoom', L.zoom, 'tzoom') + control('fire', L.fire, 'tfire') +
     control('smoke', L.smoke, 'tsmoke') + control('kit', L.repair, 'tkit') +
     control('shell', L.apShort, 'tshell') + control('height', L.hull, 'theight') + control('center', L.course, 'tcenter')
+  if(page==='play'){
+    const quick=document.createElement('button')
+    quick.dataset.pad='take'
+    quick.textContent=L.takeFirst
+    quick.hidden=!state.offer
+    // Reserve the space above Zoom / Lock. Never overlay Fire or the stick.
+    Object.assign(quick.style,{right:'16px',bottom:'180px',width:'124px',color:'var(--gold)'})
+    pads.appendChild(quick)
+  }
 }
 
 function touchHelp() {
@@ -105,6 +115,10 @@ if (touchMode) {
     e.stopPropagation();
     b.setPointerCapture(e.pointerId)
     let id = b.dataset.pad
+    if(id==='take'){
+      if(mode==='play'&&shownOffer&&shownOffer===state.offer)selectLoot(0)
+      return
+    }
     if (id === 'pause') pause()
     if (id === 'close') panel('play')
     if (id === 'unpin') {
@@ -115,7 +129,7 @@ if (touchMode) {
     if (id === 'lock') {
       softLock = !softLock;
       keys.KeyC = +softLock;
-      if (!softLock) tracked = null
+      if (!softLock) releaseLock()
     }
     if (id === 'center') centerView()
     if (id === 'zoom') zoom = !zoom
@@ -185,6 +199,9 @@ if (touchMode) {
       stick.drive = stick.turn = 0;
       stick.id = null
     }
-    if (stick.lookId === e.pointerId) stick.lookId = null
+    if (stick.lookId === e.pointerId) {
+      stick.lookId=null
+      stick.lookReleasedAt=state.time
+    }
   })
 }

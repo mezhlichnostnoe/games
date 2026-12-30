@@ -75,6 +75,7 @@ function inked(str,x,y,size){ctx.font=font(size,true,true);ctx.textAlign='center
 function pencil(x,y,r,c,w){circle(x,y,r,c,w);ctx.globalAlpha=.45;circle(x+.7,y-.5,r+w*.8,c,w*.55);ctx.globalAlpha=1}
 function mapView(s,t,yaw,contacts,big){
  const size=big?max(150,min(H-86,W-(W>740?430:356))):216*scale,ox=big?(W-size)/2:W-size-26*scale,oy=big?(H-size)/2:24*scale,rim=big?17:15*scale
+ if(big)loot.classList.remove('tiles')
  if(big&&s.offer){let width=floor(ox-W*.012-7-rim);if(loot.style.maxWidth!==width+'px')loot.style.maxWidth=width+'px'}
  if(big)mapBounds={ox,oy,size}
  let span=big?1440:clamp(s.zone.r*1.6,345,1050),k=size/span,center=big?origin:{x:clamp(t.x,-720+span/2,720-span/2),z:clamp(t.z,-720+span/2,720-span/2)},X=x=>ox+size/2+(x-center.x)*k,Y=z=>oy+size/2+(z-center.z)*k,U=big?1:scale
@@ -131,15 +132,7 @@ function upgradeLabel(t){
 
 function suggestion(s, t) {
   let z = s.zone
-  if (dist(t, z) > z.r - 6) {
-    autoPath=null
-    let edge = point(z, bearing(z, t), max(0, z.r - 8))
-    return {
-      p: edge,
-      name: L.toSafety,
-      c: ice
-    }
-  }
+  if (dist(t, z) > z.r - 6) return escapeFireGoal(s, t)
   if (s.offer) { autoPath=null; return null }
   let routeGoal = guide(s, t)
   if (routeGoal) return routeGoal
@@ -309,7 +302,7 @@ function drawHUD(s,t,yaw,view,zoom,map,spectate){
 
 // ---------- Телефон ----------
 function touchHUD(s,t,goal,spectate){
- let x=W/2,y=H-18,bad=t.hp<t.cap*.34
+ let x=W/2,y=H-18,bad=t.hp<t.cap*.34;loot.classList.add('tiles') // детали плитками: рычаг остаётся свободным
  Look.plate(7,6,190,68);textAt(frames[t.era].name,20,27,16,white,'left',true,true);textAt(ceil(t.hp)+' / '+t.cap,184,27,14,bad?red:white,'right');Look.bar(19,32,166,11,t.hp/t.cap,bad?'#c4482f':t.hp/t.cap<.62?'#c08a3a':'#8d9d62',10)
  textAt(L.aliveSmall+s.count,20,61,12,white);textAt(upgradeLabel(t),185,61,12,gold,'right');tag(stamp(s.time)+'   '+(s.zone.closing?L.shrinking:L.circle)+stamp(ceil(s.zone.until)),x,24,s.zone.closing?red:white,12)
  if(goal&&(!goal.p.kind||dist(t,goal.p)>goal.p.r+12))tag(goal.name+'  '+ceil(dist(t,goal.p)-(goal.p.r||0))+L.meters,x,54,goal.c,12,wrap(bearing(t,goal.next||goal.p)-yaw))

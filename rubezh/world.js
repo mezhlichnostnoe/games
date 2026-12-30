@@ -154,6 +154,7 @@ const wreckDims = [
 ]
 function wreckShape(t) {
   let d = wreckDims[t.era ?? 0]
+  if (t.toss) d = [d[0], d[1], d[2], 0, 0, 0, d[2]]
   return { d, c: cos(t.yaw), s: sin(t.yaw), tc: cos(t.gun), ts: sin(t.gun) }
 }
 
@@ -207,7 +208,7 @@ function settleWreck(s,t) {
     if (obstruct(w,mid.x,mid.z,2.18)) continue
     if (nearby.every(u=>canLeave(w,u,q))) {
       s.metrics.settled++
-      return {...q,era:t.era,yaw:t.yaw,gun:t.gun}
+      return {...q,era:t.era,yaw:t.yaw,gun:t.gun,toss:t.toss}
     }
   }
   return t
@@ -223,7 +224,7 @@ function wreckCover(w, t) {
     w: 2.18,
     l: 2.18,
     shape: wreckShape(t),
-    h: wreckDims[t.era][6],
+    h: wreckDims[t.era][t.toss ? 2 : 6],
     y: ground(t.x, t.z)
   }
   putBlock(w, b)

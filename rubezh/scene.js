@@ -188,6 +188,7 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  let back=rig.back,eye=point(t,yaw,-back),lift=max(rig.base+min(height,3.9+back*.38),ground(eye.x,eye.z)+(scope>.5?1.5:2.4))
  to('y',lift,.17);let eyeY=max(rig.y,ground(eye.x,eye.z)+1.1)
  let near=0,since=0;if(!menu)for(let f of s.fx)if(f.type==='blast'){let g=s.time-f.at,d=dist(f,t),q=d<90?max(0,1-g*1.9)*(1-d/90)**1.6:0;if(q>near){near=q;since=g}}
+ if(!menu)for(let [p,g] of props)if(g.userData.toss){let q=s.time-p.at-g.userData.toss.T,d=dist(p,t),e=q>0&&q<.5&&d<45?.62*max(0,1-q*2.6)*(1-d/45):0;if(e>near){near=e;since=q}} // сорванная башня рухнула рядом
  let jolt=menu?0:max(0,1-(s.time-t.hurt)*4) // толчок при пробитии: в лёгком режиме красной виньетки нет
  camera.position.set(eye.x+near*near*.30*sin(since*53),eyeY+shake*.2+jolt*jolt*.30*sin((s.time-t.hurt)*48)+near*near*.42*sin(since*41)+rig.strain**3*.022*sin(visualTime*71),eye.z) // тряска начинается с нуля, а не рывком
  clearSightline(w,t,eye,s.time);animateNature(s,[t,...contacts]);updateFlocks(camera,yaw,!!zoom)
@@ -247,7 +248,7 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  for(let p of w.sites){
   if(d2(p,t)>420**2){let m=props.get(p);if(m)m.visible=false;continue}
   if(!props.has(p)){let g=siteModel(p);g.userData.born=s.time;scene.add(g);props.set(p,g)}
-  let m=props.get(p);m.visible=true;m.userData.detail?.(farness(d2(p,t),zoom,34,95))
+  let m=props.get(p);m.visible=true;m.userData.toss?.update(s.time-p.at);m.userData.detail?.(farness(d2(p,t),zoom,34,95))
  }
  serviceRing.update(s,t,yaw,menu,delta)
  effects(s,t,contacts);updateGrass(camera,t,contacts)
@@ -261,10 +262,13 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
 // Дым, огонь, искры и пыль. Всё одним вызовом отрисовки.
 const wob=n=>{let v=sin(n*91.7+13.3)*4371.13;return v-floor(v)}
 // Пламя: языки стоят на месте и дышат, клочья отрываются и гаснут, выше летят искры
+// В лёгком режиме каждый язык проходит тонмаппинг отдельно, и слои складываются в белую бумагу. Поэтому там они втрое тусклее, а зелёного впятеро меньше: иначе края лимонные
+const flameHeat=()=>quality?1:.36,flameGold=()=>quality?1:.21
 function flame(P,x,y,z,s,e,id){
+ const hot=flameHeat(),gold=flameGold()
  for(let k=0;k<9;k++){let r=wob(id+k),q=wob(id+k+9),big=k<4?1:.62,p=visualTime*(5+r*5)+k*2.1,w=s*big*(.60+r*.5)*(1+.13*sin(p)),h=1.65+.45*sin(p*.7+k)+.20*sin(p*1.9)
-  P.add(x+(r-.5)*s*(k<4?1.0:1.8),y+w*h*.43,z+(q-.5)*s*(k<4?1.0:1.8),w,9,3.4,.7,e*(.62+.26*sin(p*1.7)),.08*sin(p*.6)+(r-.5)*.30,1,h,2)}
- for(let k=0;k<3;k++){let r=wob(id+k*3),v=(visualTime*(1.2+r*.6)+k/3)%1;P.add(x+(r-.5)*s*.8+v*v*.4,y+s*(1.0+v*1.0),z+(wob(id+k*7)-.5)*s*.8,s*(.52-v*.22),9,2.8,.5,(1-v)*(1-v)*min(1,v*6)*.7*e,sin(k*5+v*5)*.6,1,2.1,2)}
+  P.add(x+(r-.5)*s*(k<4?1.0:1.8),y+w*h*.43,z+(q-.5)*s*(k<4?1.0:1.8),w,9*hot,3.4*gold,.7*gold,e*(.62+.26*sin(p*1.7)),.08*sin(p*.6)+(r-.5)*.30,1,h,2)}
+ for(let k=0;k<3;k++){let r=wob(id+k*3),v=(visualTime*(1.2+r*.6)+k/3)%1;P.add(x+(r-.5)*s*.8+v*v*.4,y+s*(1.0+v*1.0),z+(wob(id+k*7)-.5)*s*.8,s*(.52-v*.22),9*hot,2.8*gold,.5*gold,(1-v)*(1-v)*min(1,v*6)*.7*e,sin(k*5+v*5)*.6,1,2.1,2)}
  for(let k=0;k<7;k++){let r=wob(id+k*5),v=(visualTime*(.35+r*.35)+k/7)%1;P.add(x+(r-.5)*s+sin(v*7+k*3)*.35+v*v*2.2,y+s*1.1+v*(3.2+r*3),z+(wob(id+k*11)-.5)*s-v*v*1.0,.085,14,5.5,1.2,(1-v)*e,0,1,1,1)}
 }
 // Искра-штрих: мягкая точка, вытянутая вдоль скорости так, как её видит камера
@@ -272,7 +276,9 @@ const viewRight=new T.Vector3(),viewUp=new T.Vector3()
 const core=(soft=.22)=>quality?1:soft // в лёгком режиме нет свечения вокруг яркого, сверхбелое ядро даёт диск с резким краем
 function streak(P,x,y,z,vx,vy,vz,len,w,r,g,b,a){
  let sx=vx*viewRight.x+vy*viewRight.y+vz*viewRight.z,sy=vx*viewUp.x+vy*viewUp.y+vz*viewUp.z,l=hypot(sx,sy)
- P.add(x,y,z,w,r,g,b,a,atan2(-sx,sy),1,max(1,len*l/max(.01,hypot(vx,vy,vz))/w),1)
+ // Тонкая, но не тоньше пикселя с четвертью: широкая и яркая похожа на палочку, слишком тонкая вдали мерцает
+ w=max(w*.55,Gfx.share.px.value*1.25*hypot(x-camera.position.x,y-camera.position.y,z-camera.position.z))
+ P.add(x,y,z,w,r*.62,g*.58,b*.5,a,atan2(-sx,sy),1,max(1,len*1.25*l/max(.01,hypot(vx,vy,vz))/w),1)
 }
 // Язык пламени из точки в сторону v: широкое основание у точки, рваное остриё впереди
 function jet(P,x,y,z,vx,vy,vz,len,w,heat,a){
@@ -311,7 +317,7 @@ function muzzleSmoke(P,u,y,since,own){
  }
 }
 // Гибель машины: вспышка, рваный огненный клуб остывает в чёрный дым, по земле бежит пыль, обломки тянут за собой хвосты. Возвращает силу света
-function boom(P,f,age,id,far){
+function boom(P,f,age,id,far,toss){ // toss: рванула боеукладка, столб выше и горит дольше, копоти меньше, чтобы было видно летящую башню
  let {x,y,z}=f,few=quality?1:.6,big=1+clamp((far-70)/180,0,1)*.5,go=1-Math.exp(-age*5.5)
  if(age<.13){ // вспышка: белое ядро и лучи
   let e=1-age/.13;P.add(x,y+1.4,z,(7+age*60)*big,44*core(),30*core(),15*core(),e*e,0,1,1,1)
@@ -324,11 +330,11 @@ function boom(P,f,age,id,far){
  }
  // Клубы: каждый со своим жаром. Верхние горячее и живут дольше, нижние сразу уходят в копоть
  for(let i=0,n=round(30*few);i<n;i++){
-  let r=wob(id+i),q=wob(id*3+i),a=i*2.4+r,top=i/n,w=go*(1.1+q*3.4)*(1-top*.42),up=(.5+top*5.2*go)+age*(1.9+top*3.8)*(1-age*.17),heat=clamp(1.02-age*(.62+q*1.25-top*.22),0,1),v=clamp((age-.85)/1.15,0,1)
+  let r=wob(id+i),q=wob(id*3+i),a=i*2.4+r,top=i/n,w=go*(1.1+q*3.4)*(1-top*.42),up=(.5+top*(toss?8.6:5.2)*go)+age*(1.9+top*3.8)*(1-age*.17),heat=clamp(1.02-age*(.62+q*1.25-top*.22)*(toss?.72:1),0,1),v=clamp((age-(toss?.45:.85))/1.15,0,1)
   P.add(x+cos(a)*w+age*age*.55,y+up-.4,z+sin(a)*w-age*age*.28,(1.6+go*(2.3+r*2.2)+age*1.6)*big,heat,.040+q*.022,0,.97*(1-v)*min(1,age*40+.3),r*6+age*(q-.5)*1.6,0,1,3)
  }
  // Огненные струи из люков
- if(age<.95)for(let i=0;i<5;i++){let r=wob(id+i*13),e=clamp(1.15-age*1.3,0,1);P.add(x+(r-.5)*2.6,y+1.6+e*2.6,z+(wob(id+i*17)-.5)*2.2,(1.5+r)*(.5+e*.7),12,4.2,.8,e,(r-.5)*.7,1,2.6+r,2)}
+ if(age<.95)for(let i=0;i<5;i++){let r=wob(id+i*13),e=clamp(1.15-age*1.3,0,1);P.add(x+(r-.5)*2.6,y+1.6+e*2.6,z+(wob(id+i*17)-.5)*2.2,(1.5+r)*(.5+e*.7),12*flameHeat(),4.2*flameGold(),.8*flameGold(),e,(r-.5)*.7,1,2.6+r,2)}
  // Куски железа с дымными хвостами и искры
  for(let i=0,n=round(13*few);i<n;i++){
   let r=wob(id+i*5),q=wob(id+i*9),a=r*TAU,w=4+q*9,at=b=>[x+cos(a)*w*b,y+1+(7.5+q*8)*b-9.8*b*b*.5,z+sin(a)*w*b],[px,py,pz]=at(age);if(py<ground(px,pz)-.1)continue
@@ -338,6 +344,27 @@ function boom(P,f,age,id,far){
  for(let i=0;i<24;i++){let r=wob(id+i*5+2),q=wob(id+i*9+4),a=r*TAU,v=5+q*13,e=clamp(1.15-age*.85,0,1),b=y+1+(5+q*10)*age-9.8*age*age*.5;if(b>y-1.2)streak(P,x+cos(a)*v*age,b,z+sin(a)*v*age,cos(a)*v,5+q*10-9.8*age,sin(a)*v,.35+q*.55,(.09+q*.08)*big,18,8,2,e)}
  return age<.13?2.2-age*6:max(0,1.45-age*1.35)*(1+.12*sin(age*61))
 }
+// Башню сорвало: из погона бьёт факел, за башней тянется горящий хвост, там, куда она упала, летит земля. Возвращает силу света
+const flew=new T.Vector3()
+function tossFire(P,age,o,x,y,z,id){
+ let few=quality?1:.55,e=clamp(1.10-age/3.4,0,1),hot=flameHeat(),gold=flameGold()
+ if(e>0){ // порох горит струёй и свистит, потом огонь садится
+  let beat=.84+.16*sin(visualTime*23)*sin(visualTime*37+1)
+  for(let i=0,n=round(12*few);i<n;i++){let w=visualTime*(2.5+wob(i)*.9)+i/n,v=w%1,r=wob(floor(w)*3.7+i),q=wob(floor(w)*5.1+i*7);P.add(x+(r-.5)*.8+v*v*1.1,y+1.9+v*(1.6+6.6*e)*beat,z+(q-.5)*.8-v*v*.5,(1.0+v*1.5)*(.55+.6*e),(10-3*v)*hot,(3.5-1.7*v)*gold,.75*gold,(1-v)*e*min(1,v*8+.35),(r-.5)*.36,1,2.0+e*.9,2)}
+  for(let i=0,n=round(9*few);i<n;i++){let w=visualTime*.62+i/n,v=w%1,r=wob(floor(w)*3.3+i*5);P.add(x+(r-.5)*1.2+v*v*6,y+4+e*4+v*9,z+(wob(i*9+floor(w))-.5)*1.2-v*v*3,1.6+v*4.6,clamp(.62-v*1.5,0,1)*e,.045,0,.86*min(1,e*2)*(1-v)*min(1,v*7),k2(i,v),0,1,3)}
+  for(let i=0,n=round(12*few);i<n;i++){let w=visualTime*(1.1+wob(i*3)*.6)+i/n,v=w%1,r=wob(floor(w)*7.1+i),q=wob(floor(w)*2.9+i),a=r*TAU,b=v*1.1,s=1+q*3.4,u=8+q*7;streak(P,x+cos(a)*s*b,y+2+u*b-4.9*b*b,z+sin(a)*s*b,cos(a)*s,u-9.8*b,sin(a)*s,.3+q*.3,.05,12,5,1,e*(1-v))}
+ }
+ if(age<o.T+.35)for(let k=0,n=quality?15:8,h=quality?.042:.08;k<n;k++){let b=age-k*h;if(b<0)break;if(b>o.T)continue;o.world(b,flew);let r=wob(id+floor(b/h)),j=k/n;P.add(flew.x+(r-.5)*.7,flew.y+j*.5,flew.z+(wob(id+k*3)-.5)*.7,1.0+j*1.7,clamp(1.0-j*1.1-age*.16,0,1),.05,0,.82*(1-j),r*6+j*2,0,1,3)}
+ let f=age-o.T
+ if(f>0&&f<1.5){
+  o.world(o.T,flew);let X=flew.x,Z=flew.z,go=1-Math.exp(-f*5),v=f/1.5
+  for(let i=0,n=round(15*few);i<n;i++){let r=wob(id+i*7),a=(i+r*.7)/n*TAU,w=.8+go*(2.4+r*2),px=X+cos(a)*w,pz=Z+sin(a)*w;P.add(px,ground(px,pz)+.45+f*.6*r,pz,1.1+go*1.9+r*.6,.150,.128,.102,.80*(1-v)*(1-v)*min(1,f*24),r*6+f)}
+  if(f<.9)for(let i=0,n=round(14*few);i<n;i++){let r=wob(id+i*3),q=wob(id+i*5),a=r*TAU,w=1.6+q*3.6,h=ground(X,Z)+.3+(2.6+q*4.6)*f-9.8*f*f*.5;if(h>ground(X,Z)-.1)P.add(X+cos(a)*(1+w*f),h,Z+sin(a)*(1+w*f),.16+q*.22,.060,.050,.038,.95,r*6+f*8,0,1,1)}
+  if(f<.45)for(let i=0;i<12;i++){let r=wob(id+i*9),q=wob(id+i*4),a=r*TAU,w=3+q*6,h=ground(X,Z)+.3+(1+q*4)*f-4.9*f*f;streak(P,X+cos(a)*w*f,h,Z+sin(a)*w*f,cos(a)*w,1+q*4-9.8*f,sin(a)*w,.3+q*.3,.045,12,5.2,1.2,1-f/.45)}
+ }
+ return age<4?.62*e*(1+.18*sin(visualTime*31)):0
+}
+const k2=(i,v)=>i*1.7+v*1.2
 function effects(s,t,contacts){
  let P=puffs,light=0,lp=null;P.begin();viewRight.setFromMatrixColumn(camera.matrixWorld,0);viewUp.setFromMatrixColumn(camera.matrixWorld,1)
  let see=u=>u===t||contacts.includes(u)
@@ -349,7 +376,7 @@ function effects(s,t,contacts){
    let e=muzzleBlast(P,f,age,id,sin(a),-cos(a),u===t,u?.era??0);if(e>light){light=e;lp=[f.x+sin(a),f.y+.7,f.z-cos(a),300]}
   }else if(f.type==='blast'){
    if(age<.3)shatter(s,f.x,f.z,6.5,t)
-   let e=boom(P,f,age,id,dist(f,t));if(e>light){light=e;lp=[f.x,f.y+2.6+age*4,f.z,900]}
+   let e=boom(P,f,age,id,dist(f,t),f.toss??=s.world.sites.some(p=>p.toss&&p.at===f.at&&d2(p,f)<60));if(e>light){light=e;lp=[f.x,f.y+2.6+age*4,f.z,900]}
   }else if(f.type==='hit'||f.type==='spark'||f.type==='dust'||f.type==='upgrade')strikes.take(s,f,t) // рисует strikes, дольше самого события
   else for(let i=0;i<6;i++){let r=wob(id+i),a=r*TAU;P.add(f.x+cos(a)*k*1.7,f.y+k*(1.5+r*2),f.z+sin(a)*k*1.7,.9+k*3.2,.40,.31,.20,(1-k)*.62,r*6+k)}
  }
@@ -391,6 +418,7 @@ function effects(s,t,contacts){
  for(let [p,g] of props)if(g.userData.fire&&g.visible){
   let age=s.time-g.userData.born,h=clamp(1.2-age/38,.12,1),y=g.position.y,x=g.position.x,z=g.position.z
   for(let k=0;k<9;k++){let v=(visualTime*.24+k/9)%1;P.add(x+v*v*6+sin(k*3)*.3,y+1.9+v*13,z-v*v*3+cos(k*3)*.3,1.2+v*5.6,.045,.042,.04,.80*h*(1-v)*min(1,v*8),k*2+v)}
+  if(g.userData.toss&&s.time-p.at<6){let e=tossFire(P,s.time-p.at,g.userData.toss,x,y,z,x*3.1+z*7.7);if(e*900>light*(lp?lp[3]:0)){light=e;lp=[x,y+4.4,z,900]}}
   if(age<30){let e=1-age/30;flame(P,x,y+1.65,z,2.25*(.40+e*.60),min(1,e*1.6),x*3.1+z);if(!light&&d2(p,t)<3600){light=.10*e*(1+.25*sin(visualTime*17));lp=[x,y+3.2,z,900]}}
  }
  if(quality)horizonSmoke(P,1-Gfx.share.smoke.value) // из-за кромки пожара дальних дымов не видно
