@@ -95,7 +95,7 @@ function initScene(s){
  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.05
  Object.assign(sun.shadow.camera,{left:-68,right:68,top:68,bottom:-68,near:4,far:330})
  sun.shadow.camera.updateProjectionMatrix()
- scene.add(skyDome,puffs.mesh,flashLight,rain,serviceRing.mesh,strikes.mesh,blobs.mesh);flashLight.intensity=0;serviceRing.reset();strikes.reset()
+ scene.add(skyDome,puffs.mesh,flashLight,rain,serviceRing.mesh,strikes.mesh,blobs.mesh);flashLight.intensity=0;serviceRing.reset();strikes.reset();crash.reset()
  landscape(scene,s.world);addDetail(scene,s.world);wall=new T.Mesh(zoneGeo[0],zoneMat);wall.frustumCulled=false;wall.renderOrder=2;scene.add(wall)
  actors=new Map();props=new Map()
  tracks=new T.InstancedMesh(shapes.box,trackMat,900)
@@ -161,7 +161,7 @@ function boomRoom(w,t,yaw,base,top,back){ // сколько места за ма
 }
 function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  let w=s.world;let base=ground(t.x,t.z)
- if(!menu)watchPace();visualTime+=delta;Gfx.share.time.value=visualTime
+ if(!menu){watchPace();crash.update(s,t)}visualTime+=delta;Gfx.share.time.value=visualTime
  let x=sin(yaw),z=-cos(yaw),key=menu?'menu':t.id,vx=t.x-rig.x,vz=t.z-rig.z,snap=rig.key!==key||rig.world!==w||hypot(vx,vz)>8,to=(k,v,time)=>snap?(rig['~'+k]=0,rig[k]=v):spring(k,v,time,delta)
  Object.assign(rig,{key,world:w,x:t.x,z:t.z})
  let aimed=zoom&&!menu?1:0;to('scope',aimed,.10);to('strain',menu?0:t.charge||0,.14); // сильный выстрел: взгляд сжимается, на упоре машину трясёт
@@ -189,12 +189,13 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  to('y',lift,.17);let eyeY=max(rig.y,ground(eye.x,eye.z)+1.1)
  let near=0,since=0;if(!menu)for(let f of s.fx)if(f.type==='blast'){let g=s.time-f.at,d=dist(f,t),q=d<90?max(0,1-g*1.9)*(1-d/90)**1.6:0;if(q>near){near=q;since=g}}
  if(!menu)for(let [p,g] of props)if(g.userData.toss){let q=s.time-p.at-g.userData.toss.T,d=dist(p,t),e=q>0&&q<.5&&d<45?.62*max(0,1-q*2.6)*(1-d/45):0;if(e>near){near=e;since=q}} // сорванная башня рухнула рядом
+ if(!menu){let [e,q]=crash.jolt(s,t);if(e>near){near=e;since=q}} // упёрлись с ходу
  let jolt=menu?0:max(0,1-(s.time-t.hurt)*4) // толчок при пробитии: в лёгком режиме красной виньетки нет
  camera.position.set(eye.x+near*near*.30*sin(since*53),eyeY+shake*.2+jolt*jolt*.30*sin((s.time-t.hurt)*48)+near*near*.42*sin(since*41)+rig.strain**3*.022*sin(visualTime*71),eye.z) // тряска начинается с нуля, а не рывком
  clearSightline(w,t,eye,s.time);animateNature(s,[t,...contacts]);updateFlocks(camera,yaw,!!zoom)
  camera.fov=menu?44:mix(53,23,scope)*(1-.085*rig.strain)+shake
  camera.setViewOffset(innerWidth,innerHeight,menu?-innerWidth*.188:0,0,innerWidth,innerHeight);camera.lookAt(t.x+x*focusDist,targetY,t.z+z*focusDist);camera.updateProjectionMatrix();camera.updateMatrixWorld()
- Gfx.share.px.value=2*Math.tan(camera.fov*PI/360)/max(1,renderer.domElement.height)
+ Gfx.share.now.value=s.time;Gfx.share.px.value=2*Math.tan(camera.fov*PI/360)/max(1,renderer.domElement.height)
  skyDome.position.copy(camera.position)
  sun.target.position.set(round((t.x+x*(zoom?0:22))/2)*2,base,round((t.z+z*(zoom?0:22))/2)*2);sun.position.copy(sun.target.position).add(tmpVector.copy(Gfx.sunDir).multiplyScalar(165))
  wall.visible=!menu;wall.position.set(0,0,0);Gfx.share.zone.value.set(s.zone.x,s.zone.z,menu?1e5:max(.1,s.zone.r))
@@ -238,16 +239,18 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
   let acc=dt>0?(m.v-v0)/dt:0
   if(dt>0){m.run.odo[0]+=(u.v+spin*1.86)*dt;m.run.odo[1]+=(u.v-spin*1.86)*dt;m.roll()}
   let hard=1+.8*(u.lastPower||0),kick=hard*max(0,1-(s.time-u.shot)*2.4/hard),rel=u.gun-u.yaw,rough=min(1,abs(u.v)/16)*.011
-  let wantX=clamp(acc*.0045,-.05,.05)+kick*kick*.034*cos(rel)+rough*sin(visualTime*9+u.id),wantZ=clamp(spin*u.v*.0022,-.04,.04)-kick*kick*.03*sin(rel)+rough*.6*cos(visualTime*7.3+u.id)
+  let wantX=clamp(acc*.0045,-.05,.05)+kick*kick*.034*cos(rel)+rough*sin(visualTime*9+u.id),wantZ=clamp(spin*u.v*.0022,-.04,.04)+kick*kick*.03*sin(rel)+rough*.6*cos(visualTime*7.3+u.id)
   m.px=mix(m.px||0,wantX,1-Math.exp(-dt*9));m.pz=mix(m.pz||0,wantZ,1-Math.exp(-dt*9))
-  m.body.rotation.set(m.px,0,m.pz);blobs.add(m.g)
-  m.barrel.rotation.x=-m.px*cos(rel)+Math.atan(solution(u,u===t?targetAt(s,u,u.gun,contacts):u.ai.target).slope)-m.g.rotation.x*cos(u.gun-u.yaw)
+  let [hitX,hitZ]=menu?[0,0]:crash.rock(s,u),tiltX=m.px+hitX,tiltZ=m.pz+hitZ
+  m.body.rotation.set(tiltX,0,tiltZ);blobs.add(m.g)
+  // Ствол держит угол, как бы ни стоял и ни качался корпус
+  m.barrel.rotation.x=Math.atan(solution(u,u===t?targetAt(s,u,u.gun,contacts):u.ai.target).slope)-(tiltX+m.g.rotation.x)*cos(rel)-(tiltZ+m.g.rotation.z)*sin(rel)
   m.barrel.position.z=.47*max(0,1-(s.time-u.shot)*3.1)*min(1.4,hard)-.10*(u.charge||0)
  }
  blobs.end()
  for(let p of w.sites){
   if(d2(p,t)>420**2){let m=props.get(p);if(m)m.visible=false;continue}
-  if(!props.has(p)){let g=siteModel(p);g.userData.born=s.time;scene.add(g);props.set(p,g)}
+  if(!props.has(p)){let u=p.kind==='scrap'&&s.tanks.find(u=>u.name===p.owner);if(u&&!scars.has(p))scars.set(p,Object.assign(scarsOf(u),{gun:u.m[0],plates:u.m[1]>0}));let g=siteModel(p);g.userData.born=s.time;scene.add(g);props.set(p,g)}
   let m=props.get(p);m.visible=true;m.userData.toss?.update(s.time-p.at);m.userData.detail?.(farness(d2(p,t),zoom,34,95))
  }
  serviceRing.update(s,t,yaw,menu,delta)
@@ -380,6 +383,7 @@ function effects(s,t,contacts){
   }else if(f.type==='hit'||f.type==='spark'||f.type==='dust'||f.type==='upgrade')strikes.take(s,f,t) // рисует strikes, дольше самого события
   else for(let i=0;i<6;i++){let r=wob(id+i),a=r*TAU;P.add(f.x+cos(a)*k*1.7,f.y+k*(1.5+r*2),f.z+sin(a)*k*1.7,.9+k*3.2,.40,.31,.20,(1-k)*.62,r*6+k)}
  }
+ crash.draw(s,t,P)
  {let e=strikes.draw(s,t,P);if(e&&(!lp||e[0]*e[1][3]>light*lp[3])){light=e[0];lp=e[1]}}
  // Щепки, солома и пыль от того, что смяли гусеницы или снесло взрывом
  for(let o of s.world.crunch){
@@ -602,9 +606,20 @@ const strikes=(()=>{
   })
   return kind
  }
+ // След на броне. Правила знают место удара с точностью до шага полёта, поэтому храним не точку, а прямую снаряда в осях корпуса или башни
+ function scar(s,f){
+  let u=f.dx!=null&&s.tanks.find(u=>u.threat?.at===f.at&&d2(u,f)<30);if(!u)return
+  let l=scarsOf(u),h=f.y-ground(u.x,u.z),up=h>1.89,a=up?u.gun:u.yaw,C=cos(a),S=sin(a),X=f.x-u.x-f.dx*.4,Z=f.z-u.z-f.dz*.4
+  let x=X*C+Z*S,z=Z*C-X*S,dx=f.dx*C+f.dz*S,dz=f.dz*C-f.dx*S,low=[0,.12,.23][u.era]||0
+  // Поражаемый объём чуть шире настоящей брони: прямую сдвигаем внутрь силуэта
+  let w=x*dz-z*dx,lim=up?1.08:1.78*abs(dz)+2.9*abs(dx),fix=clamp(w,-lim,lim)-w
+  let q={p:new T.Vector4(x+dz*fix,up?clamp(h,2-low,2.5-low):clamp(h,.62,1.58),z-dx*fix,f.at),d:new T.Vector4(dx,-.05,dz,f.type==='hit'?0:(u.bounced||0)>l.bounced?1:2)}
+  l.bounced=u.bounced||0;let k=up?'turret':'hull';l[k].push(q);if(l[k].length>8)l[k].shift();wearScars(l)
+ }
  function take(s,f,t){
   if(seen.has(f))return
   seen.add(f)
+  if(f.type==='hit'||f.type==='spark')scar(s,f)
   if(dist(f,t)>360)return // чужой бой на другом краю карты не вытесняет ближние попадания
   // Точную поверхность (soil, stone, metal) и направление сообщает физика. Без них определяем по месту и по снарядам прошлого кадра
   let kind=f.type==='dust'?f.material??surface(s,f):f.type;if(!kind)return // кончилась дальность: в воздухе рвать нечего
@@ -662,7 +677,7 @@ const strikes=(()=>{
     if(hit)for(let i=0;i<8;i++){let r=wob(id+i*3+1),q=wob(id+i*7+1),a=r*TAU,go=1-Math.exp(-age*9),b=go*(.5+q*1.1);P.add(x+cos(a)*b-o.dx*go*1.2,y+(q-.3)*1.5*go+age,z+sin(a)*b-o.dz*go*1.2,(.7+go*(1.1+r*.8))*far,clamp(1.05-age*(2.6+q*1.6),0,1),.075,0,.92*min(1,e*2),r*6+age*2,0,1,3)}
     for(let i=0;i<n;i++){ // сноп раскалённой стружки назад, навстречу снаряду, и в стороны
      let r=wob(id+i*3),q=wob(id+i*7),p=wob(id+i),a=r*TAU,w=6+q*q*22,vx=cos(a)*w*.75-o.dx*(6+p*9),vy=(p-.22)*13-13*age,vz=sin(a)*w*.75-o.dz*(6+p*9),h=y+((p-.22)*13-6.5*age)*age
-     if(h>ground(x,z)-.4&&age<.16+q*.30)streak(P,x+vx*age,h,z+vz*age,vx,vy,vz,.35+q*.75,(.055+q*.05)*far,20,10.5,3.2,e)
+     if(h>ground(x,z)-.4&&age<.16+q*.30)streak(P,x+vx*age,h,z+vz*age,vx,vy,vz,.30+q*.70,(.030+q*.026)*far,22,11.5,3.4,e)
     }
     if(kind==='spark'&&age<.5){ // рикошет: болванка уходит в небо раскалённой чертой
      let a=(wob(id*1.7)-.5)*1.5,c=cos(a),b=sin(a),vx=(o.dx*c-o.dz*b)*95,vz=(o.dz*c+o.dx*b)*95,vy=16+wob(id*2.3)*34,k=1-age/.5
@@ -684,6 +699,89 @@ const strikes=(()=>{
  }
  function reset(){list=[];flying=[];last=-1e3;B.fill(-1e3);g.attributes.aBorn.needsUpdate=true;mesh.visible=false}
  return {mesh,take,draw,reset}
+})()
+// ---------- Столкновения ----------
+// Правила при упоре обнуляют ход, а при касании вскользь двигают машину только вдоль одной оси. По этим двум признакам
+// и узнаём удар и трение: торможение, подъём и упавшее дерево так не выглядят.
+// Звук берёт audio.js, отметку на приборе рисует hud.js. На бой не влияет
+const crash=(()=>{
+ let list=[],rubs=[],was=new WeakMap()
+ // Докуда от середины машины достаёт её корпус в сторону a
+ const reach=(u,a)=>min(3.2/max(.01,abs(cos(a-u.yaw))),2/max(.01,abs(sin(a-u.yaw))))
+ // Во что упёрлась машина u, если ехала в сторону a: живая машина, остов или стена. Точка касания лежит между ними
+ function against(s,u,a){
+  let p=point(u,a,.9),hit=null
+  for(let o of s.tanks)if(o!==u&&o.hp>0&&d2(p,o)<27){let b=bearing(u,o);return {...point(u,b,clamp((reach(u,b)+dist(u,o)-reach(o,b))/2,1.8,3.2)),kind:'metal',who:o}}
+  nearBlocks(s.world,p.x,p.z,2.8,b=>{
+   if(!(b.roundHull?sq(p.x-b.x)+sq(p.z-b.z)<sq(b.w+2.8):abs(p.x-b.x)<b.w+2.8&&abs(p.z-b.z)<b.l+2.8))return false
+   let q=b.roundHull?point(b,bearing(b,u),b.w):{x:clamp(u.x,b.x-b.w,b.x+b.w),z:clamp(u.z,b.z-b.l,b.z+b.l)}
+   hit={x:q.x,z:q.z,kind:b.shape||/park|silo|hangar/.test(b.kind)?'metal':'stone'};return true
+  })
+  return hit
+ }
+ function update(s,t){
+  list=list.filter(o=>s.time-o.at<1.5&&s.time>=o.at);rubs=[]
+  for(let u of s.tanks){
+   if(u.hp<=0||d2(u,t)>8100){was.delete(u);continue}
+   let m=was.get(u),v=hypot(u.vx||0,u.vz||0)
+   if(!m||s.time<m.t||s.time-m.t>.4){was.set(u,{v,a:u.yaw,t:s.time,at:-9});continue}
+   if(s.time===m.t){for(let o of m.rub||[])rubs.push(o);continue}
+   let lost=m.v-v,slide=abs(u.v)>1.2&&(u.vx===0)!==(u.vz===0)&&abs(sin(2*u.yaw))>.05,hard=(slide||u.v===0&&v===0)&&lost>1.6&&s.time-m.at>.4;m.rub=null
+   if(hard||slide){
+    let a=slide?u.yaw+(u.v<0?PI:0):m.a,c=against(s,u,a)
+    if(c&&hard){m.at=s.time;if(!list.some(o=>o.u===c.who&&o.who===u&&s.time-o.at<.3))list.push({...c,at:s.time,power:lost,u,a,id:u.id*7.1+s.time*3.3})} // лоб в лоб: один удар на двоих
+    if(c&&slide)rubs.push(...m.rub=[{...c,u,v:v*clamp(.35+1.4*sqrt(max(0,1-sq(v/u.v))),0,1),a:atan2(u.vx,-u.vz)}]) // чем круче прижат, тем сильнее скребёт
+   }
+   m.v=v;m.t=s.time;if(v>.4)m.a=atan2(u.vx,-u.vz)
+  }
+ }
+ // Толчок камеры от своих ударов: [сила, сколько прошло]
+ function jolt(s,t){let k=0,since=0;for(let o of list)if(o.u===t||o.who===t){let q=s.time-o.at,e=min(1,o.power/12)*.62*max(0,1-q*3);if(e>k){k=e;since=q}}return [k,since]}
+ // Качка корпуса после удара: обе машины клюют в сторону касания и успокаиваются. Наклон вперёд и вбок
+ function rock(s,u){
+  let x=0,z=0;for(let o of list)if(o.u===u||o.who===u){let q=s.time-o.at,a=bearing(u,o)-u.yaw,k=.075*min(1,o.power/13)*Math.exp(-3.4*q)*sin(12.5*q);x-=k*cos(a);z-=k*sin(a)*.8}
+  return [x,z]
+ }
+ // Где касаются своей машины: направления и сила для прибора
+ function marks(s,t){
+  let l=[];for(let o of list)if(o.u===t||o.who===t){let k=1-(s.time-o.at)/1.1;if(k>0)l.push([bearing(t,o),k])}
+  for(let o of rubs)if(o.u===t||o.who===t)l.push([bearing(t,o),.7])
+  return l
+ }
+ function draw(s,t,P){
+  let few=quality?1:.5
+  for(let o of list){
+   let age=s.time-o.at,d=dist(o,t),far=1+clamp((d-60)/140,0,1)*.8,k=clamp(o.power/11,.25,1),g=ground(o.x,o.z),dx=sin(o.a),dz=-cos(o.a);if(d>90)continue
+   if(o.kind==='metal'){
+    if(age<.8)for(let i=0,n=round((10+26*k)*few);i<n;i++){ // сноп из щели между бортами: в стороны и вверх
+     let r=wob(o.id+i*3),q=wob(o.id+i*7),p=wob(o.id+i*11),life=.22+q*.55;if(age>life)continue
+     let side=(r<.5?-1:1)*(2.5+q*10*k),back=-(1+p*3),up=1.2+p*6*(.5+.5*k),vx=-dz*side+dx*back,vz=dx*side+dz*back,h=g+1+r*.7+up*age-4.9*age*age,e=1-age/life
+     if(h>g)streak(P,o.x+vx*age,h,o.z+vz*age,vx,up-9.8*age,vz,(.05+p*p*.55)*(.35+.65*e),(.020+q*.018)*far,15*e*e+.7,6.6*e*e*e+.12,1.8*e*e*e*e,min(1,e*2)) // остывает: светлая и длинная, потом красная и короткая
+    }
+    // С обеих машин осыпается засохшая грязь
+    for(let m of [o.u,o.who])if(m&&age<1.1)for(let i=0,n=quality?9:5;i<n;i++){
+     let r=wob(o.id+i*3+m.id),q=wob(o.id+i*7+m.id),v=age/1.1,e=(i%2?1:-1),p=point(point(m,m.yaw,(i/(n-1)-.5)*5.6),m.yaw+PI/2,e*(1.75+age*(.5+r))),y=ground(p.x,p.z)
+     P.add(p.x,max(y+.2,y+.75+q*.5-age*(.5+r*.6)),p.z,(.42+age*(1.1+q*.8))*far,.155,.138,.112,.62*k*(1-v)*(1-v)*min(1,age*16+.2),r*6+age)
+     let fall=y+.9+r*.7+(q-.3)*age-4.9*age*age;if(fall>y)P.add(p.x+(q-.5)*age,fall,p.z+(r-.5)*age,.07+q*.09,.040,.034,.027,.95,0,0,1+r*1.5,1) // комья
+    }
+   }else for(let i=0,n=round((9+15*k)*few);i<n&&age<1.2;i++){ // щепки и крошка: из стены и сверху, из-под крыши
+    let r=wob(o.id+i*3),q=wob(o.id+i*7),a=r*TAU,w=.8+q*2.8,high=i%3?1.1+r*1.4:2.6+r*1.2,h=g+high+(i%3?1.2+q*2.6:.2)*age-4.9*age*age;if(h<g)continue
+    P.add(o.x+(cos(a)*w-dx*1.4)*age,h,o.z+(sin(a)*w-dz*1.4)*age,(.07+q*.10)*far,.10,.082,.062,.95,0,0,1+q*2,1)
+   }
+// Пыль: у стены стоит полосой вдоль неё и не лезет внутрь, между машинами невысокая
+   let wall=o.kind==='stone',n=round((wall?13:4)*(quality?1:.67)),v=age/1.5,b=o.out??=bearing(o,o.u),nx=sin(b),nz=-cos(b),go=1-Math.exp(-age*3)
+   for(let i=0;i<n;i++){
+    let r=wob(o.id+i),q=wob(o.id+i*5),e=wob(o.id+i*9),side=(r-.5)*(wall?1.6+go*4.4:1.2+go*2.4),off=wall?.45+e*.5+go*(.5+e*1.1):(e-.5)*go*2
+    P.add(o.x-nz*side+nx*off+age*.4,g+.3+q*(wall?2.7:1.1)+go*(.3+e*.8),o.z+nx*side+nz*off,(.7+go*(1.1+q))*far,wall?.21:.165,wall?.195:.150,wall?.17:.128,(wall?.55:.46)*k*(1-v)*(1-v)*min(1,age*14+.3),r*6+age*.4)
+   }
+  }
+  for(let o of rubs)for(let i=0,n=quality?7:4;i<n;i++){ // борт трётся: короткие искры о железо, пыль о стену
+   let w=s.time*(o.kind==='metal'?5.2:1.6)+i/n,c=floor(w),k=w-c,r=wob(c*3.1+i*5),q=wob(c*1.7+i*9),g=ground(o.x,o.z),dx=sin(o.a),dz=-cos(o.a)
+   if(o.kind==='metal'){let t=k*.22,vx=-dx*(2+q*5)+(r-.5)*3,vz=-dz*(2+q*5)+(q-.5)*3,vy=.6+r*2.4;streak(P,o.x+vx*t,g+.8+q*.8+vy*t-4.9*t*t,o.z+vz*t,vx,vy-9.8*t,vz,.12+q*.2,.02,12,5.6,1.6,(1-k)*min(1,o.v/6))}
+   else P.add(o.x-dx*k*2+(r-.5),g+.5+q*1.2+k*.5,o.z-dz*k*2+(q-.5),.5+k*1.3,.165,.150,.128,.30*(1-k)*min(1,k*8)*min(1,o.v/6),r*6)
+  }
+ }
+ return {update,draw,jolt,rock,marks,list:()=>list,rubs:()=>rubs,reset(){list=[];rubs=[];was=new WeakMap()}}
 })()
 // Temporarily suppress foliage crossing the third-person camera arm.
 // This affects only rendering. Concealment uses the simulation's tree state.

@@ -5,7 +5,7 @@ const T=THREE
 const SURF={paint:0,plaster:1,planks:2,shingle:3,sheet:4,bark:5,brick:6,steel:7}
 const Gfx=(()=>{
  const sunDir=new T.Vector3(-.70,.46,.52).normalize()
- const share={time:{value:0},wind:{value:1},glint:{value:1e3},px:{value:.0013},zone:{value:new T.Vector3(0,0,1e5)},smoke:{value:0},edge:{value:.42}}
+ const share={time:{value:0},wind:{value:1},glint:{value:1e3},px:{value:.0013},zone:{value:new T.Vector3(0,0,1e5)},smoke:{value:0},edge:{value:.42},now:{value:0}}
  // ---------- Шум с бесшовным повтором ----------
  function tileNoise(size,cells,seed){
   let R=rng(seed),g=new Float32Array(cells*cells),out=new Float32Array(size*size)
@@ -123,16 +123,51 @@ const Gfx=(()=>{
 
  // ---------- Единый материал поверхностей ----------
  // aSurf: целая часть — слой текстуры, дробная — глянец.
+ // Следы попаданий. Каждый задан точкой и направлением снаряда в осях корпуса или башни, поэтому ложится на любую поверхность,
+ // повёрнутую к стрелку, и на наклонном листе вытягивается сам. uHit: точка и время, uHitDir: направление и вид (0 пробоина, 1 рикошет, 2 вмятина)
+ const HITS=8,scarHead=`uniform vec4 uHit[${HITS}],uHitDir[${HITS}];uniform int uHitN;uniform float uNow;uniform mat3 normalMatrix;varying float vHit;vec3 hitBump=vec3(0.);float hitGlow=0.;`,scarBody=`
+    if(uHitN>0&&vHit>.5){vec3 N=normalize(vLN);for(int i=0;i<${HITS};i++){
+     if(i>=uHitN)break;
+     vec3 c=uHit[i].xyz,d=uHitDir[i].xyz,v=vLP-c;float al=dot(v,d),face=-dot(N,d);if(abs(al)>1.7||face<.10)continue;
+     vec3 q=v-al*d;float r=length(q);if(r>.8)continue;
+     float kind=uHitDir[i].w,hot=max(0.,exp(-max(0.,uNow-uHit[i].w)*1.1)-.02),seen=smoothstep(.10,.32,face);
+     vec3 hu=normalize(vec3(d.z,0.,-d.x)),hw=cross(hu,d);vec2 p=vec2(dot(q,hu),dot(q,hw)),dp=p/max(r,.001),sd=c.xz*.71+c.y;
+     float n1=texture2D(uNoise,p*1.7+sd).r,n2=texture2D(uNoise,dp*.19+sd.yx).g,n3=texture2D(uNoise,p*5.3+sd).b;
+     if(kind>.5&&kind<1.5){ // борозда от болванки: блестящий металл с содранной по краям краской
+      vec3 g=v-d*(dot(v,N)/min(-.05,-face)),t=d+face*N;t=length(t)<.1?hu:normalize(t);vec3 b3=cross(N,t);float a=dot(g,t),b=dot(g,b3);
+      b+=(texture2D(uNoise,vec2(a*.9,.3)+sd).g-.5)*.05;float len=(.34+.46*(1.-face))*(.8+.4*n2),w=.056*smoothstep(-.09,.09,a)*(1.-.82*clamp(a/len,0.,1.))*(.6+.8*n1)+.004,on=seen*smoothstep(-.08,-.02,a)*smoothstep(len,len*.55,a+(n3-.5)*.10);
+      float gouge=smoothstep(w,w*.55,abs(b))*on,chip=smoothstep(w*2.9,w*1.5,abs(b)+n1*.05)*smoothstep(-.14,-.04,a)*smoothstep(len*1.35,len*.8,a+n2*.12)*seen;
+      float line=smoothstep(.56,.70,texture2D(uNoise,vec2(b*3.1,a*.10)+sd).b)*smoothstep(.17,.05,abs(b))*smoothstep(-.05,.05,a)*smoothstep(1.05,.25,a)*seen;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.026,.023,.021),.62*seen*smoothstep(.34,.04,length(vec2(a*.55-.05,b*1.5)))*n1*1.6);
+      float bare=max(chip*.8,line*.7);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.32,.30)*(.7+.6*n3),bare);sMetal=max(sMetal,bare*.7);sRough=mix(sRough,.40,bare);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.64,.60)*(.7+.5*n3),gouge);sMetal=mix(sMetal,.55,gouge);sRough=mix(sRough,.30,gouge);
+      hitBump+=b3*clamp(b/w,-1.,1.)*.85*gouge;hitGlow+=hot*hot*gouge*.75*smoothstep(len*.8,0.,a)*(.4+n3);
+     }else if(kind<.5){ // пробоина: чёрное отверстие, рваный светлый край, сбитая краска и нагар лучами
+      float R=.072*(.86+.36*n2),hole=smoothstep(R,R*.74,r)*seen,rim=smoothstep(R*2.15,R*1.25,r)*(1.-hole)*seen,chip=smoothstep(0.,.045,.115+.17*n2+.07*(n1-.5)-r)*seen;
+      float soot=smoothstep(.72,.05,r)*(.30+1.15*n2)*(.55+.7*n1)*seen;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.27,.255,.235)*(.6+.8*n3),chip*.85);sMetal=mix(sMetal,.6,chip);sRough=mix(sRough,.46,chip);
+      soot=clamp(soot,0.,.93)*(1.-rim*.8);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.017,.015,.014),soot);sMetal*=1.-soot*.8;sRough=mix(sRough,.86,soot);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.50,.47,.44)*(.55+.9*n3),rim);sMetal=mix(sMetal,.88,rim);sRough=mix(sRough,.34,rim);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.003),hole);sMetal*=1.-hole;sRough=mix(sRough,1.,hole);sAO*=1.-hole*.96;
+      float s=(r-R*1.4)/(R*.5);hitBump-=q/max(r,.001)*s*exp(-s*s)*1.25*(1.-hole);hitGlow+=hot*(smoothstep(R*1.75,R*1.05,r)*(.25+.9*n3)*seen*(1.-hole*.6)+hole*.35*hot);
+     }else{ // броня выдержала: вмятина до металла, скол краски
+      float R=.094*(.9+.25*n2),bowl=smoothstep(R,R*.35,r)*seen,chip=smoothstep(0.,.035,.105+.115*n2+.06*(n1-.5)-r)*seen;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.024,.021,.019),smoothstep(.46,.05,r)*.62*(.4+n2)*n1*1.5*seen);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.29,.27)*(.65+.7*n3),chip*.9);sMetal=mix(sMetal,.66,chip);sRough=mix(sRough,.42,chip);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.445,.42),bowl*.75);sMetal=mix(sMetal,.85,bowl);sRough=mix(sRough,.33,bowl);
+      hitBump+=q/max(r,.001)*(r/R)*smoothstep(R*1.15,R*.85,r)*.62;hitGlow+=hot*hot*bowl*.4;
+     }}}`
  function surfaceMaterial({armor=false,art=false,lift=0,tile=2,metal=0}={}){
   let m=new T.MeshStandardMaterial({roughness:1,metalness:0,envMapIntensity:.75,vertexColors:armor||art})
   m.userData.camo={value:new T.Color(0x3c452e)};m.userData.burn={value:0};m.userData.base={value:new T.Color(0x5d6b3e)};m.userData.mark={value:new T.Color(0xf2b23c)}
+  if(armor)Object.assign(m.userData,{hitN:{value:0},hit:{value:Array.from({length:HITS},()=>new T.Vector4())},hitDir:{value:Array.from({length:HITS},()=>new T.Vector4(0,0,-1,0))}})
   m.onBeforeCompile=s=>{
-   Object.assign(s.uniforms,{uSurf:{value:surf},uNoise:{value:noise},uZone:share.zone,uEdge:share.edge,uCamo:m.userData.camo,uBurn:m.userData.burn,uBase:m.userData.base,uMark:m.userData.mark})
+   Object.assign(s.uniforms,{uSurf:{value:surf},uNoise:{value:noise},uZone:share.zone,uEdge:share.edge,uCamo:m.userData.camo,uBurn:m.userData.burn,uBase:m.userData.base,uMark:m.userData.mark},armor&&{uHit:m.userData.hit,uHitDir:m.userData.hitDir,uHitN:m.userData.hitN,uNow:share.now})
    s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
     #ifdef USE_COLOR
     attribute float aSurf;attribute vec4 aData;uniform vec3 uBase,uMark;varying vec3 vArt;${art?'attribute vec4 iWall,iRoof,iTrim;':''}
     #endif
-    varying float vSurf;varying vec3 vLP,vLN,vWP;`)
+    varying float vSurf;varying vec3 vLP,vLN,vWP;${armor?'varying float vHit;':''}`)
    .replace('#include <begin_vertex>',`#include <begin_vertex>
     vSurf=0.;
     #ifdef USE_COLOR
@@ -143,8 +178,9 @@ const Gfx=(()=>{
       vColor.rgb=aData.x<.5?pow(color.rgb,vec3(2.2)):aData.x<1.5?uBase:aData.x<2.5?uBase*.58:uMark;
       ${art?'if(aData.x>3.5){vec4 q=aData.x<4.5?iWall:aData.x<5.5?iRoof:iTrim;vColor.rgb=q.rgb*pow(color.rgb,vec3(2.2));vSurf=q.w;}':''}}
     #endif
-    vLP=position;vLN=normal;
+    vLP=position;vLN=normal;${armor?'vHit=1.;':''}
     #ifdef USE_INSTANCING
+     ${armor?'vHit=0.;':''}
      mat3 sim=mat3(instanceMatrix);vec3 sc=vec3(length(sim[0]),length(sim[1]),length(sim[2]));
      vLP=position*sc+fract(instanceMatrix[3].xyz*.137)*2.;vLN=normal/max(sc,vec3(.001));
     #endif
@@ -159,7 +195,7 @@ const Gfx=(()=>{
    s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
     precision highp sampler2DArray;
     uniform sampler2DArray uSurf;uniform sampler2D uNoise;uniform vec3 uCamo,uZone;uniform float uBurn,uEdge;
-    varying float vSurf;varying vec3 vLP,vLN,vWP;float sGloss,sMetal,sRough,sAO=1.;
+    varying float vSurf;varying vec3 vLP,vLN,vWP;float sGloss,sMetal,sRough,sAO=1.;${armor?scarHead:''}
     #ifdef USE_COLOR
     varying vec3 vArt;
     #endif`)
@@ -192,7 +228,7 @@ const Gfx=(()=>{
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.112,.088,.064)*(.5+st.r),dust*.80);sRough=mix(sRough*.78,.70,dust);
     float soot=uBurn*(.62+.6*texture2D(uNoise,lp.zy*.17+lp.x*.1).r);
     diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.028,.024,.022),vec3(.20,.085,.035),smoothstep(.5,.72,texture2D(uNoise,lp.xz*.23+lp.y*.2).g)),clamp(soot,0.,.97));
-    sRough=mix(sRough,.97,uBurn);sMetal*=1.-uBurn;`:`
+    sRough=mix(sRough,.97,uBurn);sMetal*=1.-uBurn;`+scarBody:`
     ${art?`sAO=vArt.y;diffuseColor.rgb*=1.+smoothstep(.45,1.,vArt.x)*.22;
     // Подтёки под крышей и сырость у земли там, куда не достаёт свет
     diffuseColor.rgb*=mix(vec3(.60,.56,.50),vec3(1.),smoothstep(.25,.85,sAO));`:''}
@@ -215,7 +251,8 @@ const Gfx=(()=>{
      float fl=1.-step(.35,max(max(abs(sx.x),abs(sx.y)),max(abs(sy.x),abs(sy.y))));
      vec2 dh=fl*vec2(texture(uSurf,vec3((suv+sx)/${tile.toFixed(2)},layer)).g-st.g,texture(uSurf,vec3((suv+sy)/${tile.toFixed(2)},layer)).g-st.g)*${armor?'.010':'.04'}*smoothstep(130.,20.,length(vViewPosition));
      vec3 r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1)*faceDirection;
-     vec3 gr=sign(det)*(dh.x*r1+dh.y*r2);normal=normalize(abs(det)*normal-gr);}`)
+     vec3 gr=sign(det)*(dh.x*r1+dh.y*r2);normal=normalize(abs(det)*normal-gr);${armor?'if(uHitN>0)normal=normalize(normal-normalMatrix*hitBump);':''}}`)
+   .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>'+(armor?'\ntotalEmissiveRadiance+=hitGlow*vec3(5.2,1.15,.16);':''))
   }
   m.customProgramCacheKey=()=>['surf',armor,art,lift,tile,metal].join()
   return m

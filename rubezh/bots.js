@@ -340,7 +340,15 @@ function pilot(s, t, dt) {
   }
   if (abs(drive) > .3 && hypot(t.vx, t.vz) < .6 && !t.track) a.stuck += dt
   else a.stuck = max(0, a.stuck - 2 * dt)
-  if (a.stuck > .68 && a.escape <= 0) {
+  // Two drivers pressing into each other should disengage before the
+  // normal wall timeout. Stagger their responses by temperament. Probe
+  // the driven end only, without acquiring a target through smoke.
+  let blockedByTank=false
+  if(a.stuck>.28 && a.escape<=0 && abs(drive)>.3 && !t.track && hypot(t.vx,t.vz)<.6){
+    const ahead=point(t,t.yaw,Math.sign(drive)*.35)
+    blockedByTank=s.tanks.some(other=>other!==t&&other.hp>0&&d2(ahead,other)<25)
+  }
+  if (a.stuck > (blockedByTank ? .28+.16*a.patience : .68) && a.escape <= 0) {
     a.escape = 2.45;
     a.exit = escapeHeading(s, t, angle);
     a.origin = {

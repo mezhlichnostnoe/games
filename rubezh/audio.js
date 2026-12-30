@@ -155,6 +155,13 @@ const Sound=(()=>{
    const o=p.toss&&!heard.has(p)&&props.get(p)?.userData.toss;if(!o||s.time-p.at<o.T)continue
    heard.add(p);if(s.time-p.at<o.T+.4){const q=place(p,34);play('slam',min(1,q.g*1.15),q);if(q.d<40)dip(.25,.3)}
   }
+  // Столкновения: удар и скрежет. Свой слышен изнутри, чужой по месту
+  for(const o of crash.list()){
+   if(heard.has(o))continue;heard.add(o);const own=o.u===t||o.who===t,k=clamp(o.power/11,.2,1)**.8,p=own?{g:1.5,pan:sin(bearing(t,o)-look)*.6}:place(o,13)
+   play(o.kind==='metal'?'ram':'bump',min(.85,.42*p.g*k),{...p,rate:1.14-.2*k});if(own&&k>.45)dip(.55,.2)
+  }
+  let rub=null;for(const o of crash.rubs()){const own=o.u===t||o.who===t,p=own?{g:1,d:0,lp:7000,pan:sin(bearing(t,o)-look)*.6}:place(o,10),g=p.g*(o.kind==='metal'?.24:.16)*min(1,o.v/7);if(!rub||g>rub[0])rub=[g,p,o]}
+  if(rub)ring('rub','scrape',bed,rub[0],.82+.03*min(10,rub[2].v)-(rub[2].kind==='metal'?0:.18),rub[2].kind==='metal'?rub[1].lp:min(2400,rub[1].lp),rub[1].pan)
   // Снаряд прошёл рядом с головой
   for(const q of s.shells)if(q.t!==t){
    const r=(q.x-t.x)*q.dx+(q.z-t.z)*q.dz,b=shells.get(q);shells.set(q,r)

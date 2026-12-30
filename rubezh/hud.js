@@ -237,6 +237,7 @@ function hull(x,y,s,t,yaw,time){ // указатель положения баш
  const part=(k,a)=>{ctx.save();ctx.translate(x,y);ctx.rotate(a);if(Look.ok(k+t.era))ctx.drawImage(Look.sprite(k+t.era,s,s,(g,w)=>{g.imageSmoothingQuality='high';g.shadowColor='rgba(0,0,0,.8)';g.shadowBlur=5*dpr;g.drawImage(Look.pic[k+t.era],0,0,w,w)}),-r,-r,s,s);else if(k==='hull')rect(-s*.13,-s*.23,s*.26,s*.46,'#565844');else{circle(0,0,s*.09,'#8d8c6c',1,true);rect(-1.5,-s*.4,3,s*.36,'#8d8c6c')}
   let beat=.45+.35*sin(time*9);if(k==='hull'){if(t.track>0)for(let q of [-1,1])rect(q*s*.145-s*.028,-s*.25,s*.056,s*.5,'rgba(255,70,34,'+beat+')');if(t.engine>0)rect(-s*.10,s*.10,s*.20,s*.13,'rgba(255,70,34,'+beat+')')}else if(t.breech>0)rect(-s*.07,-s*.15,s*.14,s*.14,'rgba(255,70,34,'+beat+')');ctx.restore()}
  part('hull',t.yaw-yaw);part('gun',t.gun-yaw)
+ for(let [a,k] of crash.marks(state,t)){a+=-yaw-PI/2;ctx.globalAlpha=k;circle(x,y,q*.70,'rgba(0,0,0,.7)',7,false,a-.34,a+.34);circle(x,y,q*.70,gold,3.6,false,a-.32,a+.32)}ctx.globalAlpha=1 // чем и где упёрлись
 }
 function cell(x,y,w,h,k,key,count,name,on,wait){ // гнездо боеукладки
  Look.plate(x,y,w,h);Look.icon(k,x+w/2-27,y+13,54,wait||count===0?.38:1)
@@ -307,6 +308,11 @@ function touchHUD(s,t,goal,spectate){
  textAt(L.aliveSmall+s.count,20,61,12,white);textAt(upgradeLabel(t),185,61,12,gold,'right');tag(stamp(s.time)+'   '+(s.zone.closing?L.shrinking:L.circle)+stamp(ceil(s.zone.until)),x,24,s.zone.closing?red:white,12)
  if(goal&&(!goal.p.kind||dist(t,goal.p)>goal.p.r+12))tag(goal.name+'  '+ceil(dist(t,goal.p)-(goal.p.r||0))+L.meters,x,54,goal.c,12,wrap(bearing(t,goal.next||goal.p)-yaw))
  if(spectate){tag(t.name+'   '+styles[t.ai.type].name+'   '+t.ai.task,x,y-60,white,12);return}
+ for(let [a,k] of crash.marks(s,t)){ // прибора на телефоне нет, поэтому дуга лежит на земле с той стороны, где упёрлись
+  let l=[];for(let i=-5;i<=5;i++){let p=point(t,a+i*.09,3.9),v=project(p.x,ground(p.x,p.z)+.35,p.z);if(v)l.push(v)}
+  if(l.length>2)for(let [c,w] of [['rgba(0,0,0,.6)',6],[gold,3]]){ctx.globalAlpha=k*.9;ctx.lineCap='round';ctx.strokeStyle=c;ctx.lineWidth=w;ctx.beginPath();l.forEach((v,i)=>i?ctx.lineTo(...v):ctx.moveTo(...v));ctx.stroke();ctx.lineCap='butt'}
+ }
+ ctx.globalAlpha=1
  let cx=stick.id==null?87:stick.x,cy=stick.id==null?H-87:stick.y
  ctx.drawImage(Look.sprite('gate',128,128,(g,w)=>{let m=w/2,q=g.createRadialGradient(m,m,10,m,m,m);q.addColorStop(0,'rgba(8,9,7,.62)');q.addColorStop(.86,'rgba(8,9,7,.34)');q.addColorStop(.90,'rgba(8,9,7,0)');g.fillStyle=q;g.fillRect(0,0,w,w);g.strokeStyle='rgba(190,184,164,.42)';g.lineWidth=2.4;g.beginPath();g.arc(m,m,57,0,TAU);g.stroke();g.strokeStyle='rgba(0,0,0,.6)';g.lineWidth=1.4;g.beginPath();g.arc(m,m,59,0,TAU);g.stroke();for(let i=0;i<4;i++){g.save();g.translate(m,m);g.rotate(i*PI/2);g.fillStyle='rgba(238,229,205,.50)';g.beginPath();g.moveTo(0,-51);g.lineTo(6,-43);g.lineTo(-6,-43);g.fill();g.restore()}}),cx-64,cy-64,128,128)
  let u=cx+stick.turn*38,v=cy-stick.drive*38;if(!Look.icon('stick',u-31,v-31,62))circle(u,v,22,'#8a7a58',1,true)

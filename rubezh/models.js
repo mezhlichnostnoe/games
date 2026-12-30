@@ -36,6 +36,20 @@ const trackPath=eras.map(e=>{
 })
 // Материалы убранных машин ждут следующую: иначе при замене модуля шейдер мог собираться заново
 const armorPool=[],tubePool=[]
+// Следы попаданий рисует gfx.js. У машины два списка, для корпуса и для башни, до восьми на каждый.
+// Замена детали их сохраняет, новая машина чистая, остов получает следы погибшего
+const scars=new WeakMap()
+function scarsOf(u){
+ let l=scars.get(u)
+ if(!l||l.era!==u.era)scars.set(u,l={era:u.era,hull:[],turret:[],on:new Set(),bounced:l?l.bounced:0})
+ return l
+}
+function wearScars(l){
+ for(let v of l.on)for(let [k,q] of [['hull',v.mat],['turret',v.top]]){
+  let d=q.userData;d.hitN.value=l[k].length
+  l[k].forEach((o,i)=>{d.hit.value[i].copy(o.p);d.hitDir.value[i].copy(o.d)})
+ }
+}
 // Контракт: {g,body,tower,barrel,run,roll,muzzle,mat,key,detail(ступень),tint(paint)}
 const vehicleKey=t=>t.era+':'+t.m.join(),GEAR=['wheel','idler','sprocket','link'],farGear=[]
 // still: машина брошена и не двигается, вдали она склеена целиком
@@ -50,13 +64,14 @@ function vehicle(t,own,burnt=0,open=false,still=false){
   if((k==='hull'||k==='turret')&&!held.has(q)){held.add(q);q.userData.refs=(q.userData.refs||0)+1}
   return q
  }
- let mat=armorPool.pop()||armorMat(),tm=tubePool.pop()||tubeMat()
- g.userData.release=()=>{for(let q of held)if(!--q.userData.refs)q.dispose();held.clear();armorPool.push(mat);tubePool.push(tm);g.userData.release=null}
- for(let q of [mat,tm]){q.userData.camo.value.set(camo);q.userData.base.value.set(col);q.userData.burn.value=burnt;q.userData.mark.value.set(own?0xf2b23c:[0xd9cfae,0xb9c7cf,0xc8b46a,0xd08a62,0x9fc7b2][t.id%5])}
+ let mat=armorPool.pop()||armorMat(),top=armorPool.pop()||armorMat(),tm=tubePool.pop()||tubeMat(),marked=t.scars||scarsOf(t),self
+ g.userData.release=()=>{for(let q of held)if(!--q.userData.refs)q.dispose();held.clear();marked.on.delete(self);armorPool.push(mat,top);tubePool.push(tm);g.userData.release=null}
+ tm.userData.hitN.value=0
+ for(let q of [mat,top,tm]){q.userData.camo.value.set(camo);q.userData.base.value.set(col);q.userData.burn.value=burnt;q.userData.mark.value.set(own?0xf2b23c:[0xd9cfae,0xb9c7cf,0xc8b46a,0xd08a62,0x9fc7b2][t.id%5])}
  let mesh=(k,q,p)=>{let o=new T.Mesh(geo(k,0),q);o.castShadow=o.receiveShadow=true;p.add(o);return o}
- let parts={hull:mesh('hull',mat,body)};if(!open){parts.turret=mesh('turret',mat,tower);parts.gun=mesh('gun',tm,barrel)}
+ let parts={hull:mesh('hull',mat,body)};if(!open){parts.turret=mesh('turret',top,tower);parts.gun=mesh('gun',tm,barrel)}
  // Сорванная башня: на корпусе пустой погон, у башни видно днище. Модель одна на все эпохи, высота и ширина подгоняются
- if(t.toss)for(let [n,p] of [['pit',body],['under',tower]]){sets[n]=[n];let o=parts[n]=mesh(n,mat,p);o.scale.set(era===2?1.10:1,1,era===2?1.10:1);o.position.y=[0,-.12,-.23][era]}
+ if(t.toss)for(let [n,p] of [['pit',body],['under',tower]]){sets[n]=[n];let o=parts[n]=mesh(n,p===body?mat:top,p);o.scale.set(era===2?1.10:1,1,era===2?1.10:1);o.position.y=[0,-.12,-.23][era]}
  barrel.position.y=2.4;tower.add(barrel);body.add(tower);g.add(body)
  // Катки и звенья остаются на земле, корпус качается над ними
  let inst=(k,n)=>{let o=new T.InstancedMesh(geo(k,0),mat,n);o.castShadow=o.receiveShadow=true;o.frustumCulled=false;g.add(o);return o}
@@ -94,9 +109,11 @@ function vehicle(t,own,burnt=0,open=false,still=false){
  }
  // Перекраска меняет только два цвета в материале, модель не пересобирается
  let shown=t.paint
- function tint(n){if(!own||n===shown)return;shown=n;let [a,b]=ownPaint(n,era);for(let q of [mat,tm]){q.userData.base.value.set(a);q.userData.camo.value.set(b)}}
+ function tint(n){if(!own||n===shown)return;shown=n;let [a,b]=ownPaint(n,era);for(let q of [mat,top,tm]){q.userData.base.value.set(a);q.userData.camo.value.set(b)}}
  roll()
- return {g,body,tower,barrel,run,roll,detail,tint,muzzle:Art.meta(M).muzzle[min(3,m[0])],mat,key:vehicleKey(t)}
+ self={g,body,tower,barrel,run,roll,detail,tint,muzzle:Art.meta(M).muzzle[min(3,m[0])],mat,top,key:vehicleKey(t)}
+ marked.on.add(self);wearScars(marked)
+ return self
 }
 function freeInstances(g){
  g.traverse(m=>{
@@ -139,7 +156,8 @@ function siteModel(p){
  }else{
   // Брошенная или подбитая машина той же эпохи, что и погибшая
   let era=max(0,frames.findIndex(f=>f.name===p.model)),scrap=p.kind==='scrap'
-  let v=vehicle({era,id:p.id,m:[0,scrap?1:0,0,0,0,0],parts:0,toss:p.toss},false,scrap?1:.62,false,true)
+  // Ствол и экраны как у погибшего. Остальное упрощено, чтобы остовы делили одну модель
+  let l=scarsOf(p),v=vehicle({era,id:p.id,m:[l.gun||0,l.plates?1:0,0,0,0,0],parts:0,toss:p.toss,scars:l},false,scrap?1:.62,false,true)
   // Углы приходят из правил: башня стоит ровно там, где её объём в физике (chat/003-dims.md)
   let yaw=p.yaw||0;v.body.rotation.set(0,0,(R()-.5)*.02);v.tower.rotation.set(0,yaw-(p.gun??yaw),0);v.barrel.rotation.x=-.05-R()*.04
   v.run.odo=[p.id,p.id*.6];v.roll();g.add(v.g);g.userData.fire=scrap;g.userData.detail=v.detail
