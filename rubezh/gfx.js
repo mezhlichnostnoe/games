@@ -5,7 +5,7 @@ const T=THREE
 const SURF={paint:0,plaster:1,planks:2,shingle:3,sheet:4,bark:5,brick:6,steel:7}
 const Gfx=(()=>{
  const sunDir=new T.Vector3(-.70,.46,.52).normalize()
- const share={time:{value:0},wind:{value:1},glint:{value:1e3},px:{value:.0013},zone:{value:new T.Vector3(0,0,1e5)},smoke:{value:0}}
+ const share={time:{value:0},wind:{value:1},glint:{value:1e3},px:{value:.0013},zone:{value:new T.Vector3(0,0,1e5)},smoke:{value:0},edge:{value:.42}}
  // ---------- Шум с бесшовным повтором ----------
  function tileNoise(size,cells,seed){
   let R=rng(seed),g=new Float32Array(cells*cells),out=new Float32Array(size*size)
@@ -127,7 +127,7 @@ const Gfx=(()=>{
   let m=new T.MeshStandardMaterial({roughness:1,metalness:0,envMapIntensity:.75,vertexColors:armor||art})
   m.userData.camo={value:new T.Color(0x3c452e)};m.userData.burn={value:0};m.userData.base={value:new T.Color(0x5d6b3e)};m.userData.mark={value:new T.Color(0xf2b23c)}
   m.onBeforeCompile=s=>{
-   Object.assign(s.uniforms,{uSurf:{value:surf},uNoise:{value:noise},uZone:share.zone,uCamo:m.userData.camo,uBurn:m.userData.burn,uBase:m.userData.base,uMark:m.userData.mark})
+   Object.assign(s.uniforms,{uSurf:{value:surf},uNoise:{value:noise},uZone:share.zone,uEdge:share.edge,uCamo:m.userData.camo,uBurn:m.userData.burn,uBase:m.userData.base,uMark:m.userData.mark})
    s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
     #ifdef USE_COLOR
     attribute float aSurf;attribute vec4 aData;uniform vec3 uBase,uMark;varying vec3 vArt;${art?'attribute vec4 iWall,iRoof,iTrim;':''}
@@ -158,7 +158,7 @@ const Gfx=(()=>{
     #endif`)
    s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
     precision highp sampler2DArray;
-    uniform sampler2DArray uSurf;uniform sampler2D uNoise;uniform vec3 uCamo,uZone;uniform float uBurn;
+    uniform sampler2DArray uSurf;uniform sampler2D uNoise;uniform vec3 uCamo,uZone;uniform float uBurn,uEdge;
     varying float vSurf;varying vec3 vLP,vLN,vWP;float sGloss,sMetal,sRough,sAO=1.;
     #ifdef USE_COLOR
     varying vec3 vArt;
@@ -208,7 +208,7 @@ const Gfx=(()=>{
    .replace('#include <metalnessmap_fragment>','float metalnessFactor=sMetal;')
    .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=mix(.12,1.,sAO);reflectedLight.indirectSpecular*=sAO*sAO;reflectedLight.directDiffuse*=mix(.55,1.,sAO);reflectedLight.directSpecular*=sAO;'+(armor?`
     // Мокрая броня на просвет ловит небо: светлая кромка отделяет машину от тёмной земли
-    {float rim=1.-saturate(dot(normal,normalize(vViewPosition)));rim*=rim;reflectedLight.indirectSpecular+=fogColor*(1.-uBurn)*sAO*.80*rim*rim*smoothstep(-.35,.55,normalize(vLN).y)*smoothstep(.35,1.1,lp.y);}`:''))
+    {float rim=1.-saturate(dot(normal,normalize(vViewPosition)));rim*=rim;reflectedLight.indirectSpecular+=fogColor*(1.-uBurn)*sAO*uEdge*rim*rim*smoothstep(-.35,.55,normalize(vLN).y)*smoothstep(.35,1.1,lp.y);}`:''))
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
     {vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);vec2 sx=dFdx(suv),sy=dFdy(suv);
      // Рельеф по соседним выборкам, а не по квадратам 2×2, иначе видна сетка пикселей
@@ -248,11 +248,14 @@ const Gfx=(()=>{
     // Карточка, повёрнутая ребром, исчезает, иначе она тянется полосой
     vec3 fn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));diffuseColor.a*=smoothstep(.16,.46,abs(dot(fn,normalize(vViewPosition))));
     diffuseColor.a=clamp((diffuseColor.a*(1.+ml*.32)-.4)/max(fwidth(diffuseColor.a),.02)+.5,0.,1.);if(vBurnt>.01){vec2 k=floor(vMapUv*15.);diffuseColor.a*=step(vBurnt*1.06,.12+fract(sin(dot(k,vec2(12.9898,78.233)))*43758.5453));}if(diffuseColor.a<.02)discard;`)
-   .replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.62)*mix(.42,1.12,vShade);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.018,.015),min(1.,vBurnt*2.));')
+   .replace('#include <color_fragment>',`#include <color_fragment>
+ diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.62)*mix(${fir?'.55,3.60':'.42,1.95'},vShade);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.018,.015),min(1.,vBurnt*2.));`)
    .replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0','1.0'))
-   .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=.30+.85*vShade;reflectedLight.indirectSpecular*=vShade*.6;')
+   .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=.40+.85*vShade;reflectedLight.indirectSpecular*=vShade*.6;')
    // Просвет листьев против солнца
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+    // Вспышка рядом красит листву, но не заливает её сплошным оранжевым
+    {float lm=max(reflectedLight.directDiffuse.r,max(reflectedLight.directDiffuse.g,reflectedLight.directDiffuse.b));reflectedLight.directDiffuse*=1./(1.+max(0.,lm-.05)*5.);}
     float back=pow(max(dot(normalize(-vViewPosition),normalize((viewMatrix*vec4(${V(sunDir)},0.)).xyz)),0.),3.);
     reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.8,.8,.55)*back*${fir?'.05':'.12'}*vShade*vShade;`)
   }
@@ -338,31 +341,35 @@ const Gfx=(()=>{
  }
  const MAX=700
  class Puffs{
-  constructor(){
+  constructor(heightGLSL,heightTex){ // высоты земли нужны, чтобы дым мягко сходил на нет у самой земли, а не обрезался по линии
    let q=new T.PlaneGeometry(1,1),g=new T.InstancedBufferGeometry();g.index=q.index;g.attributes.position=q.attributes.position;g.attributes.uv=q.attributes.uv
    this.a=new T.InstancedBufferAttribute(new Float32Array(MAX*4),4);this.b=new T.InstancedBufferAttribute(new Float32Array(MAX*4),4);this.c=new T.InstancedBufferAttribute(new Float32Array(MAX*4),4)
    g.setAttribute('iPos',this.a);g.setAttribute('iCol',this.b);g.setAttribute('iVar',this.c)
    this.mesh=new T.Mesh(g,new T.ShaderMaterial({transparent:true,depthWrite:false,fog:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
-    uniforms:T.UniformsUtils.merge([T.UniformsLib.fog,{map:{value:null},uLamp:{value:new T.Vector4()}}]),
+    uniforms:T.UniformsUtils.merge([T.UniformsLib.fog,{map:{value:null},uLamp:{value:new T.Vector4()},uTint:{value:new T.Vector3(1,.36,.08)},uAir:{value:new T.Vector3(1,1,1)}}]),
     // iPos: место и размер; iCol: цвет и непрозрачность; iVar: поворот, свечение, вытянутость, форма (0 клуб, 1 мягкая точка, 2 язык пламени, 3 раскалённый клуб: в красном канале жар, в зелёном цвет дыма)
-    vertexShader:`attribute vec4 iPos,iCol,iVar;uniform vec4 uLamp;varying vec4 vC,vV;varying vec2 vU;
+    vertexShader:`attribute vec4 iPos,iCol,iVar;uniform vec4 uLamp;uniform vec3 uTint,uAir;varying vec4 vC,vV;varying vec2 vU;varying float vS;${heightGLSL}
      #include <fog_pars_vertex>
      void main(){vU=uv;vC=iCol;vV=iVar;vec4 mvPosition=viewMatrix*vec4(iPos.xyz,1.);
      // Вспышка и пожар освещают дым и пыль вокруг себя (uLamp: место и сила)
-     vec3 dl=iPos.xyz-uLamp.xyz;float lamp=uLamp.w/pow(dot(dl,dl)+1.5,.85);if(iVar.w>2.5)vC.b=min(lamp*.15,.5);else vC.rgb*=1.+min(lamp,9.)*(1.-iVar.y)*vec3(1.,.36,.08);
+     // Дым и пыль берут цвет погоды (uAir): в грозу темнее, на закате темнее и теплее
+     if(iVar.w>2.5)vC.g*=uAir.g;else vC.rgb*=mix(uAir,vec3(1.),iVar.y);
+     vec3 dl=iPos.xyz-uLamp.xyz;float lamp=uLamp.w/pow(dot(dl,dl)+1.5,.85);if(iVar.w>2.5)vC.b=min(lamp*.15,.5);else vC.rgb*=1.+min(lamp,4.)*(1.-iVar.y)*uTint;
      vec2 p=position.xy*vec2(1.,iVar.z);float s=sin(iVar.x),c=cos(iVar.x);
-     mvPosition.xy+=mat2(c,s,-s,c)*p*iPos.w;gl_Position=projectionMatrix*mvPosition;
+     vec2 o=mat2(c,s,-s,c)*p*iPos.w;mvPosition.xy+=o;gl_Position=projectionMatrix*mvPosition;
+     // Насколько этот край клуба выше земли, в долях мягкой полосы. Огню, искрам и комьям это не нужно
+     vS=9.;if(iVar.y<.5&&(iVar.w<.5||iVar.w>2.5)){vec3 w=iPos.xyz+vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0])*o.x+vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1])*o.y;vS=(w.y-gy(w.xz))/clamp(iPos.w*.24,.12,1.7);}
      #include <fog_vertex>
      }`,
-    fragmentShader:`uniform sampler2D map;uniform float uT;varying vec4 vC,vV;varying vec2 vU;
+    fragmentShader:`uniform sampler2D map;uniform float uT;uniform vec3 uTint;varying vec4 vC,vV;varying vec2 vU;varying float vS;
      #include <common>
      #include <fog_pars_fragment>
-     void main(){bool boil=vV.w>2.5,fire=vV.w>1.5&&!boil;vec2 q=vU;if(fire)q.x+=(sin(q.y*6.-uT*11.+vV.x*40.)*.08+sin(q.y*13.-uT*17.+vV.x*70.)*.035)*q.y;vec4 t=texture2D(map,q);float a=(fire?t.b:boil?t.a:mix(t.a,t.g,vV.w))*vC.a;
+     void main(){bool boil=vV.w>2.5,fire=vV.w>1.5&&!boil;vec2 q=vU;if(fire)q.x+=(sin(q.y*6.-uT*11.+vV.x*40.)*.08+sin(q.y*13.-uT*17.+vV.x*70.)*.035)*q.y;vec4 t=texture2D(map,q);float a=(fire?t.b:boil?t.a:mix(t.a,t.g,vV.w))*vC.a*smoothstep(0.,1.,vS);
      vec3 c=vC.rgb*(fire?mix(vec3(1.2,1.1,1.),vec3(.8,.46,.24),vU.y):vec3(mix(.45+t.r*1.05,1.,vV.w)));
      if(boil){ // остывает пятнами: в трещинах дыма ещё виден жар, цвет идёт от белого через жёлтый и рыжий к багровому.
       // Рыжий тут нарочно неяркий: ярче 1,5 тонмаппинг выбеливает его в розовый. Где горячо, копоть темнее, иначе серый с красным дают тот же розовый
       float n=t.r*1.35-.22+(texture2D(map,q*vec2(.47,.53)+vec2(.21,.13)).r-.5)*.9,h=max(vC.r*1.34*(n*.75+t.g*.75)-(1.-vC.r)*.42,0.),w=smoothstep(.62,1.2,h);
-      c=vC.g*(1.+vC.b*vec3(1.,.36,.08))*(.35+t.r*1.1)*(1.-.88*smoothstep(0.,.26,h))+vec3(2.6*pow(h,1.35)+7.*w,.95*pow(h,2.3)+6.*w,.05*h*h*h+3.4*smoothstep(.8,1.35,h));
+      c=vC.g*(1.+vC.b*uTint)*(.35+t.r*1.1)*(1.-.88*smoothstep(0.,.26,h))+vec3(2.6*pow(h,1.35)+7.*w,.95*pow(h,2.3)+6.*w,.05*h*h*h+3.4*smoothstep(.8,1.35,h));
      }
      gl_FragColor=vec4(c,1.);
      #include <fog_fragment>
@@ -374,7 +381,7 @@ const Gfx=(()=>{
      // У пустого края карточки свет должен дойти до нуля, иначе у яркого огня видны прямые углы
      gl_FragColor=vec4(gl_FragColor.rgb*mix(a,max(smoothstep(0.,.14,a),vV.y*20.-19.),vV.y),a*(1.-vV.y));
      }`}))
-   this.mesh.material.uniforms.map.value=puffTexture();this.mesh.material.uniforms.uT=share.time;this.mesh.frustumCulled=false;this.mesh.renderOrder=5;this.list=[]
+   this.mesh.material.uniforms.uH={value:heightTex};this.mesh.material.uniforms.map.value=puffTexture();this.mesh.material.uniforms.uT=share.time;this.mesh.frustumCulled=false;this.mesh.renderOrder=5;this.list=[]
   }
   begin(){this.n=0}
   add(x,y,z,size,r,g,b,a,rot=0,glow=0,stretch=1,dot=0){
