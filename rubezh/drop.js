@@ -5,7 +5,8 @@ const airlift=(()=>{
  const V=66,INERTIA=46,SINK=3.7,EARLY=9,HANG=3.07 // скорость самолёта, снос ящика по инерции, скорость спуска, запас высоты до раскрытия, от строп до дна ящика
  let team=null,home=null,sets=new Map(),flat=new WeakMap()
  const ease=x=>x*x*(3-2*x),wind=[.91,-.41]
- const mesh=(part,shadow=true)=>{let m=new T.Mesh(Art.geo('air',[part]),artMat);m.castShadow=m.receiveShadow=shadow;m.userData.part=part;return m}
+ const fresh=Gfx.surfaceMaterial({art:true,snow:false}) // то, что только что из самолёта, снегом не засыпано
+ const mesh=(part,shadow=true)=>{let m=new T.Mesh(Art.geo('air',[part]),fresh);m.castShadow=m.receiveShadow=shadow;m.userData.part=part;return m}
  const level=(m,far)=>{let n=m.userData.part+(far?'~':'');if(m.userData.now!==n&&ART_INDEX.air.parts[n]){m.userData.now=n;m.geometry=Art.geo('air',[n])}}
  function plane(){
   let g=new T.Group(),body=mesh('plane',false),props=[-1,1].map(k=>{let p=mesh('prop',false);p.position.set(k*2.95,-.62,-5.18);g.add(p);return p});g.add(body);g.rotation.order='YXZ';return {g,body,props}

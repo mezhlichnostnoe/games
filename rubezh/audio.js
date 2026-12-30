@@ -14,10 +14,11 @@ const Sound=(()=>{
   begun=true
   const Off=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!Off)return
   try{
+   let off;try{off=new Off(1,1,matchMedia('(pointer:coarse)').matches?32000:BANK.rate)}catch{off=new Off(1,1,BANK.rate)} // на телефоне память дороже верхов, которых в записи и так нет
    for(const set of BANK.set){
     const raw=atob(set.mp3),n=raw.length,bytes=new Uint8Array(n);set.mp3=''
     for(let i=0;i<n;){const e=min(n,i+60000);for(;i<e;i++)bytes[i]=raw.charCodeAt(i);await new Promise(r=>setTimeout(r,4))} // по кускам, чтобы меню не дёрнулось
-    const off=new Off(1,1,BANK.rate),all=await new Promise((ok,no)=>off.decodeAudioData(bytes.buffer,ok,no)?.catch?.(no)) // старый Safari знает только обратные вызовы
+    const all=await new Promise((ok,no)=>off.decodeAudioData(bytes.buffer,ok,no)?.catch?.(no)) // старый Safari знает только обратные вызовы
     // Каждый браузер сдвигает mp3 по-своему. В начале стоит щелчок на известном месте, по нему и ровняемся
     const d=all.getChannelData(0),r=all.sampleRate;let top=0,at=0
     for(let i=0;i<r*.25;i++){const v=abs(d[i]);if(v>top){top=v;at=i}}
@@ -100,7 +101,7 @@ const Sound=(()=>{
   const hard=roadDist(t.x,t.z)<6?1:.72
   for(const side of [-1,1]){
    const x=abs(t.v-side*c.w*1.5),q=t.track>0&&side<0?.25:1,a=on*q*hard*.115*soft(.2,3.2,x)*(.7+.3*min(1,x/18)),b=soft(7,12.5,x)
-   ring('tr0'+side,'track0',bed,a*Math.sqrt(1-b),clamp(x/5.6,.32,2.1),2400+hard*3600,side*.34);ring('tr1'+side,'track1',bed,a*Math.sqrt(b),clamp(x/14,.55,1.7),2600+hard*4600,side*.34)
+   ring('tr0'+side,'track0',bed,a*Math.sqrt(1-b),clamp(Math.pow(x/5.6,.62),.5,1.6),2400+hard*3600,side*.34);ring('tr1'+side,'track1',bed,a*Math.sqrt(b),clamp(Math.pow(x/14,.7),.66,1.4),2600+hard*4600,side*.34)
   }
   ring('squeal','squeal',bed,on*(.052*soft(.35,1.1,abs(c.w))*(.35+.65*min(1,v/8))+(t.track>0&&v>.5?.05:0)),.86+.2*min(1,v/14),5200)
   const q=abs(c.g);ring('turret','turret',bed,on*.050*soft(.05,.35,q),.72+.36*min(1,q/1.6),4200)
@@ -118,7 +119,7 @@ const Sound=(()=>{
    const m=memo(u);if(!(tick%12)||m.open===undefined)m.open=clearRay(s.world,t,u)
    const a=bearing(t,u)-look,v=abs(u.v),g=(m.open?1:.55)*soft(105,60,d)/(1+(d/17)**1.4),lp=max(420,(m.open?6500:1500)/(1+d/55)),pan=sin(a)*min(1,d/12)*.85
    if(u.charge>.05&&m.open)ring('p'+u.id,'press',world,.34*soft(.05,.4,u.charge)/(1+(d/46)**1.3),.72+.86*u.charge,max(900,5200/(1+d/70)),pan) // в кого-то копят сильный выстрел
-   ring('e'+u.id,(v<.6?'idle':'run')+u.era,bed,g*.22,v<.6?1:.82+.5*min(1,v/20),lp,pan);ring('t'+u.id,'track0',bed,g*.20*soft(.3,4,v),clamp(v/5.6,.4,2.4),lp*1.3,pan)
+   ring('e'+u.id,(v<.6?'idle':'run')+u.era,bed,g*.22,v<.6?1:.82+.5*min(1,v/20),lp,pan);ring('t'+u.id,'track0',bed,g*.20*soft(.3,4,v),clamp(Math.pow(v/5.6,.62),.5,1.75),lp*1.3,pan)
   }
  }
  const memo=u=>{let m=was.get(u);if(!m)was.set(u,m={});return m}
@@ -251,7 +252,7 @@ const Sound=(()=>{
   if(menu)ring('drone','drone',music,.32,1);if(live||menu||over)valley(s,t,live&&s.time-t.hurt<6)
   if(live){
    if(!car||car.tank!==t)car=fresh(t,!car&&s.time<1&&!s.demo?(play('start',.21,{bus:bed,wild:.02}),1):0)
-   const age=clock-car.born,on=t.hp<=0?0:car.start?max(soft(1.7,3.0,age),soft(1.5,5,abs(t.v))):soft(0,.4,age)
+   const age=clock-car.born,on=t.hp<=0?0:car.start?max(soft(2.7,4.3,age),soft(1.5,5,abs(t.v))):soft(0,.4,age)
    events(s,t);engine(s,t,dt,on);others(s,t);supply(s,t);around(s,t)
   }
   origin=page;sweep()

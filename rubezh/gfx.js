@@ -159,12 +159,12 @@ const Gfx=(()=>{
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.445,.42),bowl*.75);sMetal=mix(sMetal,.85,bowl);sRough=mix(sRough,.33,bowl);
       hitBump+=q/max(r,.001)*(r/R)*smoothstep(R*1.15,R*.85,r)*.62;hitGlow+=hot*hot*bowl*.4;
      }}}`
- function surfaceMaterial({armor=false,art=false,lift=0,tile=2,metal=0}={}){
+ function surfaceMaterial({armor=false,art=false,lift=0,tile=2,metal=0,snow=true}={}){
   let m=new T.MeshStandardMaterial({roughness:1,metalness:0,envMapIntensity:.75,vertexColors:armor||art})
   m.userData.camo={value:new T.Color(0x3c452e)};m.userData.burn={value:0};m.userData.base={value:new T.Color(0x5d6b3e)};m.userData.mark={value:new T.Color(0xf2b23c)}
   if(armor)Object.assign(m.userData,{hitN:{value:0},hit:{value:Array.from({length:HITS},()=>new T.Vector4())},hitDir:{value:Array.from({length:HITS},()=>new T.Vector4(0,0,-1,0))}})
   m.onBeforeCompile=s=>{
-   Object.assign(s.uniforms,{uSurf:{value:surf},uNoise:{value:noise},uZone:share.zone,uEdge:share.edge,uSnow:share.snow,uCamo:m.userData.camo,uBurn:m.userData.burn,uBase:m.userData.base,uMark:m.userData.mark},armor&&{uHit:m.userData.hit,uHitDir:m.userData.hitDir,uHitN:m.userData.hitN,uNow:share.now})
+   Object.assign(s.uniforms,{uSurf:{value:surf},uNoise:{value:noise},uZone:share.zone,uEdge:share.edge,uSnow:snow?share.snow:{value:0},uCamo:m.userData.camo,uBurn:m.userData.burn,uBase:m.userData.base,uMark:m.userData.mark},armor&&{uHit:m.userData.hit,uHitDir:m.userData.hitDir,uHitN:m.userData.hitN,uNow:share.now})
    s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
     #ifdef USE_COLOR
     attribute float aSurf;attribute vec4 aData;uniform vec3 uBase,uMark;varying vec3 vArt;${art?'attribute vec4 iWall,iRoof,iTrim;':''}
