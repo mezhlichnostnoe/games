@@ -47,7 +47,7 @@ const pages={
  },
  quit(){return plateHead(L.exit,'red')+'<h2>'+L.confirm+'</h2><p>'+L.lossWarning+'</p><nav>'+key(L.resume,'resume','')+key(L.home,'home')+'</nav>'},
  end(){
-  if(state.demo){let w=state.winner;return plateHead(bare(L.demoEnd)+'<em>'+stamp(state.time)+'</em>')+'<h2>'+L.winner+w.name+'</h2><p>'+styles[w.ai.type].name+'  ·  '+frames[w.era].name+L.killCount+w.kills+L.damageCount+w.dealt+'</p><nav>'+key(L.playHere,'again','')+key(L.home,'home')+'</nav>'}
+  if(state.demo){let w=state.winner||state.tanks[watch];return plateHead(bare(L.demoEnd)+'<em>'+stamp(state.time)+'</em>')+'<h2>'+L.winner+w.name+'</h2><p>'+styles[w.ai.type].name+'  ·  '+frames[w.era].name+L.killCount+w.kills+L.damageCount+w.dealt+'</p><nav>'+key(L.playHere,'again','')+key(L.home,'home')+'</nav>'}
   let t=state.tanks[0],win=state.winner===t,e=state.journal?.end,rows=[[e?.kills??t.kills,L.elims,2],[e?.damage??t.dealt,L.damageStat,4],[t.parts,L.parts,2],[stamp(t.loss?.at||state.time),L.time,5]],helped=e?.assists??t.assists
   if(helped)rows.splice(1,0,[helped,L.assist,2])
   return plateHead(win?L.held:L.results,win?'':'red')+'<h2>'+(win?L.victory:L.rank+t.loss.rank+L.outOf)+'</h2><div class="stats">'+rows.map(([v,k,n])=>'<span>'+drumHTML(v,n)+k+'</span>').join('')+'<span class="ride">'+topView(t.era)+frames[t.era].name+'</span></div>'+

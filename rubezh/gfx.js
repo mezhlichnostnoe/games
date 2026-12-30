@@ -384,30 +384,41 @@ const Gfx=(()=>{
    g.setAttribute('iPos',this.a);g.setAttribute('iCol',this.b);g.setAttribute('iVar',this.c)
    this.mesh=new T.Mesh(g,new T.ShaderMaterial({transparent:true,depthWrite:false,fog:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
     uniforms:T.UniformsUtils.merge([T.UniformsLib.fog,{map:{value:null},uLamp:{value:new T.Vector4()},uTint:{value:new T.Vector3(1,.36,.08)},uAir:{value:new T.Vector3(1,1,1)}}]),
-    // iPos: место и размер; iCol: цвет и непрозрачность; iVar: поворот, свечение, вытянутость, форма (0 клуб, 1 мягкая точка, 2 язык пламени, 3 раскалённый клуб: в красном канале жар, в зелёном цвет дыма)
+    // iPos: место и размер; iCol: цвет и непрозрачность; iVar: поворот, свечение, вытянутость, форма (0 клуб, 1 мягкая точка, 2 язык пламени, 3 раскалённый клуб: в красном канале жар, в зелёном цвет дыма, 4 костёр: жар, доля жёлтого, номер)
     vertexShader:`attribute vec4 iPos,iCol,iVar;uniform vec4 uLamp;uniform vec3 uTint,uAir;varying vec4 vC,vV;varying vec2 vU;varying float vS;${heightGLSL}
      #include <fog_pars_vertex>
      void main(){vU=uv;vC=iCol;vV=iVar;vec4 mvPosition=viewMatrix*vec4(iPos.xyz,1.);
      // Вспышка и пожар освещают дым и пыль вокруг себя (uLamp: место и сила)
      // Дым и пыль берут цвет погоды (uAir): в грозу темнее, на закате темнее и теплее
-     if(iVar.w>2.5)vC.g*=uAir.g;else vC.rgb*=mix(uAir,vec3(1.),iVar.y);
-     vec3 dl=iPos.xyz-uLamp.xyz;float lamp=uLamp.w/pow(dot(dl,dl)+1.5,.85);if(iVar.w>2.5)vC.b=min(lamp*.15,.5);else vC.rgb*=1.+min(lamp,4.)*(1.-iVar.y)*uTint;
+     if(iVar.w>2.5&&iVar.w<3.5)vC.g*=uAir.g;else vC.rgb*=mix(uAir,vec3(1.),iVar.y);
+     vec3 dl=iPos.xyz-uLamp.xyz;float lamp=uLamp.w/pow(dot(dl,dl)+1.5,.85);if(iVar.w>2.5&&iVar.w<3.5)vC.b=min(lamp*.15,.5);else vC.rgb*=1.+min(lamp,4.)*(1.-iVar.y)*uTint;
      vec2 p=position.xy*vec2(1.,iVar.z);float s=sin(iVar.x),c=cos(iVar.x);
      vec2 o=mat2(c,s,-s,c)*p*iPos.w;mvPosition.xy+=o;gl_Position=projectionMatrix*mvPosition;
      // Насколько этот край клуба выше земли, в долях мягкой полосы. Огню, искрам и комьям это не нужно
      vS=9.;if(iVar.y<.5&&(iVar.w<.5||iVar.w>2.5)){vec3 w=iPos.xyz+vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0])*o.x+vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1])*o.y;vS=(w.y-gy(w.xz))/clamp(iPos.w*.24,.12,1.7);}
      #include <fog_vertex>
      }`,
-    fragmentShader:`uniform sampler2D map;uniform float uT;uniform vec3 uTint;varying vec4 vC,vV;varying vec2 vU;varying float vS;
+    fragmentShader:`uniform sampler2D map,uNoise;uniform float uT;uniform vec3 uTint;varying vec4 vC,vV;varying vec2 vU;varying float vS;
      #include <common>
      #include <fog_pars_fragment>
-     void main(){bool boil=vV.w>2.5,fire=vV.w>1.5&&!boil;vec2 q=vU;if(fire)q.x+=(sin(q.y*6.-uT*11.+vV.x*40.)*.08+sin(q.y*13.-uT*17.+vV.x*70.)*.035)*q.y;vec4 t=texture2D(map,q);float a=(fire?t.b:boil?t.a:mix(t.a,t.g,vV.w))*vC.a*smoothstep(0.,1.,vS);
+     // Костёр: столб пламени, который рвут слои шума, бегущие вверх с разной скоростью. Чем выше, тем сильнее гнётся и рвётся. Возвращает жар
+     float blaze(float s){
+      float y=vU.y;vec2 m=vec2(vU.x*2.-1.,y*vV.z*2.);
+      vec2 a=texture2D(uNoise,m*vec2(.15,.09)+vec2(s,s*.37-uT*.24)).rg-.5,b=texture2D(uNoise,m*vec2(.34,.20)+vec2(s*1.9,s-uT*.58)).gr-.5;
+      float x=m.x+(a.x*1.0+b.x*.55)*min(1.,y*1.7),v=m.y+b.y*.5;
+      float k=(texture2D(uNoise,vec2(x*.29,v*.090)+vec2(s*2.7,-uT*.30)).r-.5)*.90+(texture2D(uNoise,vec2(x*.36,v*.105)+vec2(s*3.3,-uT*.52)).g-.5)*.95;
+      float w=.74*(1.-.62*y)*smoothstep(-.35,.10,y);
+      return (1.-sqrt(x*x+.025)/w)*.80+k*(.55+1.15*y)-y*.44-y*y*y*.85+.22+(vC.r-1.)*.55; // корень скругляет хребет: без него от языка остаётся тонкая игла
+     }
+     void main(){bool camp=vV.w>3.5,boil=vV.w>2.5&&!camp,fire=vV.w>1.5&&vV.w<2.5;vec2 q=vU;if(fire)q.x+=(sin(q.y*6.-uT*11.+vV.x*40.)*.08+sin(q.y*13.-uT*17.+vV.x*70.)*.035)*q.y;vec4 t=texture2D(map,q);float a=(fire?t.b:boil?t.a:mix(t.a,t.g,vV.w))*vC.a*smoothstep(0.,1.,vS);
      vec3 c=vC.rgb*(fire?mix(vec3(1.2,1.1,1.),vec3(.8,.46,.24),vU.y):vec3(mix(.45+t.r*1.05,1.,vV.w)));
      if(boil){ // остывает пятнами: в трещинах дыма ещё виден жар, цвет идёт от белого через жёлтый и рыжий к багровому.
       // Рыжий тут нарочно неяркий: ярче 1,5 тонмаппинг выбеливает его в розовый. Где горячо, копоть темнее, иначе серый с красным дают тот же розовый
       float n=t.r*1.35-.22+(texture2D(map,q*vec2(.47,.53)+vec2(.21,.13)).r-.5)*.9,h=max(vC.r*1.34*(n*.75+t.g*.75)-(1.-vC.r)*.42,0.),w=smoothstep(.62,1.2,h);
       c=vC.g*(1.+vC.b*uTint)*(.35+t.r*1.1)*(1.-.88*smoothstep(0.,.26,h))+vec3(2.6*pow(h,1.35)+7.*w,.95*pow(h,2.3)+6.*w,.05*h*h*h+3.4*smoothstep(.8,1.35,h));
      }
+     if(camp){float h=max(blaze(vC.b),0.),w=smoothstep(.62,1.2,h);a=smoothstep(0.,.22,h)*smoothstep(1.,.80,abs(vU.x*2.-1.))*smoothstep(1.,.86,vU.y)*smoothstep(0.,.07,vU.y)*vC.a;
+      c=vec3(2.1*pow(h+.08,1.15)+5.5*w,(.80*pow(h+.03,2.1)+3.7*w)*vC.g,(.04*h*h+1.6*smoothstep(.85,1.4,h))*vC.g);}
      gl_FragColor=vec4(c,1.);
      #include <fog_fragment>
      // Дым умножаем на непрозрачность в самом конце, иначе в лёгком режиме его слои складываются в белое пятно.
@@ -418,7 +429,7 @@ const Gfx=(()=>{
      // У пустого края карточки свет должен дойти до нуля, иначе у яркого огня видны прямые углы
      gl_FragColor=vec4(gl_FragColor.rgb*mix(a,max(smoothstep(0.,.14,a),vV.y*20.-19.),vV.y),a*(1.-vV.y));
      }`}))
-   this.mesh.material.uniforms.uH={value:heightTex};this.mesh.material.uniforms.map.value=puffTexture();this.mesh.material.uniforms.uT=share.time;this.mesh.frustumCulled=false;this.mesh.renderOrder=5;this.list=[]
+   this.mesh.material.uniforms.uH={value:heightTex};this.mesh.material.uniforms.map.value=puffTexture();this.mesh.material.uniforms.uNoise={value:noise};this.mesh.material.uniforms.uT=share.time;this.mesh.frustumCulled=false;this.mesh.renderOrder=5;this.list=[]
   }
   begin(){this.n=0}
   add(x,y,z,size,r,g,b,a,rot=0,glow=0,stretch=1,dot=0){

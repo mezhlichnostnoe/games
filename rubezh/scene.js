@@ -159,11 +159,20 @@ function boomRoom(w,t,yaw,base,top,back){ // сколько места за ма
  let clear=0;for(let i=1;i<=14;i++){let d=back*i/14;if(blocked(d)){let hi=d;for(let k=0;k<6;k++){let m=(clear+hi)/2;if(blocked(m))hi=m;else clear=m}return max(1.7,clear-.35)}clear=d}
  return back
 }
+// Высота крыши над точкой: конёк идёт вдоль длинной стороны
+const roofTop=(b,p)=>b.y+b.h+(/home|barn/.test(b.kind)?3.5*(1-min(1,b.w>=b.l?abs(p.z-b.z)/b.l:abs(p.x-b.x)/b.w)):b.kind==='hangar'?1.8:.6)
+// Твёрдый предел: на этом расстоянии камера уже внутри стены или крыши. При резком развороте пружина не успевает, и без предела экран чернеет
+function wallRoom(w,t,yaw,base,height,back){
+ const inside=d=>{let p=point(t,yaw,-d),y=base+min(height,3.9+d*.38);return nearBlocks(w,p.x,p.z,.5,b=>!b.shape&&abs(b.x-p.x)<b.w+.45&&abs(b.z-p.z)<b.l+.45&&(t.hp>0||hypot(b.x-t.x,b.z-t.z)>3.5)&&y<roofTop(b,p)+.35)}
+ for(let d=1;d<back;d+=.6)if(inside(d)){let lo=max(0,d-.6),hi=d;for(let k=0;k<4;k++){let m=(lo+hi)/2;if(inside(m))hi=m;else lo=m}return max(1.6,lo)}
+ return back
+}
 function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  let w=s.world;let base=ground(t.x,t.z)
  if(!menu){watchPace();crash.update(s,t)}visualTime+=delta;Gfx.share.time.value=visualTime
  let x=sin(yaw),z=-cos(yaw),key=menu?'menu':t.id,vx=t.x-rig.x,vz=t.z-rig.z,snap=rig.key!==key||rig.world!==w||hypot(vx,vz)>8,to=(k,v,time)=>snap?(rig['~'+k]=0,rig[k]=v):spring(k,v,time,delta)
- Object.assign(rig,{key,world:w,x:t.x,z:t.z})
+ let turn=snap||menu||delta<=0?0:clamp(wrap(yaw-(rig.yaw??yaw))/delta,-14,14);rig.turn=snap?0:mix(rig.turn||0,turn,.5) // как быстро крутят взгляд
+ Object.assign(rig,{key,world:w,x:t.x,z:t.z,yaw})
  let aimed=zoom&&!menu?1:0;to('scope',aimed,.10);to('strain',menu?0:t.charge||0,.14); // сильный выстрел: взгляд сжимается, на упоре машину трясёт
  if(abs(rig.scope-aimed)<.003)rig.scope=aimed
  let scope=rig.scope,away=s.after>0&&!menu?1-s.after/2.8:0;away*=away*(3-2*away);yaw+=away*.22;if(away){x=sin(yaw);z=-cos(yaw)} // после гибели камера отходит и ведёт вокруг
@@ -182,9 +191,11 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  let far=point(t,yaw,-full),top=max(base+height,ground(far.x,far.z)+2.7),room=boomRoom(w,t,yaw,base,top,full)
  if(!menu){
   for(let [a,g] of [[.10,.75],[-.10,.75],[.24,.42],[-.24,.42]])room=min(room,mix(full,boomRoom(w,t,yaw+a,base,top,full),g))
+  if(abs(rig.turn)>.8)for(let q of [.05,.10,.17])room=min(room,boomRoom(w,t,yaw+rig.turn*q,base,top,full)) // куда взгляд придёт через миг
   let k=snap||delta<=0?0:min(20,.34/delta);if(k&&hypot(vx,vz)*k>1.5)room=min(room,mix(full,boomRoom(w,{x:t.x+vx*k,z:t.z+vz*k},yaw,base,top,full),.9))
  }
- to('back',room,room<rig.back?.17:.55)
+ to('back',room,room<rig.back?.17/(1+min(9,abs(rig.turn))*.22):.55)
+ if(!menu){let hard=wallRoom(w,t,yaw,rig.base,height,rig.back);if(hard<rig.back){rig.back=hard;rig['~back']=min(0,rig['~back']||0)}}
  let back=rig.back,eye=point(t,yaw,-back),lift=max(rig.base+min(height,3.9+back*.38),ground(eye.x,eye.z)+(scope>.5?1.5:2.4))
  to('y',lift,.17);let eyeY=max(rig.y,ground(eye.x,eye.z)+1.1)
  let near=0,since=0;if(!menu)for(let f of s.fx)if(f.type==='blast'){let g=s.time-f.at,d=dist(f,t),q=d<90?max(0,1-g*1.9)*(1-d/90)**1.6:0;if(q>near){near=q;since=g}}
@@ -268,10 +279,8 @@ const wob=n=>{let v=sin(n*91.7+13.3)*4371.13;return v-floor(v)}
 // В лёгком режиме каждый язык проходит тонмаппинг отдельно, и слои складываются в белую бумагу. Поэтому там они втрое тусклее, а зелёного впятеро меньше: иначе края лимонные
 const flameHeat=()=>quality?1:.36,flameGold=()=>quality?1:.21
 function flame(P,x,y,z,s,e,id){
- const hot=flameHeat(),gold=flameGold()
- for(let k=0;k<9;k++){let r=wob(id+k),q=wob(id+k+9),big=k<4?1:.62,p=visualTime*(5+r*5)+k*2.1,w=s*big*(.60+r*.5)*(1+.13*sin(p)),h=1.65+.45*sin(p*.7+k)+.20*sin(p*1.9)
-  P.add(x+(r-.5)*s*(k<4?1.0:1.8),y+w*h*.43,z+(q-.5)*s*(k<4?1.0:1.8),w,9*hot,3.4*gold,.7*gold,e*(.62+.26*sin(p*1.7)),.08*sin(p*.6)+(r-.5)*.30,1,h,2)}
- for(let k=0;k<3;k++){let r=wob(id+k*3),v=(visualTime*(1.2+r*.6)+k/3)%1;P.add(x+(r-.5)*s*.8+v*v*.4,y+s*(1.0+v*1.0),z+(wob(id+k*7)-.5)*s*.8,s*(.52-v*.22),9*hot,2.8*gold,.5*gold,(1-v)*(1-v)*min(1,v*6)*.7*e,sin(k*5+v*5)*.6,1,2.1,2)}
+ // Костёр из трёх полотнищ на разной глубине: каждое живёт само, вместе дают объём. В лёгком режиме слои складываются уже после тонмаппинга, поэтому их два и жёлтого меньше
+ for(let k=0;k<(quality?3:2);k++){let r=wob(id+k*3),q=wob(id+k*7),w=s*[2.3,1.55,1.3][k]*(.92+.08*sin(visualTime*3.1+k*2)),h=[1.42,1.55,1.3][k];P.add(x+(r-.5)*s*[.1,1.1,1.5][k],y-s*.12+w*h*.5,z+(q-.5)*s*[.1,.9,1.4][k],w,[1.12,.98,.92][k]*(quality?1:.9),quality?1:.40,wob(id+k*11)+k,e,0,1,h,4)}
  for(let k=0;k<7;k++){let r=wob(id+k*5),v=(visualTime*(.35+r*.35)+k/7)%1;P.add(x+(r-.5)*s+sin(v*7+k*3)*.35+v*v*2.2,y+s*1.1+v*(3.2+r*3),z+(wob(id+k*11)-.5)*s-v*v*1.0,.085,14,5.5,1.2,(1-v)*e,0,1,1,1)}
 }
 // Искра-штрих: мягкая точка, вытянутая вдоль скорости так, как её видит камера
@@ -323,7 +332,7 @@ function muzzleSmoke(P,u,y,since,own){
 function boom(P,f,age,id,far,toss){ // toss: рванула боеукладка, столб выше и горит дольше, копоти меньше, чтобы было видно летящую башню
  let {x,y,z}=f,few=quality?1:.6,big=1+clamp((far-70)/180,0,1)*.5,go=1-Math.exp(-age*5.5)
  if(age<.13){ // вспышка: белое ядро и лучи
-  let e=1-age/.13;P.add(x,y+1.4,z,(7+age*60)*big,44*core(),30*core(),15*core(),e*e,0,1,1,1)
+  let e=1-age/.13,ex=camera.position.x-x,ez=camera.position.z-z,l=max(1,hypot(ex,ez)),near=min(3.6,l*.3)/l;P.add(x+ex*near,y+1.4,z+ez*near,(7+age*60)*big,44*core(),30*core(),15*core(),e*e,0,1,1,1) // ближе к глазу, чем броня: иначе внутри вспышки торчит тёмный корпус
   for(let i=0;i<9;i++){let r=wob(id+i*3),q=wob(id+i*5);P.add(x+(r-.5)*2,y+1.5+q*1.2,z+(q-.5)*2,(1.0+r*.9)*big,34*core(.3),17*core(.3),5*core(.3),e,(i/9+r*.05)*TAU,1,4.5+q*4+age*30,1)}
  }
  // Пыль, сорванная ударом с земли
@@ -333,8 +342,8 @@ function boom(P,f,age,id,far,toss){ // toss: рванула боеукладка
  }
  // Клубы: каждый со своим жаром. Верхние горячее и живут дольше, нижние сразу уходят в копоть
  for(let i=0,n=round(30*few);i<n;i++){
-  let r=wob(id+i),q=wob(id*3+i),a=i*2.4+r,top=i/n,w=go*(1.1+q*3.4)*(1-top*.42),up=(.5+top*(toss?8.6:5.2)*go)+age*(1.9+top*3.8)*(1-age*.17),heat=clamp(1.02-age*(.62+q*1.25-top*.22)*(toss?.72:1),0,1),v=clamp((age-(toss?.45:.85))/1.15,0,1)
-  P.add(x+cos(a)*w+age*age*.55,y+up-.4,z+sin(a)*w-age*age*.28,(1.6+go*(2.3+r*2.2)+age*1.6)*big,heat,.040+q*.022,0,.97*(1-v)*min(1,age*40+.3),r*6+age*(q-.5)*1.6,0,1,3)
+  let r=wob(id+i),q=wob(id*3+i),a=i*2.4+r,top=i/n,cap=sin(PI*min(1,top*.94+.05)),w=go*(.35+q*3.1)*(.38+.98*cap)*(1+age*.22*cap),up=(.4+top*(toss?8.6:5.6)*go*(.86+.28*r))+age*(1.5+top*4.3)*(1-age*.17),heat=clamp(1.02-age*(.62+q*1.25-top*.22)*(toss?.72:1),0,1),v=clamp((age-(toss?.45:.85))/1.15,0,1)
+  P.add(x+cos(a)*w+age*age*.55,y+up-.4,z+sin(a)*w-age*age*.28,(1.6+go*(2.1+r*2.5)+age*1.6)*(.62+.52*cap)*big,heat,.040+q*.022,0,.97*(1-v)*min(1,age*40+.3),r*6+age*(q-.5)*1.6,0,1,3)
  }
  // Огненные струи из люков
  if(age<.95)for(let i=0;i<5;i++){let r=wob(id+i*13),e=clamp(1.15-age*1.3,0,1);P.add(x+(r-.5)*2.6,y+1.6+e*2.6,z+(wob(id+i*17)-.5)*2.2,(1.5+r)*(.5+e*.7),12*flameHeat(),4.2*flameGold(),.8*flameGold(),e,(r-.5)*.7,1,2.6+r,2)}
@@ -353,7 +362,8 @@ function tossFire(P,age,o,x,y,z,id){
  let few=quality?1:.55,e=clamp(1.10-age/3.4,0,1),hot=flameHeat(),gold=flameGold()
  if(e>0){ // порох горит струёй и свистит, потом огонь садится
   let beat=.84+.16*sin(visualTime*23)*sin(visualTime*37+1)
-  for(let i=0,n=round(12*few);i<n;i++){let w=visualTime*(2.5+wob(i)*.9)+i/n,v=w%1,r=wob(floor(w)*3.7+i),q=wob(floor(w)*5.1+i*7);P.add(x+(r-.5)*.8+v*v*1.1,y+1.9+v*(1.6+6.6*e)*beat,z+(q-.5)*.8-v*v*.5,(1.0+v*1.5)*(.55+.6*e),(10-3*v)*hot,(3.5-1.7*v)*gold,.75*gold,(1-v)*e*min(1,v*8+.35),(r-.5)*.36,1,2.0+e*.9,2)}
+  for(let k=0;k<(quality?3:2);k++){let w=(1.7+1.9*e)*[1,.74,.62][k],h=(1.75+1.15*e)*beat;P.add(x+(k&1?.5:-.35)*(k?1:0),y+1.5+w*h*.5,z+(k>1?-.5:k*.3),w,(1.5-.18*k)*(quality?1:.9),quality?1.15:.45,wob(id+k*5)+k*1.7,min(1,e*1.5),0,1,h,4)} // столб огня из погона
+  for(let i=0,n=round(5*few);i<n;i++){let w=visualTime*(2.5+wob(i)*.9)+i/n,v=w%1,r=wob(floor(w)*3.7+i),q=wob(floor(w)*5.1+i*7);P.add(x+(r-.5)*.8+v*v*1.1,y+1.9+v*(1.6+6.6*e)*beat,z+(q-.5)*.8-v*v*.5,(.8+v*1.1)*(.55+.5*e),(7-3*v)*hot,(2.2-1.2*v)*gold,.4*gold,(1-v)*e*min(1,v*8+.35)*.8,(r-.5)*.36,1,2.0+e*.9,2)}
   for(let i=0,n=round(9*few);i<n;i++){let w=visualTime*.62+i/n,v=w%1,r=wob(floor(w)*3.3+i*5);P.add(x+(r-.5)*1.2+v*v*6,y+4+e*4+v*9,z+(wob(i*9+floor(w))-.5)*1.2-v*v*3,1.6+v*4.6,clamp(.62-v*1.5,0,1)*e,.045,0,.86*min(1,e*2)*(1-v)*min(1,v*7),k2(i,v),0,1,3)}
   for(let i=0,n=round(12*few);i<n;i++){let w=visualTime*(1.1+wob(i*3)*.6)+i/n,v=w%1,r=wob(floor(w)*7.1+i),q=wob(floor(w)*2.9+i),a=r*TAU,b=v*1.1,s=1+q*3.4,u=8+q*7;streak(P,x+cos(a)*s*b,y+2+u*b-4.9*b*b,z+sin(a)*s*b,cos(a)*s,u-9.8*b,sin(a)*s,.3+q*.3,.05,12,5,1,e*(1-v))}
  }
@@ -416,14 +426,16 @@ function effects(s,t,contacts){
   {let q=point(u,u.yaw,-3.3);for(let k=0;k<3;k++){let v=(visualTime*(.9+abs(u.v)*.05)+k/3)%1;P.add(q.x-sin(u.yaw)*v*1.3,y+1.35+v*1.2,q.z+cos(u.yaw)*v*1.3,.28+v*1.0,.16,.155,.15,.26*(1-v),k+v*2)}}
   let ratio=u.hp/u.cap
   if(ratio<.55||u.engine>0){let q=point(u,u.yaw,-2),heavy=ratio<.33||u.engine>0;for(let k=0;k<6;k++){let v=(visualTime*.42+k/6)%1;P.add(q.x+v*2.4,y+1.9+v*5.5,q.z-v*1.1,.8+v*3.1,heavy?.055:.30,heavy?.05:.29,heavy?.045:.28,(heavy?.72:.34)*(1-v)*min(1,v*7),k*2+v)}
-   if(ratio<.33)flame(P,q.x,y+1.75,q.z,.72,.95,u.id*5)}
+   if(ratio<.33)flame(P,q.x,y+1.70,q.z,.58,.95,u.id*5)}
  }
  // Подбитые машины догорают
  for(let [p,g] of props)if(g.userData.fire&&g.visible){
   let age=s.time-g.userData.born,h=clamp(1.2-age/38,.12,1),y=g.position.y,x=g.position.x,z=g.position.z
-  for(let k=0;k<9;k++){let v=(visualTime*.24+k/9)%1;P.add(x+v*v*6+sin(k*3)*.3,y+1.9+v*13,z-v*v*3+cos(k*3)*.3,1.2+v*5.6,.045,.042,.04,.80*h*(1-v)*min(1,v*8),k*2+v)}
+  // Жирный чёрный дым: снизу в нём ещё светится огонь, выше чистая копоть. Обычный клуб здесь не годится: лампа пожара красит его в цвет неба, и столба не видно
+  for(let k=0,n=quality?11:7;k<n;k++){let c=visualTime*.21+k/n,v=c%1,r=wob(floor(c)*3.1+k*7+x);P.add(x+v*v*7+(r-.5)*(.6+v*2.2),y+3.1+v*14.5,z-v*v*3.4+(wob(k*5+floor(c)+z)-.5)*(.6+v*2),2.3+v*(5.0+r*2.2),clamp(.46-v*2.3,0,1)*max(0,1-age/30),.020+r*.012,0,min(1,1.25*h)*(1-v*v)*(1-v*.25)*min(1,v*11),k*2+r*3+v*1.3,0,1,3)}
   if(g.userData.toss&&s.time-p.at<6){let e=tossFire(P,s.time-p.at,g.userData.toss,x,y,z,x*3.1+z*7.7);if(e*900>light*(lp?lp[3]:0)){light=e;lp=[x,y+4.4,z,900]}}
-  if(age<30){let e=1-age/30;flame(P,x,y+1.65,z,2.25*(.40+e*.60),min(1,e*1.6),x*3.1+z);if(!light&&d2(p,t)<3600){light=.10*e*(1+.25*sin(visualTime*17));lp=[x,y+3.2,z,900]}}
+  if(age<30){let e=1-age/30,burst=Math.exp(-age*.75),ex=camera.position.x-x,ez=camera.position.z-z,l=max(1,hypot(ex,ez)),near=min(3.2,l*.3)*burst/l;flame(P,x+ex*near,y+1.65-.25*burst,z+ez*near,2.25*(.40+e*.60)*(1+.65*burst),min(1,e*1.6)*clamp((age-.12)*6,0,1),x*3.1+z); // первые секунды пламя пробивается сквозь клуб взрыва
+   if(!light&&d2(p,t)<3600){light=.10*e*(1+.25*sin(visualTime*17));lp=[x,y+3.2,z,900]}}
  }
  if(quality)horizonSmoke(P,1-Gfx.share.smoke.value) // из-за кромки пожара дальних дымов не видно
  {let e=frontSparks(P,s);if(e&&e[0]>light){light=e[0];lp=e[1]}}
