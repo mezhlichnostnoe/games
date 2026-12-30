@@ -295,8 +295,8 @@ function drawHUD(s,t,yaw,view,zoom,map,spectate){
   let d=dist(t,goal.p),a=wrap(bearing(t,goal.next||goal.p)-yaw);tag(goal.name+'   '+(d<=goal.p.r?L.inRange:ceil(d-(goal.p.r||0))+L.meters),X,86,goal.c,15,a)
   if(!s.coach&&!spectate&&t.parts<2&&t.parts>0&&!t.service&&!view.contacts.length&&dist(t,z)<z.r-6&&goal.p.kind&&goal.p.kind!=='shop'){let diff=wrap(bearing(t,goal.next||goal.p)-t.yaw);tag((abs(diff)<.11?L.straight:diff>0?L.right:L.left)+L.oneMore,X,Y-96,gold,13)}
  }
- if(t.lastHit&&!s.offer&&s.time-t.lastHit.at<3.1&&H>460){let h=t.lastHit;tag(h.name+'   '+[L.front,L.side,L.rear][h.face]+'   '+h.pen+' / '+h.armor,X,Y*.5+118,h.dmg?mint:gold,13)}
  let bot=Y-20
+ if(t.lastHit&&!s.offer&&s.time-t.lastHit.at<3.1&&H>460){let h=t.lastHit;tag(h.name+'   '+[L.front,L.side,L.rear][h.face]+'   '+h.pen+' / '+h.armor,X,min(Y*.65,bot-174)+25,h.dmg?mint:gold,13)} // строкой ниже самого сообщения
  // Приборный щиток: скорость, прочность, путь к новой машине
  Look.plate(20,bot-124,356,124);Look.dial(84,bot-62,58,abs(t.v)*3.6,80,20,L.kmh.trim());let bad=t.hp/t.cap<.33,lx=152,rx=360
  textAt(frames[t.era].name,lx,bot-93,23,white,'left',true,true);textAt(ceil(t.hp),rx-38,bot-94,21,bad?red:white,'right',true,true);textAt('/ '+t.cap,rx,bot-94,13,dim,'right');Look.bar(lx,bot-84,rx-lx,15,t.hp/t.cap,bad?'#c4482f':t.hp/t.cap<.62?'#c08a3a':'#8d9d62',12)

@@ -5,7 +5,7 @@ const T=THREE
 const SURF={paint:0,plaster:1,planks:2,shingle:3,sheet:4,bark:5,brick:6,steel:7}
 const Gfx=(()=>{
  const sunDir=new T.Vector3(-.70,.46,.52).normalize()
- const share={time:{value:0},wind:{value:1},glint:{value:1e3},px:{value:.0013},zone:{value:new T.Vector3(0,0,1e5)},smoke:{value:0},edge:{value:.42},now:{value:0}}
+ const share={time:{value:0},wind:{value:1},glint:{value:1e3},rain:{value:0},snow:{value:0},px:{value:.0013},zone:{value:new T.Vector3(0,0,1e5)},smoke:{value:0},edge:{value:.42},now:{value:0}}
  // ---------- Шум с бесшовным повтором ----------
  function tileNoise(size,cells,seed){
   let R=rng(seed),g=new Float32Array(cells*cells),out=new Float32Array(size*size)
@@ -96,15 +96,17 @@ const Gfx=(()=>{
  // Погода: у каждой карты своя и вся мрачная. Цвета линейные: haze даль, lit и dark светлые и тёмные места туч, disc просвет у солнца.
  // ember 1: туман у солнца горит рыжим (число едет в целой части плотности тумана, чтобы не заводить ещё одну настройку во всех материалах)
  const weathers=[
-  {name:'rain',haze:[.232,.246,.250],lit:[.330,.350,.365],dark:[.060,.068,.082],disc:[.62,.50,.34],low:.46,thick:.0027,veil:.20,ember:0,sun:0xd9d0c0,power:1.7,top:0xb4bcc2,under:0x5a5246,fill:2.1,rain:.72,gust:0,wind:1,storm:0},
-  {name:'storm',haze:[.150,.166,.180],lit:[.215,.236,.262],dark:[.026,.031,.043],disc:[.14,.14,.14],low:.46,thick:.0034,veil:.20,ember:0,sun:0xb4c2d0,power:1.35,top:0xa9b6c6,under:0x54514a,fill:2.25,rain:1,gust:1,wind:2.1,storm:1},
-  {name:'fog',haze:[.205,.214,.214],lit:[.262,.272,.272],dark:[.150,.160,.165],disc:[.20,.185,.15],low:.40,thick:.0078,veil:.85,ember:0,sun:0xcfcabf,power:1.0,top:0xb9bfc0,under:0x5c564a,fill:2.25,rain:0,gust:0,wind:.45,storm:0},
-  {name:'dusk',haze:[.150,.136,.138],lit:[.205,.172,.168],dark:[.030,.032,.043],disc:[1.15,.27,.045],low:.09,thick:.0027,veil:.09,ember:1,sun:0xff9258,power:3.1,top:0xa0a8ba,under:0x5c483a,fill:2.6,rain:0,gust:0,wind:1.2,storm:0}
+  {name:'rain',haze:[.232,.246,.250],lit:[.330,.350,.365],dark:[.060,.068,.082],disc:[.62,.50,.34],low:.46,thick:.0027,veil:.20,ember:0,sun:0xd9d0c0,power:1.7,top:0xb4bcc2,under:0x5a5246,fill:2.1,rain:.72,gust:0,wind:1,storm:0,glint:.60},
+  {name:'storm',haze:[.150,.166,.180],lit:[.215,.236,.262],dark:[.026,.031,.043],disc:[.14,.14,.14],low:.46,thick:.0034,veil:.20,ember:0,sun:0xb4c2d0,power:1.35,top:0xa9b6c6,under:0x54514a,fill:2.25,rain:1,gust:1,wind:2.1,storm:1,glint:.24},
+  {name:'fog',haze:[.205,.214,.214],lit:[.262,.272,.272],dark:[.150,.160,.165],disc:[.20,.185,.15],low:.40,thick:.0078,veil:.85,ember:0,sun:0xcfcabf,power:1.0,top:0xb9bfc0,under:0x5c564a,fill:2.25,rain:0,gust:0,wind:.45,storm:0,glint:.22},
+  {name:'dusk',haze:[.150,.136,.138],lit:[.205,.172,.168],dark:[.030,.032,.043],disc:[1.15,.27,.045],low:.09,thick:.0027,veil:.09,ember:1,sun:0xff9258,power:3.1,top:0xa0a8ba,under:0x5c483a,fill:2.6,rain:0,gust:0,wind:1.2,storm:0,glint:2.4},
+  // Первый снег: поле белое, пашня полосами, дороги и воронки чёрные, у огня снег тает
+  {name:'snow',haze:[.225,.240,.258],lit:[.335,.352,.372],dark:[.118,.132,.154],disc:[.34,.30,.24],low:.42,thick:.0040,veil:.42,ember:0,sun:0xd6dae0,power:1.15,top:0xaebaca,under:0x7e858c,fill:1.75,rain:0,gust:.15,wind:1.25,storm:0,glint:.16,snow:1}
  ]
  const sky={uSun:{value:sunDir.clone()},uHaze:{value:haze.clone()},uLit:{value:new T.Color()},uDark:{value:new T.Color()},uDisc:{value:new T.Color()},uEmber:{value:0},uVeil:{value:.2},uFlash:{value:new T.Vector4(1,0,0,0)},uFar:{value:new T.Vector3(1,0,0)},now:weathers[0]}
  function setWeather(i){
   let w=sky.now=weathers[i];sunDir.set(-.70,max(.30,w.low),.52).normalize();sky.uSun.value.set(-.70,w.low,.52).normalize()
-  for(let [u,k] of [['uHaze','haze'],['uLit','lit'],['uDark','dark'],['uDisc','disc']])sky[u].value.setRGB(...w[k]);sky.uEmber.value=w.ember;sky.uVeil.value=w.veil;sky.uFlash.value.z=sky.uFar.value.z=0;share.wind.value=w.wind
+  for(let [u,k] of [['uHaze','haze'],['uLit','lit'],['uDark','dark'],['uDisc','disc']])sky[u].value.setRGB(...w[k]);sky.uEmber.value=w.ember;sky.uVeil.value=w.veil;sky.uFlash.value.z=sky.uFar.value.z=0;share.wind.value=w.wind;share.rain.value=w.rain;share.snow.value=w.snow||0
   return w
  }
  const V=v=>'vec3('+[v.x??v.r,v.y??v.g,v.z??v.b].map(n=>n.toFixed(4)).join()+')'
@@ -162,7 +164,7 @@ const Gfx=(()=>{
   m.userData.camo={value:new T.Color(0x3c452e)};m.userData.burn={value:0};m.userData.base={value:new T.Color(0x5d6b3e)};m.userData.mark={value:new T.Color(0xf2b23c)}
   if(armor)Object.assign(m.userData,{hitN:{value:0},hit:{value:Array.from({length:HITS},()=>new T.Vector4())},hitDir:{value:Array.from({length:HITS},()=>new T.Vector4(0,0,-1,0))}})
   m.onBeforeCompile=s=>{
-   Object.assign(s.uniforms,{uSurf:{value:surf},uNoise:{value:noise},uZone:share.zone,uEdge:share.edge,uCamo:m.userData.camo,uBurn:m.userData.burn,uBase:m.userData.base,uMark:m.userData.mark},armor&&{uHit:m.userData.hit,uHitDir:m.userData.hitDir,uHitN:m.userData.hitN,uNow:share.now})
+   Object.assign(s.uniforms,{uSurf:{value:surf},uNoise:{value:noise},uZone:share.zone,uEdge:share.edge,uSnow:share.snow,uCamo:m.userData.camo,uBurn:m.userData.burn,uBase:m.userData.base,uMark:m.userData.mark},armor&&{uHit:m.userData.hit,uHitDir:m.userData.hitDir,uHitN:m.userData.hitN,uNow:share.now})
    s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
     #ifdef USE_COLOR
     attribute float aSurf;attribute vec4 aData;uniform vec3 uBase,uMark;varying vec3 vArt;${art?'attribute vec4 iWall,iRoof,iTrim;':''}
@@ -194,7 +196,7 @@ const Gfx=(()=>{
     #endif`)
    s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
     precision highp sampler2DArray;
-    uniform sampler2DArray uSurf;uniform sampler2D uNoise;uniform vec3 uCamo,uZone;uniform float uBurn,uEdge;
+    uniform sampler2DArray uSurf;uniform sampler2D uNoise;uniform vec3 uCamo,uZone;uniform float uBurn,uEdge,uSnow;
     varying float vSurf;varying vec3 vLP,vLN,vWP;float sGloss,sMetal,sRough,sAO=1.;${armor?scarHead:''}
     #ifdef USE_COLOR
     varying vec3 vArt;
@@ -228,7 +230,8 @@ const Gfx=(()=>{
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.112,.088,.064)*(.5+st.r),dust*.80);sRough=mix(sRough*.78,.70,dust);
     float soot=uBurn*(.62+.6*texture2D(uNoise,lp.zy*.17+lp.x*.1).r);
     diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.028,.024,.022),vec3(.20,.085,.035),smoothstep(.5,.72,texture2D(uNoise,lp.xz*.23+lp.y*.2).g)),clamp(soot,0.,.97));
-    sRough=mix(sRough,.97,uBurn);sMetal*=1.-uBurn;`+scarBody:`
+    sRough=mix(sRough,.97,uBurn);sMetal*=1.-uBurn;
+    if(uSnow>0.){float sn=uSnow*(1.-uBurn)*smoothstep(.70,.96,normalize(vLN).y)*smoothstep(.47,.66,texture2D(uNoise,lp.xz*.47+lp.y*.31).g*.7+texture2D(uNoise,lp.xz*1.9).b*.3)*smoothstep(.35,.8,sAO);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.44,.47,.51),sn*.88);sRough=mix(sRough,.85,sn);sMetal*=1.-sn;}`+scarBody:`
     ${art?`sAO=vArt.y;diffuseColor.rgb*=1.+smoothstep(.45,1.,vArt.x)*.22;
     // Подтёки под крышей и сырость у земли там, куда не достаёт свет
     diffuseColor.rgb*=mix(vec3(.60,.56,.50),vec3(1.),smoothstep(.25,.85,sAO));`:''}
@@ -239,7 +242,11 @@ const Gfx=(()=>{
      diffuseColor.rgb*=1.-wall*.55*smoothstep(.42,.70,drip);diffuseColor.rgb*=mix(.74,1.,smoothstep(.3,.6,wn.g));sRough*=.80;}
     if(layer>3.5&&layer<4.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.11,.05)*st.r*2.,st.a*.7);
     if(layer>7.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.076,.045)*st.r*2.,smoothstep(.55,.95,normalize(vLN).y)*smoothstep(.40,.62,wn.g)*.75);
-    if(layer>.5&&layer<3.5)diffuseColor.rgb*=1.-.22*smoothstep(.45,.8,st.a);`))
+    if(layer>.5&&layer<3.5)diffuseColor.rgb*=1.-.22*smoothstep(.45,.8,st.a);
+    if(uSnow>0.){// Снег лежит на том, что смотрит вверх. Возле пожара он тает
+     vec4 s1=texture2D(uNoise,vWP.xz*.43+vWP.y*.11);float melt=1.-smoothstep(-24.,-6.,length(vWP.xz-uZone.xy)-uZone.z+(wn.g-.5)*10.);
+     float sn=uSnow*melt*smoothstep(.40,.70,normalize(vLN).y+(s1.r-.5)*.44+(wn.b-.5)*.22)*smoothstep(.05,.40,sAO);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.47,.50,.55)*(.84+.32*s1.g),sn);sRough=mix(sRough,.86,sn);sMetal*=1.-sn;}`))
    .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(sRough,.08,1.);')
    .replace('#include <metalnessmap_fragment>','float metalnessFactor=sMetal;')
    .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=mix(.12,1.,sAO);reflectedLight.indirectSpecular*=sAO*sAO;reflectedLight.directDiffuse*=mix(.55,1.,sAO);reflectedLight.directSpecular*=sAO;'+(armor?`
@@ -264,13 +271,15 @@ const Gfx=(()=>{
   // Прозрачным точкам даём цвет листа, чтобы по краю не было каймы
   let c=document.createElement('canvas');c.width=c.height=i.width;let g=c.getContext('2d',{willReadFrequently:true});g.drawImage(i,0,0)
   let d=g.getImageData(0,0,c.width,c.height),p=d.data,H=c.width/2
+  // У дуба и берёзы голые стебли сходятся в точку, внутри кроны это выглядит чёрной пальмой. Стираем основание веера
+  for(let y=H;y<c.width;y++)for(let x=0;x<c.width;x++){let q=hypot((x%H)-H/2,y-H*1.86)/H;if(q<.27)p[(y*c.width+x)*4+3]*=clamp((q-.20)/.07,0,1)}
   for(let y=0;y<c.width;y++)for(let x=0;x<c.width;x++){let k=(y*c.width+x)*4;if(p[k+3]<40){let f=y<H&&x<H;p[k]=f?72:128;p[k+1]=f?98:140;p[k+2]=f?66:74;p[k+3]=max(p[k+3],1)}}
   atlas.image={data:new Uint8Array(p.buffer),width:c.width,height:c.width};atlas.isDataTexture=true;atlas.flipY=true;atlas.generateMipmaps=true;atlas.minFilter=T.LinearMipmapLinearFilter;atlas.unpackAlignment=4;atlas.needsUpdate=true}
   addEventListener('DOMContentLoaded',()=>i.src=ART_IMAGES.leaves)}
  function leafMaterial(fir){
   let m=new T.MeshStandardMaterial({map:atlas,alphaTest:.4,alphaToCoverage:true,side:T.DoubleSide,roughness:.86,envMapIntensity:.6})
   m.onBeforeCompile=s=>{
-   s.uniforms.uTime=share.time;s.uniforms.uZone=share.zone
+   s.uniforms.uTime=share.time;s.uniforms.uZone=share.zone;s.uniforms.uSnow=share.snow;s.uniforms.uNoise={value:noise}
    s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float aShade;uniform float uTime;uniform vec3 uZone;varying float vShade,vBurnt;')
    .replace('#include <begin_vertex>',`#include <begin_vertex>
     vShade=aShade;vBurnt=0.;
@@ -279,15 +288,18 @@ const Gfx=(()=>{
      float ph=instanceMatrix[3].x*.31+instanceMatrix[3].z*.23;
      transformed.xz+=vec2(sin(uTime*1.3+ph)+.5*sin(uTime*3.1+position.x*19.+ph),cos(uTime*1.1+ph)+.5*sin(uTime*2.7+position.z*17.+ph))*${fir?'.004':'.007'}*position.y;
     #endif`)
-   s.fragmentShader=s.fragmentShader.replace('#include <common>','#undef OPAQUE\n#include <common>\nvarying float vShade,vBurnt;')
+   s.fragmentShader=s.fragmentShader.replace('#include <common>','#undef OPAQUE\n#include <common>\nvarying float vShade,vBurnt;uniform float uSnow;uniform sampler2D uNoise;')
    // Дальние уровни текстуры теряют плотность, возвращаем её
    .replace('#include <alphatest_fragment>',`vec2 mt=vMapUv*1024.;float ml=max(0.,.5*log2(max(dot(dFdx(mt),dFdx(mt)),dot(dFdy(mt),dFdy(mt)))));
     // Карточка, повёрнутая ребром, исчезает, иначе она тянется полосой
     vec3 fn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));diffuseColor.a*=smoothstep(.16,.46,abs(dot(fn,normalize(vViewPosition))));
     diffuseColor.a=clamp((diffuseColor.a*(1.+ml*.32)-.4)/max(fwidth(diffuseColor.a),.02)+.5,0.,1.);if(vBurnt>.01){vec2 k=floor(vMapUv*15.);diffuseColor.a*=step(vBurnt*1.06,.12+fract(sin(dot(k,vec2(12.9898,78.233)))*43758.5453));}if(diffuseColor.a<.02)discard;`)
    .replace('#include <color_fragment>',`#include <color_fragment>
- diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.62)*mix(${fir?'.55,3.60':'.42,1.95'},vShade);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.018,.015),min(1.,vBurnt*2.));`)
+ diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.62)*mix(${fir?'.55,3.60':'.42,1.95'},vShade);${fir?'':'diffuseColor.rgb=mix(diffuseColor.rgb,dot(diffuseColor.rgb,vec3(.3,.6,.1))*vec3(1.42,.96,.60),uSnow*.85);'}diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.018,.015),min(1.,vBurnt*2.));`)
    .replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0','1.0'))
+   // Снег на лапах и ветвях, обращённых вверх. Обгоревшее дерево без снега
+   .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+    if(uSnow>0.){vec4 sw=texture2D(uNoise,vMapUv*vec2(1.3,1.1)+vShade*3.1);float up=dot(normal,(viewMatrix*vec4(0.,1.,0.,0.)).xyz),sn=uSnow*(1.-min(1.,vBurnt*7.))*(.35+.65*vShade)*${fir?'smoothstep(.62,.12,abs(fract(vMapUv.x*2.)-.5)*3.1+(sw.g-.5)*1.3+(sw.b-.5)*.5)*smoothstep(.0,.55,up)':'smoothstep(.30,.80,up*.62+(sw.g-.5)*.8+(sw.b-.5)*.5+.12)'};diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.44,.47,.52),sn*${fir?'.84':'.74'});}`)
    .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=.40+.85*vShade;reflectedLight.indirectSpecular*=vShade*.6;')
    // Просвет листьев против солнца
    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
@@ -358,9 +370,9 @@ const Gfx=(()=>{
  function environment(renderer){
   if(!studio){
    let s=new T.Scene(),earth=new T.Mesh(new T.CircleGeometry(49,32).rotateX(-PI/2),new T.MeshBasicMaterial({color:0x2e2a22}));earth.position.y=-2
-   s.add(new T.Mesh(new T.SphereGeometry(50,32,20),skyMaterial()),earth);studio={s,g:new T.PMREMGenerator(renderer)}
+   s.add(new T.Mesh(new T.SphereGeometry(50,32,20),skyMaterial()),earth);studio={s,earth,g:new T.PMREMGenerator(renderer)}
   }
-  let tm=renderer.toneMapping;renderer.toneMapping=T.NoToneMapping
+  let tm=renderer.toneMapping;renderer.toneMapping=T.NoToneMapping;studio.earth.material.color.setHex(sky.now.snow?0x868b92:0x2e2a22)
   let rt=studio.g.fromScene(studio.s,.02);renderer.toneMapping=tm
   return rt.texture
  }
@@ -434,6 +446,7 @@ const Gfx=(()=>{
   }
   begin(){this.n=0}
   add(x,y,z,size,r,g,b,a,rot=0,glow=0,stretch=1,dot=0){
+   if(!dot&&!glow&&share.snow.value&&r>b*1.18&&r>.09&&r<.3){let k=(r+g+b)/.42;r=.250*k;g=.268*k;b=.292*k} // бурая пыль на снегу становится снежной
    if(a<=.004||this.n>=MAX)return
    let o=this.list[this.n]??=new Float32Array(13);this.n++
    o[0]=x;o[1]=y;o[2]=z;o[3]=size;o[4]=r;o[5]=g;o[6]=b;o[7]=a;o[8]=rot;o[9]=glow;o[10]=stretch;o[11]=dot

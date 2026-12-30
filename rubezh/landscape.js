@@ -144,6 +144,9 @@ const landGLSL=(()=>{
  // Воронки: у каждой клетки 34 м своя (вектор от центра и радиус), примерно в 60% клеток
  vec3 crater(vec2 p){vec2 c=floor(p/34.),h=fract(sin(vec2(dot(c,vec2(127.1,311.7)),dot(c,vec2(269.5,183.3))))*43758.5453);return vec3(p-(c+.22+.56*h)*34.,step(.40,fract(h.y*9.3))*(1.6+2.6*fract(h.x*7.7)));}
  float roadD(vec2 p){vec2 a=abs(p),b=min(a,abs(a-348.));return min(b.x,b.y);}
+ // Круги от капель на воде: два слоя клеток, в каждой капля падает в случайное место и время. Ответ: наклон воды
+ vec2 rings(vec2 p,float t){vec2 s=vec2(0.);for(int k=0;k<2;k++){vec2 q=p*(k==0?2.1:2.9)+float(k)*vec2(5.3,2.7),c=floor(q),h=fract(sin(vec2(dot(c,vec2(127.1,311.7)),dot(c,vec2(269.5,183.3)))+float(k)*3.1)*43758.5453);
+  float w=t*1.4+h.x*7.+h.y*3.,a=fract(w);vec2 d=fract(q)-.33-.34*fract(h.yx*vec2(17.3,11.9)+floor(w)*vec2(.37,.61));float l=length(d),r=a*.32;s+=d/max(l,.01)*sin((l-r)*52.)*smoothstep(.13,0.,abs(l-r))*(1.-a);}return s;}
  `
 })()
 // Высота земли в точке, как в сетке земли (клетка 6 м, два треугольника)
@@ -155,9 +158,9 @@ const heightGLSL=`uniform highp sampler2D uH;
 function groundMaterial(){
  let m=new T.MeshStandardMaterial({roughness:1,envMapIntensity:.5})
  m.onBeforeCompile=s=>{
-  s.uniforms.uNoise={value:Gfx.noise};s.uniforms.uGravel={value:Gfx.gravel};s.uniforms.uGlint=Gfx.share.glint;s.uniforms.uZone=Gfx.share.zone;s.uniforms.uTime=Gfx.share.time
+  s.uniforms.uNoise={value:Gfx.noise};s.uniforms.uGravel={value:Gfx.gravel};s.uniforms.uGlint=Gfx.share.glint;s.uniforms.uWind=Gfx.share.wind;s.uniforms.uRain=Gfx.share.rain;s.uniforms.uSnow=Gfx.share.snow;s.uniforms.uZone=Gfx.share.zone;s.uniforms.uTime=Gfx.share.time
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vG;').replace('#include <begin_vertex>','#include <begin_vertex>\nvG=(modelMatrix*vec4(position,1.)).xyz;')
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vG;float gRough,gH,gWet;\n'+landGLSL+'uniform sampler2D uGravel;uniform float uGlint,uTime;uniform vec3 uZone;vec4 gG;float gK;vec2 gCr=vec2(0.);\n')
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vG;float gRough,gH,gWet,gPool;float gSnow=0.;vec2 gWave=vec2(0.);\n'+landGLSL+'uniform sampler2D uGravel;uniform float uGlint,uTime,uWind,uRain,uSnow;uniform vec3 uZone;vec4 gG;float gK;vec2 gCr=vec2(0.);\n')
   .replace('#include <color_fragment>',`
    vec2 p=vG.xz;float far=length(vViewPosition);
    vec4 n1=texture2D(uNoise,p*.0063),n2=texture2D(uNoise,p*.047),n3=texture2D(uNoise,p*.31),n4=texture2D(uNoise,p*1.13);
@@ -197,22 +200,36 @@ function groundMaterial(){
    float hole=cy*(1.-smoothstep(.55,1.05,cd)),ring=cy*smoothstep(.75,1.05,cd)*(1.-smoothstep(1.2,1.9+1.3*ray,cd));
    c=mix(c,vec3(.040,.033,.028)*(.6+gG.a),hole*.92);c=mix(c,vec3(.062,.050,.040)*(.5+gG.a),min(ring*.95*(.55+n3.r),1.));
    gCr=normalize(cp+vec2(.001))*cy*(smoothstep(.25,.75,cd)*(1.-smoothstep(.85,1.05,cd))*-1.05+smoothstep(1.,1.15,cd)*(1.-smoothstep(1.2,1.9,cd))*.55);
-   float wet=max(road*smoothstep(.52,.66,n2.b*.62+rut*.34+n1.r*.12),max(cy*(1.-smoothstep(.36,.46,cd)),(1.-road)*.9*smoothstep(.735,.775,n2.b*.7+n1.g*.3)));
-   gRough=mix(.80,.62,road);c*=1.-.45*wet;gRough=mix(gRough,.07,wet*smoothstep(.3,.7,max(rut,max(hole,1.-road))));gWet=wet;gK*=1.-wet;
+   // Вода: в колеях, на дне воронок и в низинах, на пашне тянется по бороздам. Вокруг тёмная сырая земля
+   float level=smoothstep(.986,.998,dot(normalize(vNormal),(viewMatrix*vec4(0.,1.,0.,0.)).xyz)),bog=n2.b*.7+n1.g*.3-rows*rowK*.09-.05*(1.-level)-.032*(1.-uRain),damp=(1.-road)*(1.-uSnow)*smoothstep(.660,.750,bog);
+   float wet=max(road*(1.-.55*uSnow)*smoothstep(.52,.66,n2.b*.62+rut*.34+n1.r*.12-.05*(1.-uRain)),max(cy*(1.-smoothstep(.36,.46,cd)),(1.-road)*(.9-.9*uSnow)*smoothstep(.745,.785,bog)));c*=1.-.42*hole;
+   gRough=mix(.80,.62,road);c*=1.-.45*max(wet,damp*.62);// Берег лужи: сперва земля выравнивается, потом темнеет до зеркала. Иначе склон с глянцем ловит солнце и лужу обводит белый контур
+   gPool=smoothstep(.55,.95,wet)*smoothstep(.3,.7,max(rut,max(hole,1.-road)));gRough=mix(gRough,.07+.13*smoothstep(10.,70.,far),gPool);gWet=smoothstep(0.,.55,wet);gK*=1.-gWet;
+   if(gPool>.02&&far<80.&&uGlint>.15){
+    float lod=max(0.,log2(far*.07)),t=uTime;vec2 a=p*.37+vec2(t*.045,t*.018),b=p*.23-vec2(t*.021,t*.037);
+    gWave=(vec2(textureLod(uNoise,a,lod).b,textureLod(uNoise,a+.37,lod).b)+vec2(textureLod(uNoise,b,lod).b,textureLod(uNoise,b.yx+.61,lod).b)-1.)*.075*uWind*smoothstep(80.,16.,far);
+    if(uRain>0.&&far<36.)gWave+=rings(p,t)*.30*uRain*smoothstep(36.,14.,far);
+   }
    // Пожар: за границей круга всё выгорело, у кромки тлеет, рядом земля подсвечена огнём
    float zd=length(p-uZone.xy)-uZone.z;
+   if(uSnow>0.){// Первый снег: на пашне лежит в бороздах, в колеях и у воронок грязь, возле огня растаял. Ветер кладёт его полосами
+    vec4 w1=texture2D(uNoise,vec2(p.x*.021+p.y*.009,p.y*.083-p.x*.030));
+    float lie=n2.r*.42+n3.g*.26+n1.b*.32+.20-rows*rowK*.62*(1.-edge)*(1.-road)*(1.-verge)-rut*(.34+.2*road)-road*(.13+.10*n2.g)+.17*road*exp(-pow(o*1.15,2.))-hole*.9-ring*(.55+.5*n3.r)-yard*.10-bare*.16,sn=uSnow*smoothstep(.40,.60,lie)*(1.-smoothstep(-24.,-7.,zd+(n3.g-.5)*9.))*(1.-gPool);
+    vec3 cold=vec3(.45,.48,.53)*(.74+.30*w1.g+.18*n2.g)*(.88+.24*gG.a);c=mix(c*mix(1.,.72,uSnow),cold,sn);gRough=mix(gRough,.84,sn);gK*=1.-.72*sn;gWave+=(w1.rb-.5)*vec2(.20,.55)*sn;gSnow=sn;
+   }
    if(zd>-34.){
     float ash=smoothstep(-1.5,3.5,zd+(n3.r-.5)*7.);vec4 n5=texture2D(uNoise,p*3.1);
-    c=mix(c,vec3(.0165,.0150,.0140)*(.45+1.1*gG.a)*(.7+.7*n3.r)+vec3(.030,.029,.028)*smoothstep(.50,.80,n2.g)*gG.a,ash*.95);gRough=mix(gRough,.97,ash);gWet*=1.-ash;
+    c=mix(c,vec3(.0165,.0150,.0140)*(.45+1.1*gG.a)*(.7+.7*n3.r)+vec3(.030,.029,.028)*smoothstep(.50,.80,n2.g)*gG.a,ash*.95);gRough=mix(gRough,.97,ash);gWet*=1.-ash;gPool*=1.-ash;
     float e=smoothstep(.60,.80,n5.g*.45+n4.r*.6)*smoothstep(.42,.66,n2.r*.6+n3.g*.45)*exp(-max(zd,0.)*.055)*ash;
     totalEmissiveRadiance+=vec3(2.6,.36,.03)*e*(.5+.5*sin(uTime*2.1+n2.r*70.));
-    totalEmissiveRadiance+=(c+.010)*vec3(3.7,1.12,.20)*exp(-abs(zd)*.14)*(.82+.18*sin(uTime*11.+n1.g*50.)*sin(uTime*7.+p.x*.3));
+    totalEmissiveRadiance+=(min(c,vec3(.12))+.010)*vec3(3.7,1.12,.20)*exp(-abs(zd)*.14)*(.82+.18*sin(uTime*11.+n1.g*50.)*sin(uTime*7.+p.x*.3));
    }
    diffuseColor.rgb*=c;`)
   .replace('#include <roughnessmap_fragment>','float roughnessFactor=gRough;')
-  // Без теней низкое солнце бликовало в лужах и на мокрой дороге сквозь дома: яркость прямого блика ограничена, отражение неба остаётся
-  .replace('#include <lights_fragment_begin>','#include <lights_fragment_begin>\nreflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(uGlint));')
-  .replace('#include <normal_fragment_maps>',`{vec2 gn=(gG.xy*2.-1.)*gK*.95*smoothstep(90.,10.,length(vViewPosition))+gCr*(1.-gWet);normal=normalize(normal+(viewMatrix*vec4(gn.x,0.,gn.y,0.)).xyz);}`)
+  // Прямой блик ограничен по погоде (под тучами солнца не видно), цвет при этом сохраняется. Без теней предел совсем низкий: солнце бликовало сквозь дома
+  .replace('#include <lights_fragment_begin>','#include <lights_fragment_begin>\n{vec3 d=reflectedLight.directSpecular;float m=max(max(d.r,d.g),max(d.b,1e-4));reflectedLight.directSpecular=d*(uGlint*(1.-exp(-m/uGlint))/m)*(1.-3.6*gPool*(1.-gPool));if(gSnow>0.){vec3 q=reflectedLight.directDiffuse;float l=max(q.r,max(q.g,q.b));reflectedLight.directDiffuse=q/(1.+max(0.,l-.42)*1.6*gSnow);}}')
+  .replace('#include <aomap_fragment>','reflectedLight.indirectSpecular*=1.+gPool*2.6;')
+  .replace('#include <normal_fragment_maps>',`{vec2 gn=(gG.xy*2.-1.)*gK*.95*smoothstep(90.,10.,length(vViewPosition))+gCr*(1.-gWet)+gWave*max(gPool,gSnow);normal=normalize(normal+(viewMatrix*vec4(gn.x,0.,gn.y,0.)).xyz);}`)
  }
  return m
 }
@@ -450,9 +467,9 @@ function grassField(){
  let m=new T.MeshLambertMaterial({side:T.DoubleSide,color:0xffffff})
  m.userData={cam:{value:new T.Vector2()},span:{value:GRASS*2},press:{value:Array.from({length:6},()=>new T.Vector3(1e5,1e5,0))}}
  m.onBeforeCompile=s=>{
-  Object.assign(s.uniforms,{uNoise:{value:Gfx.noise},uH:{value:heightTex},uCam:m.userData.cam,uSpan:m.userData.span,uPress:m.userData.press,uTime:Gfx.share.time,uZone:Gfx.share.zone})
+  Object.assign(s.uniforms,{uNoise:{value:Gfx.noise},uH:{value:heightTex},uCam:m.userData.cam,uSpan:m.userData.span,uPress:m.userData.press,uTime:Gfx.share.time,uZone:Gfx.share.zone,uSnow:Gfx.share.snow})
   s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
-   attribute vec4 off;uniform vec2 uCam;uniform vec3 uPress[6],uZone;uniform float uTime,uSpan;varying vec3 vGr;
+   attribute vec4 off;uniform vec2 uCam;uniform vec3 uPress[6],uZone;uniform float uTime,uSpan,uSnow;varying vec3 vGr;
    ${landGLSL}${heightGLSL}`)
   .replace('#include <begin_vertex>',`
    float S=uSpan;vec2 c=mod(off.xy*S-uCam,S)-S*.5+uCam;
@@ -471,7 +488,9 @@ function grassField(){
    transformed.xz+=vec2(.11,.07)*wv*position.y*k;
    transformed+=vec3(c.x,gy(c)-.03,c.y);if(k<.14)transformed=vec3(c.x,-900.,c.y); // выродившиеся травинки мерцали точками
    vec3 mead=mix(vec3(.060,.060,.035),vec3(.135,.118,.066),n1.r*.65+n2.g*.45);
-   vGr=mix(cropC(id)*1.1,mead*1.12,max(hub,1.-smoothstep(7.,11.,rd)))*(.75+.55*off.z)*mix(.5,1.75,step(.1,position.y));`)
+   vGr=mix(cropC(id)*1.1,mead*1.12,max(hub,1.-smoothstep(7.,11.,rd)))*(.75+.55*off.z)*mix(.5,1.75,step(.1,position.y));
+   // Из-под снега торчит сухой бурый стебель, у земли он в снегу
+   if(uSnow>0.)vGr=mix(vec3(.15,.145,.14),vec3(.185,.122,.062)*(.6+.8*off.z),step(.1,position.y));`)
   s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vGr;').replace('#include <color_fragment>','diffuseColor.rgb*=vGr;')
   .replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0','1.0'))
  }

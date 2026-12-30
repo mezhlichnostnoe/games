@@ -22,11 +22,11 @@ const zoneGeo=(()=>{
  })
 })()
 const zoneMat=new T.ShaderMaterial({transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
- uniforms:{uTime:Gfx.share.time,uZone:Gfx.share.zone,uNoise:{value:Gfx.noise},uH:{value:heightTex},uSmoke:Gfx.share.smoke,uHaze:Gfx.sky.uHaze,uThick:{value:.0027},uTurn:{value:0}},
+ uniforms:{uTime:Gfx.share.time,uZone:Gfx.share.zone,uNoise:{value:Gfx.noise},uH:{value:heightTex},uSmoke:Gfx.share.smoke,uHaze:Gfx.sky.uHaze,uEmber:Gfx.sky.uEmber,uThick:{value:.0027},uTurn:{value:0}},
  vertexShader:`uniform vec3 uZone;uniform float uTurn;varying vec3 vW;varying float vH,vL,vD,vA;${heightGLSL}
   void main(){float an=position.x+uTurn;vec2 d=vec2(cos(an),sin(an)),p=uZone.xy+d*(uZone.z+position.z*9.*min(1.,uZone.z/22.));float g=gy(p),h=position.y*position.y*position.y*92.+position.y*18.-1.5;
   p+=d*h*.10+vec2(.10,-.05)*h;vW=vec3(p.x,g+h+modelMatrix[3].y,p.y);vH=h;vL=position.z;vA=an/6.2831853;vec4 m=viewMatrix*vec4(vW,1.);vD=length(m.xyz);gl_Position=projectionMatrix*m;}`,
- fragmentShader:`uniform vec3 uZone,uHaze;uniform float uTime,uSmoke,uThick;uniform sampler2D uNoise;varying vec3 vW;varying float vH,vL,vD,vA;${heightGLSL}
+ fragmentShader:`uniform vec3 uZone,uHaze;uniform float uTime,uSmoke,uThick,uEmber;uniform sampler2D uNoise;varying vec3 vW;varying float vH,vL,vD,vA;${heightGLSL}
   void main(){
   if(vD>1240.)discard;
   // У самой камеры стена прозрачна (свой танк виден всегда), а там, где кольцо загибается за край, тает: иначе у маленького круга резкая кромка
@@ -43,7 +43,8 @@ const zoneMat=new T.ShaderMaterial({transparent:true,side:T.DoubleSide,depthWrit
   float glow=exp(-max(hg,0.)*.13)*(.25+1.5*mid*fine)*(.86+.14*sin(t*8.+big*60.));
   vec3 col=mix(vec3(.026,.023,.022),vec3(.078,.079,.082),smoothstep(4.,75.,hg))*bil+vec3(.80,.165,.018)*glow;
   // Туман берёт дым слабее, чем землю: иначе с середины круга границу не видно
-  float fk=(1.-exp(-pow(vD*mix(uThick,.0072,uSmoke),1.35)))*mix(.70,1.,uSmoke);col=mix(col,mix(uHaze,vec3(.105,.078,.058),uSmoke),fk);
+  float fk=(1.-exp(-pow(vD*mix(uThick,.0072,uSmoke),1.35)))*mix(.80,1.,uSmoke);vec3 haze=uHaze*mix(vec3(1.),mix(vec3(2.03,1.71,1.40),vec3(3.4,1.45,.80),uEmber),pow(max(dot(normalize(vW-cameraPosition),vec3(-.7100,.4666,.5274)),0.),5.)*.45); // дымка к солнцу светлее, как у всей земли
+  col=mix(col,mix(haze,vec3(.105,.078,.058),uSmoke),fk);
   float al=smoke*mix(mix(.50,.90,uSmoke),.94,smoothstep(20.,120.,vD))*(1.-smoothstep(900.,1230.,vD))*smoothstep(5.,17.,uZone.z); // у совсем малого круга дым уже повсюду, столб не нужен
   // Пламя: языки вытянуты вверх и бегут вверх, высота у каждого места своя
   float fl=0.;vec3 fire=vec3(0.);
@@ -65,9 +66,9 @@ const tracerMat=new T.MeshBasicMaterial({color:new T.Color(14,6.5,2),toneMapped:
 const trackMat=new T.MeshLambertMaterial({color:0x2e261b,transparent:true,opacity:.46,depthWrite:false})
 let tracks,trackCursor,trailLast,hiddenCrowns,tracers=[],visualTime=0
 let scene,wall,sun,fill,actors,props,quality=1,focus=0
-// Погоду выбирает номер карты. Учебная карта всегда под дождём. Для проверок: pickSky=1 ставит грозу, 2 туман, 3 закат, 0 дождь
+// Погоду выбирает номер карты. Учебная карта всегда под дождём. Для проверок: pickSky=1 ставит грозу, 2 туман, 3 закат, 4 снег, 0 дождь
 let pickSky=null
-const rnd=(a,b)=>a+Math.random()*(b-a),skyOf=n=>pickSky??(n===3084?0:[0,1,0,2,3,1,0,3,2,1][(((n*2654435761)>>>0)>>>8)%10])
+const rnd=(a,b)=>a+Math.random()*(b-a),skyOf=n=>pickSky??(n===3084?0:[0,1,4,2,3,1,0,3,4,2][(((n*2654435761)>>>0)>>>8)%10])
 const bolt={at:-9,next:9,far:0}
 // Гроза: двойная вспышка раз в 8–22 секунды, гром приходит позже. Зарницы далёкого боя зажигает звук канонады
 function lightning(){
@@ -90,8 +91,8 @@ function initScene(s){
  scene=new T.Scene()
  let kind=skyOf(s.seed),w=Gfx.setWeather(kind),air=(w.haze[0]+w.haze[1]+w.haze[2])/3;puffs.mesh.material.uniforms.uAir.value.set(...w.haze.map(v=>v/air*(.40+.60*air/.243)));Gfx.share.smoke.value=0;bolt.at=-9;bolt.next=visualTime+rnd(5,14)
  scene.fog=new T.FogExp2(0,w.thick+w.ember);scene.fog.color.copy(Gfx.sky.uHaze.value);scene.environment=airs[kind]??=Gfx.environment(renderer)
- fill=new T.HemisphereLight(w.top,w.under,w.fill);scene.add(fill);zoneMat.uniforms.uThick.value=w.thick
- sun=new T.DirectionalLight(w.sun,w.power);scene.add(sun,sun.target);rain.material.uniforms.uGust.value=w.gust
+ fill=new T.HemisphereLight(w.top,w.under,w.fill);scene.add(fill);zoneMat.uniforms.uThick.value=w.thick;glintNow()
+ sun=new T.DirectionalLight(w.sun,w.power);scene.add(sun,sun.target);rain.material.uniforms.uGust.value=w.gust;trackMat.color.setHex(w.snow?0x2b2a2b:0x2e261b);trackMat.opacity=w.snow?.62:.46
  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.05
  Object.assign(sun.shadow.camera,{left:-68,right:68,top:68,bottom:-68,near:4,far:330})
  sun.shadow.camera.updateProjectionMatrix()
@@ -140,8 +141,9 @@ function fitCanvas(){
  renderer.setPixelRatio(quality?min([.8,1,1.35][tier-1],devicePixelRatio,[1100,1600,1920][tier-1]/innerWidth):min(devicePixelRatio,LITE[lite-1]/innerWidth))
  renderer.setSize(innerWidth,innerHeight)
 }
+const glintNow=()=>{Gfx.share.glint.value=quality&&tier>1?Gfx.sky.now.glint:.10} // самый яркий блик на мокрой земле
 function applyQuality(){
- let shadows=!!quality&&tier>1;renderer.shadowMap.enabled=shadows;sun.castShadow=shadows;Gfx.share.glint.value=shadows?1e3:.10;Gfx.share.edge.value=quality?.42:.20
+ let shadows=!!quality&&tier>1;renderer.shadowMap.enabled=shadows;sun.castShadow=shadows;glintNow();Gfx.share.edge.value=quality?.42:.20
  let size=tier>2?2048:1024;if(sun.shadow.mapSize.x!==size){sun.shadow.mapSize.set(size,size);sun.shadow.map?.dispose();sun.shadow.map=null}
  post.samples=[0,2,4][tier-1];flockView[0]=1e9
  renderer.toneMappingExposure=Gfx.exposure*(quality?1:1.15) // в лёгком режиме нет ореолов, без прибавки тени на телефоне глухие
@@ -214,7 +216,7 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  { // за огнём дым со всех сторон: туман гуще и темнее, неба почти не видно. То же самое, когда круг вот-вот сомкнётся
   let off=dist(camera.position,s.zone)-s.zone.r,out=menu?0:clamp(max((off+4)/34,(28-s.zone.r)/22),0,1);wall.geometry=zoneGeo[quality?+(off>4.5):2];out*=out*(3-2*out);Gfx.share.smoke.value=out;scene.fog.density=mix(Gfx.sky.now.thick,.0072,out)+Gfx.sky.now.ember;scene.fog.color.copy(Gfx.sky.uHaze.value).lerp(smokeColor,out*.92);lightning()
  }
- rain.visible=!zoom&&(!quality||tier>1);rain.geometry.instanceCount=round((quality?4200:1100)*Gfx.sky.now.rain);blobs.begin(!quality||tier<2)
+ rain.visible=!zoom&&(!quality||tier>1);rain.geometry.instanceCount=round((quality?4200:1100)*(Gfx.sky.now.rain||(Gfx.sky.now.snow||0)*.8));blobs.begin(!quality||tier<2)
  if(grassMesh){grassMesh.visible=(!!quality||lite>1)&&!zoom;grassMesh.geometry.instanceCount=quality?[4500,8500,15000][tier-1]:[0,1800,3000,4200][lite-1]}
  for(let original of s.tanks){
   let u=menu&&original.id===0?t:original
@@ -490,13 +492,16 @@ function horizonSmoke(P,seen){
 const rain=(()=>{
  let g=new T.InstancedBufferGeometry(),n=4200,o=new Float32Array(n*3),R=rng(19);for(let i=0;i<o.length;i++)o[i]=R()
  g.setAttribute('position',new T.Float32BufferAttribute([-1,0,0,1,0,0,1,1,0,-1,1,0],3));g.setIndex([0,1,2,0,2,3]);g.setAttribute('off',new T.InstancedBufferAttribute(o,3));g.instanceCount=n
- let m=new T.Mesh(g,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{uTime:Gfx.share.time,uGust:{value:0}},
-  vertexShader:`attribute vec3 off;uniform float uTime,uGust;varying float a;void main(){
+ let m=new T.Mesh(g,new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{uTime:Gfx.share.time,uSnow:Gfx.share.snow,uGust:{value:0}},
+  vertexShader:`attribute vec3 off;uniform float uTime,uGust,uSnow;varying float a;varying vec2 q;void main(){q=vec2(position.x,position.y*2.-1.);
+   // Хлопья: летят медленно, вразнобой покачиваясь
+   if(uSnow>.5){vec3 B=vec3(30.,17.,30.),w=vec3(2.3+off.y*1.2,-1.25-off.x*1.1,1.2),p=mod(off*B+w*uTime+.30*vec3(sin(uTime*1.7+off.x*40.),0.,cos(uTime*1.4+off.z*50.))-cameraPosition,B)-B*.5;float d=length(p),s=.010+.012*off.z+d*.00075;
+    a=smoothstep(1.6,4.,d)*smoothstep(15.,9.,d);vec4 v=viewMatrix*vec4(p+cameraPosition,1.);v.xy+=q*s;gl_Position=projectionMatrix*v;return;}
    vec3 B=vec3(34.,18.,34.),w=vec3(1.6+uGust*5.4,-17.-off.x*5.-uGust*3.,.7+uGust*1.2),p=mod(off*B+w*uTime-cameraPosition,B)-B*.5;
    vec3 dir=normalize(w),side=normalize(cross(dir,p+vec3(.001)));float d=length(p);
    p+=dir*position.y*.42+side*position.x*(.0012+d*.00050);a=smoothstep(3.,7.5,d)*smoothstep(17.,9.,d)*(1.-abs(position.y-.5)*.8);
    gl_Position=projectionMatrix*viewMatrix*vec4(p+cameraPosition,1.);}`,
-  fragmentShader:'varying float a;uniform float uGust;void main(){gl_FragColor=vec4(vec3(.42,.45,.48),a*(.15+uGust*.09));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'}))
+  fragmentShader:'varying float a;varying vec2 q;uniform float uGust,uSnow;void main(){gl_FragColor=uSnow>.5?vec4(vec3(.62,.65,.70),a*.85*smoothstep(1.,.25,length(q))):vec4(vec3(.42,.45,.48),a*(.15+uGust*.09));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'}))
  m.frustumCulled=false;m.renderOrder=6;return m
 })()
 // Где нет карты теней (лёгкий режим, нижняя ступень), под каждой машиной мягкое тёмное пятно, иначе она висит над землёй. Один вызов на всех
@@ -519,7 +524,7 @@ const serviceRing=(()=>{
   A.set([i/SEG,-1,i/SEG,1],i*4);if(i<SEG){let k=i*2;I.push(k,k+2,k+1,k+2,k+3,k+1)}
  }
  g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('normal',new T.BufferAttribute(V,3));g.setAttribute('aRing',new T.BufferAttribute(A,2));g.setIndex(I)
- let u={uNoise:{value:Gfx.noise},uFade:{value:0},uDone:{value:0},uFrom:{value:0},uDash:{value:30},uBold:{value:0}}
+ let u={uNoise:{value:Gfx.noise},uFade:{value:0},uDone:{value:0},uFrom:{value:0},uDash:{value:30},uBold:{value:0},uSnow:Gfx.share.snow}
  let m=new T.MeshLambertMaterial({color:0xffffff,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4})
  // Свой ключ программы. Значения лежат в общих объектах u, поэтому живут и после пересборки шейдера
  m.customProgramCacheKey=()=>'service-ring-2'
@@ -527,7 +532,7 @@ const serviceRing=(()=>{
   Object.assign(s.uniforms,u)
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec2 aRing;varying vec2 vRing,vSoil;')
   .replace('#include <begin_vertex>','#include <begin_vertex>\nvRing=aRing;vSoil=(modelMatrix*vec4(position,1.)).xz;')
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vRing,vSoil;uniform sampler2D uNoise;uniform float uFade,uDone,uFrom,uDash,uBold;')
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vRing,vSoil;uniform sampler2D uNoise;uniform float uFade,uDone,uFrom,uDash,uBold,uSnow;')
   .replace('#include <color_fragment>',`
    float worn=texture2D(uNoise,vSoil*.31).r,grain=texture2D(uNoise,vSoil*1.13).g;
    // Прогресс растёт в обе стороны от точки перед танком
@@ -537,7 +542,8 @@ const serviceRing=(()=>{
    float across=vRing.y+(grain-.5)*.3,lime=smoothstep(-.22,-.04,across)*(1.-smoothstep(.88,1.,across));
    float groove=smoothstep(-1.,-.72,across)*(1.-smoothstep(-.22,-.04,across));
    float cover=mix(mix(.70,.94,smoothstep(.32,.62,worn)),1.,max(uBold,done)*.75);
-   diffuseColor.rgb=mix(vec3(.022,.018,.014),mix(${Gfx.glsl(new T.Color(0xd8d2c0))},${Gfx.glsl(new T.Color(0xdc9430))},done),lime);
+   // На снегу известь не видна: там полоса насыпана золой
+   diffuseColor.rgb=mix(mix(vec3(.022,.018,.014),vec3(.42,.44,.48),uSnow),mix(mix(${Gfx.glsl(new T.Color(0xd8d2c0))},vec3(.020,.018,.017),uSnow),${Gfx.glsl(new T.Color(0xdc9430))},done),lime);
    diffuseColor.a=uFade*max(lime*cover,groove*.62)*max(dash,done);`)
  }
  // Раньше дыма и следов: дым закрывает полосу, гусеницы ложатся поверх
