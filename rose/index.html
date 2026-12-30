@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#12060b">
+<title>🌹</title>
+<script src="https://telegram.org/js/telegram-web-app.js" async onload="try{const w=Telegram.WebApp;w.ready();w.expand();w.setHeaderColor('#12060b');w.setBackgroundColor('#12060b')}catch(e){}"></script>
+<style>html,body{margin:0;height:100%;background:#12060b;overflow:hidden}canvas{display:block;width:100vw;height:100vh;height:100dvh;object-fit:contain}</style></head>
+<body><canvas id="c" width="1080" height="1920"></canvas>
+<script>
+const WORD='КАРИНА', LOOP=15
+const CODE=`const WORD = 'КАРИНА'
+const LAYERS = [6, 6, 5, 5, 4, 3]
+
+function petal(layer, i, u, v, bloom) {
+  const phi  = i / LAYERS[layer] * TAU + layer * 2.4
+  const open = mix(1.45, tilt(layer), bloom)
+  const lift = open - curl(layer) * u ** 3
+  const r    = along(u, cos(lift)) * (1 + 0.09 * v)
+  return polar(r, phi + v * width(u), along(u, sin(lift)))
+}
+
+function shade(n, light = [-0.45, -0.5, 0.75]) {
+  const diffuse = max(0, dot(n, light))
+  const rim = (1 - abs(n.z)) ** 2 * 0.35
+  return 0.1 + 0.8 * diffuse + rim
+}
+
+function render(screen, t) {
+  const bloom = ease((t - 0.8) / 4.6)
+  for (const p of petals(bloom)) {
+    const { x, y, depth } = project(p, t * 0.3)
+    if (depth > zbuf[y][x]) {
+      zbuf[y][x] = depth
+      const ch = WORD[(x + y * 2) % WORD.length]
+      screen.put(x, y, ch, rose(shade(p.n)))
+    }
+  }
+  screen.glow(0.55)
+}
+
+function dissolve(screen, t) {
+  for (const p of screen.letters()) {
+    p.x += wind(p, t)
+    p.y -= t * t * 60
+    p.fade(1.8)
+  }
+}
+
+while (true) {
+  const t = clock() % 15
+  t < 11 ? render(screen, t) : dissolve(screen, t)
+}`.split('\n')
+const cv=document.getElementById('c'),g=cv.getContext('2d'),{sin,cos,PI,max,min,abs,floor,hypot,sqrt}=Math,TAU=PI*2
+const clamp=(x,a=0,b=1)=>min(b,max(a,x)),mix=(a,b,k)=>a+(b-a)*k,ease=x=>{x=clamp(x);return x*x*x*(x*(6*x-15)+10)}
+const hash=n=>{const s=sin(n*127.1+11.7)*43758.5453;return s-floor(s)}
+// Сетка символов
+const CW=9,CH=11,COLS=120,ROWS=116,X0=0,Y0=110,N=COLS*ROWS
+const zb=new Float32Array(N),sh=new Float32Array(N),fin=new Float32Array(N)
+// Глифы заранее: буква × яркость
+const LV=40,atlas=document.createElement('canvas');atlas.width=LV*16;atlas.height=WORD.length*18
+{const a=atlas.getContext('2d');a.font='bold 13px Consolas,Menlo,"DejaVu Sans Mono",monospace';a.textAlign='center';a.textBaseline='middle'
+ const st=[[0,38,4,14],[.3,128,10,32],[.58,222,28,54],[.8,255,112,128],[1,255,222,222]]
+ for(let l=0;l<LV;l++){const k=l/(LV-1);let j=1;while(j<4&&st[j][0]<k)j++;const p=st[j-1],q=st[j],m=(k-p[0])/(q[0]-p[0])
+  a.fillStyle=`rgb(${[1,2,3].map(c=>mix(p[c],q[c],m)|0)})`
+  for(let w=0;w<WORD.length;w++)a.fillText(WORD[w],l*16+8,w*18+9)}}
+const LAY=[ // лепестков, длина, наклон в раскрытом виде, загиб края, полуширина, начальный радиус
+ [6,1.34,.30,.75,.74,.10],[6,1.16,.55,.80,.76,.10],[5,.98,.82,.80,.86,.09],[5,.80,1.05,.70,.90,.07],[4,.62,1.22,.50,1.05,.05],[3,.46,1.36,.25,1.3,.02]]
+const HS=Float32Array.from({length:N},(_,k)=>hash(k)),HS2=Float32Array.from({length:N},(_,k)=>hash(k+.37))
+const NB=[];for(let j=-4;j<=4;j++)for(let i=-5;i<=5;i++)if((i||j)&&((abs(i)<2&&abs(j)<2)||(i+j*2)%5==0))NB.push([i,j,1/(1+.35*(i*i+j*j))*(abs(i)<2&&abs(j)<2?1:4.6),.035*(abs(i)+abs(j))+.035,abs(i)<2&&abs(j)<2])
+const NU=64,pts=[],done=[]
+let frozen=0
+function flower(t,bloom,grow){
+ if(t>=11){if(frozen)return;frozen=1}else frozen=0
+ zb.fill(-1e9);const yaw=t*.3,cy=cos(yaw),sy=sin(yaw),tl=.62+.06*sin(t*.7),ct=cos(tl),st=sin(tl),S=345*grow
+ LAY.forEach(([n,len,tilt,curl,wid,r0],L)=>{
+  const b=ease(bloom*1.45-(5-L)*0-L*.09),NV=floor(96*(1-L*.09))
+  const R=new Float32Array(NU+1),Z=new Float32Array(NU+1);let r=r0,z=0
+  for(let i=0;i<=NU;i++){const u=i/NU,e=mix(1.5+.12*u,tilt+.45*(1-u)-curl*u*u*u,b);R[i]=max(.015,r);Z[i]=z;r+=cos(e)*len/NU;z+=sin(e)*len/NU}
+  for(let i=0;i<n;i++){const phi=i/n*TAU+L*2.4,wob=hash(L*9+i)*6
+   const M=NV+1,id=L*9+i,P=pts[id]||(pts[id]=new Float32Array((NU+1)*(M+1)*3))
+   if(done[id]!==b){done[id]=b;for(let iu=0;iu<=NU;iu++){const u=iu/NU,w=wid*sqrt(max(0,1-u**7))*mix(.75,1,u),rp=.012*u*u*b
+     for(let iv=0;iv<=M;iv++){const v=iv/NV*2-1,rr=R[iu]*(1+.10*v)+.02*b*u*(1-v*v),th=phi+v*w,o=(iu*(M+1)+iv)*3
+      P[o]=rr*cos(th);P[o+1]=rr*sin(th);P[o+2]=Z[iu]+rp*sin(v*7+wob)-.10*v*v*u*b}}}
+   const VE=Float32Array.from({length:NV+1},(_,q)=>abs(q/NV*2-1)**14*.6)
+   for(let iu=0;iu<NU;iu++){const u=iu/NU,u9=u**9,deep=mix(.22,1,u**.8)*mix(.74,1.05,1-L/6*.6)
+   for(let iv=0;iv<=NV;iv++){
+    const v=iv/NV*2-1,A=(iu*(M+1)+iv)*3,B=A+(M+1)*3,p0=P[A],p1=P[A+1],p2=P[A+2]
+    const ax=P[B]-p0,ay=P[B+1]-p1,az=P[B+2]-p2,bx=P[A+3]-p0,by=P[A+4]-p1,bz=P[A+5]-p2
+    let nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;const nl=sqrt(nx*nx+ny*ny+nz*nz)||1;nx/=nl;ny/=nl;nz/=nl
+    const X=p0*cy-p1*sy,Y=p0*sy+p1*cy,W=p2-.35
+    const yy=Y*ct-W*st,dep=Y*st+W*ct,ps=S/(1-dep*.16)
+    const c=floor((540+X*ps-X0)/CW),o=floor((Y0+640+yy*ps-Y0)/CH);if(c<0||o<0||c>=COLS||o>=ROWS)continue
+    const k=o*COLS+c;if(dep<=zb[k])continue
+    let mx=nx*cy-ny*sy,my=nx*sy+ny*cy,ey=my*ct-nz*st,ez=my*st+nz*ct;if(ez<0){mx=-mx;ey=-ey;ez=-ez}
+    const d=max(0,mx*-.48+ey*-.52+ez*.70),edge=max(u9,VE[iv])
+    zb[k]=dep;sh[k]=clamp((.09+.70*d*d+.12*d)*deep+.10*edge*(.35+d)+.03*HS[k],.02,1)}}}})
+ // Тени под соседними лепестками и светлая кромка там, где лепесток ближе к зрителю
+ for(let o=0;o<ROWS;o++)for(let c=0;c<COLS;c++){const k=o*COLS+c,z=zb[k];if(z<-1e8)continue;let occ=0,rim=0
+  for(let h=0;h<NB.length;h++){const e=NB[h],x=c+e[0],y=o+e[1];if(x<0||y<0||x>=COLS||y>=ROWS)continue
+   const q=zb[y*COLS+x],m=e[2];if(q<-1e8)continue
+   const dz=q-z,sl=e[3];if(dz>sl)occ+=m*min(1,(dz-sl)*9);else if(e[4]&&-dz>sl)rim=max(rim,min(1,(-dz-sl)*10))}
+  fin[k]=clamp(sh[k]*(1-.82*min(1,occ/3.2))+.26*rim*(.3+sh[k]),.03,1)}
+ sh.set(fin)}
+const glow=document.createElement('canvas');glow.width=108;glow.height=192;const gg=glow.getContext('2d')
+const fl=document.createElement('canvas');fl.width=1080;fl.height=1920
+// Буквы рисует видеокарта одним вызовом; если WebGL нет, обычный холст
+const gl=fl.getContext('webgl',{premultipliedAlpha:true,preserveDrawingBuffer:true,antialias:false}),fg=gl?null:fl.getContext('2d'),buf=new Float32Array(N*5)
+if(gl){const sd=(t,q)=>{const o=gl.createShader(t);gl.shaderSource(o,q);gl.compileShader(o);return o},pr=gl.createProgram()
+ gl.attachShader(pr,sd(gl.VERTEX_SHADER,'attribute vec2 p;attribute vec3 q;varying vec3 w;void main(){w=q;gl_Position=vec4(p.x/540.-1.,1.-p.y/960.,0.,1.);gl_PointSize=18.;}'))
+ gl.attachShader(pr,sd(gl.FRAGMENT_SHADER,`precision highp float;varying vec3 w;uniform sampler2D a;void main(){vec2 c=gl_PointCoord*18.;if(c.x<1.||c.x>17.)discard;gl_FragColor=texture2D(a,vec2((w.x*16.+c.x-1.)/${atlas.width}.,(w.y*18.+c.y)/${atlas.height}.))*w.z;}`))
+ gl.linkProgram(pr);gl.useProgram(pr);gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
+ for(const [n,z,o] of [['p',2,0],['q',3,8]]){const l=gl.getAttribLocation(pr,n);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,z,gl.FLOAT,false,20,o)}
+ gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true)
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,atlas)
+ for(const f of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,f,gl.LINEAR)
+ for(const f of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,f,gl.CLAMP_TO_EDGE)
+ gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA)}
+function glyphs(d){let cnt=0;if(fg)fg.clearRect(0,0,1080,1920)
+ for(let k=0;k<N;k++){if(zb[k]<-1e8)continue;const c=k%COLS,o=floor(k/COLS);let x=X0+c*CW-3.5,y=Y0+o*CH-3.5,a=1
+  if(d>0){const h=HS[k],h2=HS2[k],q=max(0,d-h*.9-(c/COLS)*.5);a=clamp(1-q/1.8);if(a<=0)continue
+   x+=q*q*(150*h2-20)+sin(q*4+h*9)*22*q;y-=q*q*(50+190*h)-(h2-.5)*90*q}
+  if(gl){buf[cnt++]=x+8;buf[cnt++]=y+9;buf[cnt++]=floor(sh[k]*(LV-1));buf[cnt++]=(c+o*2)%WORD.length;buf[cnt++]=a;continue}
+  fg.globalAlpha=a;fg.drawImage(atlas,floor(sh[k]*(LV-1))*16,((c+o*2)%WORD.length)*18,16,18,x,y,16,18)}
+ if(gl){gl.viewport(0,0,1080,1920);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.bufferData(gl.ARRAY_BUFFER,buf.subarray(0,cnt),gl.DYNAMIC_DRAW);gl.drawArrays(gl.POINTS,0,cnt/5)}
+ else fg.globalAlpha=1}
+const esc=/('[^']*')|\b(const|function|return|for|of|if|while|true)\b|\b(\d[\d.]*)\b|\b([a-z]\w*)(?=\()/gi
+function codeline(s,x,y){let i=0;const put=(q,c)=>{g.fillStyle=c;g.fillText(q,x,y);x+=g.measureText(q).width}
+ for(const m of s.matchAll(esc)){put(s.slice(i,m.index),'#b9aeb6');put(m[0],m[1]?'#a8d490':m[2]?'#ff7a98':m[3]?'#f0b070':'#8fc1ff');i=m.index+m[0].length}put(s.slice(i),'#b9aeb6')}
+function render(t){t%=LOOP
+ const br=ease(t/1.5)*(1-ease((t-12.4)/2)),pulse=1+.05*sin(t*2)
+ g.fillStyle='#12060b';g.fillRect(0,0,1080,1920)
+ const G=g.createRadialGradient(540,740,40,540,740,1000*pulse);G.addColorStop(0,`rgba(140,22,62,${.35+.45*br})`);G.addColorStop(.5,`rgba(70,12,36,${.4+.25*br})`);G.addColorStop(1,'rgba(18,6,11,0)')
+ g.fillStyle=G;g.fillRect(0,0,1080,1920)
+ const bloom=clamp((t-.8)/5),grow=ease((t-.6)/2.2)
+ if(grow>.01&&t<14.4){flower(min(t,11),bloom,grow);glyphs(max(0,t-11))
+  gg.clearRect(0,0,108,192);gg.drawImage(fl,0,0,108,192)
+  g.globalCompositeOperation='lighter';g.globalAlpha=.36;g.imageSmoothingQuality='high';g.drawImage(glow,0,0,1080,1920);g.globalAlpha=1;g.globalCompositeOperation='source-over'
+  g.drawImage(fl,0,0)}
+ for(let i=0;i<14;i++){const h=hash(i+1),h2=hash(i+50),n=1+(i%2),y=((h+t/LOOP*n)%1)*1560-60,x=h2*1080+sin(t/LOOP*TAU*2+i)*50 // целое число кругов: петля без скачка
+  g.save();g.translate(x,y);g.rotate(t/LOOP*TAU*(i%3-1)+h*6);g.scale(1,.55+.35*sin(t/LOOP*TAU*3+i));g.globalAlpha=.25+.4*h;g.fillStyle='#e0506e';const s=7+13*h2
+  g.beginPath();g.moveTo(0,-s);g.bezierCurveTo(s*1.2,-s,s,s*.7,0,s);g.bezierCurveTo(-s,s*.7,-s*1.2,-s,0,-s);g.fill();g.restore()}
+ g.textBaseline='middle'
+ // Окно с кодом
+ g.save();g.beginPath();g.roundRect(40,1440,1000,440,24);g.fillStyle='rgba(14,10,14,.88)';g.fill();g.strokeStyle='rgba(255,150,175,.16)';g.lineWidth=2;g.stroke();g.clip()
+ ;['#ff5f57','#febc2e','#28c840'].forEach((c,i)=>{g.fillStyle=c;g.beginPath();g.arc(80+i*34,1480,9,0,TAU);g.fill()})
+ g.font='24px Consolas,Menlo,"DejaVu Sans Mono",monospace';g.fillStyle='#8d7f88';g.fillText('bloom.js',190,1481)
+ g.beginPath();g.rect(40,1512,1000,368);g.clip()
+ const cur=clamp(t/14.2)*(CODE.length-1),off=clamp(cur-4,0,CODE.length-9)
+ g.fillStyle='rgba(255,110,145,.13)';g.fillRect(40,1518+(floor(cur)-off)*40,1000,40)
+ CODE.forEach((s,i)=>{const y=1538+(i-off)*40;if(y<1480||y>1910)return;g.textAlign='right';g.fillStyle='#5e525a';g.fillText(i+1,100,y);g.textAlign='left';codeline(s,126,y)})
+ g.restore()}
+window.render=render
+if(!location.hash.includes('still')){const s=performance.now();let last=-99;(function f(n){requestAnimationFrame(f);if(n-last<30)return;last=n;render(max(0,n-s)/1000)})(s)}
+</script></body></html>
