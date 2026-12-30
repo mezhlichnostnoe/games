@@ -36,12 +36,17 @@ function inflate(s,size){
 }
 function unpackArt(){
  let t=atob(ART_DATA),s=new Uint8Array(t.length);for(let i=0;i<t.length;i++)s[i]=t.charCodeAt(i)
- let total=0,parts=Object.values(ART_INDEX).flatMap(m=>Object.values(m.parts));for(let q of parts)total+=q.v*16+q.i*4
- let u=inflate(s,total),raw=new Uint8Array(ART_SIZE),w=new DataView(raw.buffer),a=0
+ let total=0,parts=Object.values(ART_INDEX).flatMap(m=>Object.values(m.parts));for(let q of parts)total+=q.v*16+q.i*3
+ let u=inflate(s,total),raw=new Uint8Array(ART_SIZE),a=0
  for(let {v,i,at,wide} of parts){
-  for(let c=0;c<16;c++)for(let j=0,l=0,b=at+c;j<v;j++,b+=16)raw[b]=l=l+u[a++]&255
-  let e=at+v*16;for(let j=0,l=0;j<i;j++){let d=u[a+j]|u[a+i+j]<<8|u[a+2*i+j]<<16|u[a+3*i+j]<<24;l+=d>>>1^-(d&1);wide?w.setUint32(e+j*4,l,true):w.setUint16(e+j*2,l,true)}
-  a+=i*4
+  // Третья координата нормали следует из двух первых, зелёный и синий идут относительно красного, вершины треугольника относительно первой (art/pack.cjs)
+  for(let c=0;c<16;c++)for(let j=0,l=0,b=at+c;j<v;j++,b+=16){
+   if(c===10){let x=raw[b-2]<<24>>24,y=raw[b-1]<<24>>24,q=u[a++],r=round(sqrt(max(0,16129-x*x-y*y)))+(q>>2^-(q>>1&1));raw[b]=q&1?-r:r}
+   else{l=l+u[a++]&255;raw[b]=c===13||c===14?l+raw[b+12-c]:l}
+  }
+  let I=new(wide?Uint32Array:Uint16Array)(raw.buffer,at+v*16,i),n=i/3,d=k=>u[a+k*n]|u[a+k*n+n]<<8|u[a+k*n+2*n]<<16
+  for(let j=0,l=0;j<i;j+=3,a++){I[j]=l+=d(0);I[j+1]=l+d(3);I[j+2]=l+d(6)}
+  a+=n*8
  }
  return raw
 }
@@ -89,7 +94,7 @@ const Art=(()=>{
 // ---------- Рощи и дома: рядом подробная модель, дальше упрощённая, у горизонта самая простая, за спиной ничего ----------
 let flocks=[]
 class Flock{
- // near/far/last: списки [часть модели, материал]; extra: имена дополнительных цветов на экземпляр
+ // near/far/last: списки [часть модели, материал]; extra: имена дополнительных цветов на экземпляр. tall: примета места, видна издали и в лёгком режиме
  // range: докуда подробно, limit: дальше этой границы мелочь не рисуется. Без last у горизонта остаётся far
  constructor(model,near,far,range,extra=[],limit=1e4,last=null){Object.assign(this,{model,near,far,last,range,extra,limit,items:[],dirty:true});flocks.push(this)}
  add(x,z,r,mat,color,ex){let i={x,z,r,mat,cur:mat,color:new T.Color(color),ex,hidden:false,flock:this};this.items.push(i);return i}
@@ -105,7 +110,7 @@ class Flock{
   })
  }
  update(px,pz,fx,fz,near,mid,far){
-  let L=this.levels,n2=near*near,m2=L[2]?mid*mid:1e12,f2=min(far,this.limit*(quality?1:.62))**2;for(let l of L)l.n=0
+  let L=this.levels,n2=near*near,m2=L[2]?mid*mid:1e12,f2=this.tall?518400:min(far,this.limit*(quality?1:.62))**2;for(let l of L)l.n=0
   for(let i of this.items){
    if(i.hidden)continue
    let dx=i.x-px,dz=i.z-pz,d=dx*dx+dz*dz;if(d>f2)continue
@@ -202,7 +207,7 @@ function groundMaterial(){
    gCr=normalize(cp+vec2(.001))*cy*(smoothstep(.25,.75,cd)*(1.-smoothstep(.85,1.05,cd))*-1.05+smoothstep(1.,1.15,cd)*(1.-smoothstep(1.2,1.9,cd))*.55);
    // Вода: в колеях, на дне воронок и в низинах, на пашне тянется по бороздам. Вокруг тёмная сырая земля
    float level=smoothstep(.986,.998,dot(normalize(vNormal),(viewMatrix*vec4(0.,1.,0.,0.)).xyz)),bog=n2.b*.7+n1.g*.3-rows*rowK*.09-.05*(1.-level)-.032*(1.-uRain),damp=(1.-road)*(1.-uSnow)*smoothstep(.660,.750,bog);
-   float wet=max(road*(1.-.55*uSnow)*smoothstep(.52,.66,n2.b*.62+rut*.34+n1.r*.12-.05*(1.-uRain)),max(cy*(1.-smoothstep(.36,.46,cd)),(1.-road)*(.9-.9*uSnow)*smoothstep(.745,.785,bog)));c*=1.-.42*hole;
+   float wet=max(road*(1.-.55*uSnow)*smoothstep(.52,.66,n2.b*.62+rut*.34+n1.r*.12-.05*(1.-uRain)),max(cy*(1.-smoothstep(.36,.46,cd)),(1.-road)*(.9-.9*uSnow)*smoothstep(.640,.700,textureLod(uNoise,p*.047,4.).b*.7+n1.g*.3-rows*rowK*.09-.05*(1.-level)-.032*(1.-uRain)+.02*(n3.g-.5))*smoothstep(75.,26.,far)));c*=1.-.42*hole; // лужа в траве: крупная и цельная, издали её закрывает трава
    gRough=mix(.80,.62,road);c*=1.-.45*max(wet,damp*.62);// Берег лужи: сперва земля выравнивается, потом темнеет до зеркала. Иначе склон с глянцем ловит солнце и лужу обводит белый контур
    gPool=smoothstep(.55,.95,wet)*smoothstep(.3,.7,max(rut,max(hole,1.-road)));gRough=mix(gRough,.07+.13*smoothstep(10.,70.,far),gPool);gWet=smoothstep(0.,.55,wet);gK*=1.-gWet;
    if(gPool>.02&&far<80.&&uGlint>.15){
@@ -272,23 +277,33 @@ const roofs=[[0x573a31,SHINGLE],[0x4a5051,SHEET+.4],[0x4c3f38,SHINGLE],[0x525250
 const trims=[0x9d978a,0x4b5a64,0x8f897c,0x545f50]
 const tone=([hex,s])=>{let c=new T.Color(hex);return [c.r,c.g,c.b,s]}
 let mills=[],socks=[]
+// Примета места: высокое здание, по которому ориентируются издали. Ответ: имя модели и значка на карте или undefined
+function landmark(w,b){
+ if(b.kind==='windmill')return 'windmill'
+ if(b.kind==='tower')return b.z<0?'tower':'watch'
+ if(b.kind==='silo')return b.x>0?'elevator':'works'
+ if(!w.millers){let l=w.blocks.filter(b=>b.kind==='home'&&b.h<8&&abs(b.x+348)<140&&abs(b.z)<140).sort((a,b)=>a.z-b.z);w.millers=[l[0],l[l.length-1]]}
+ return w.millers.includes(b)?'millhouse':undefined
+}
 // Здания из Blender (art/building.py). Стены, крыша и отделка красятся отдельно для каждого экземпляра
 function structures(w){
  let R=rng(991),set={},paintable=['iWall','iRoof','iTrim'];mills=[];socks=[]
  let kind=(m,range=85,part='m',extra=paintable)=>set[m+part]??=new Flock(m,[[[part],artMat]],[[[part+'~'],artMat]],range,extra,1e4,[[[part+'~~'],artMat]])
+ // Коробка для снарядов прежняя (world.js), верх выше неё только для вида
+ let mark=m=>{let f=kind(m,130);f.tall=true;return f}
  let put=(f,b,yaw,sy,ex,dy=0,dz=0)=>{tmp.position.set(b.x,b.y+dy,b.z+dz);tmp.rotation.set(0,yaw,0);tmp.scale.set(1,sy,1);tmp.updateMatrix();return f.add(b.x,b.z,16,tmp.matrix.clone(),0xffffff,ex)}
  for(let b of w.blocks){
-  let {x,z,w:wid,l,h,color}=b,none=[[1,1,1,0],[1,1,1,0],[1,1,1,0]]
+  let {x,z,w:wid,l,h,color}=b,sign=landmark(w,b),none=[[1,1,1,0],[1,1,1,0],[1,1,1,0]]
   // Дверью к ближайшей поперечной дороге
   let near=[-348,0,348].reduce((p,q)=>abs(q-z)<abs(p-z)?q:p),yaw=near>z?0:PI
   if(b.kind==='home'){
    let pick=floor(R()*walls.length),q=[tone(walls[pick]),tone(roofs[color]),tone([trims[floor(R()*4)],PLANK])]
-   let ruined=R()<.42;put(kind(h>=8?(ruined?'ruin8':'home8'):ruined?'ruin5':R()<.55?'home5a':'home5b'),b,yaw,1,q)
+   let ruined=R()<.42,model=h>=8?(ruined?'ruin8':'home8'):ruined?'ruin5':R()<.55?'home5a':'home5b'
+   if(sign)put(mark(sign),b,yaw,1,none);else put(kind(model),b,yaw,1,q)
   }else if(b.kind==='barn')put(kind('barn'),b,yaw,1,[tone([[0x553a30,PLANK],[0x5c5346,PLANK],[0x4d4238,PLANK]][floor(R()*3)]),tone([[0x474d4d,SHEET+.3],[0x573b31,SHEET+.2],[0x545552,SHEET+.3]][floor(R()*3)]),tone([0x8b8374,PLANK])])
   else if(b.kind==='hangar'){put(kind('hangar'),b,yaw,1,none);let k=yaw?-1:1,px=x-k*(wid-1),pz=z+k*(l-1);tmp.position.set(px,b.y+16.2,pz);tmp.rotation.set(0,0,0);tmp.scale.set(1,1,1);tmp.updateMatrix();socks.push((yardSet.sock??=new Flock('yard',[[['sock'],artMat]],[[['sock~'],artMat]],110)).add(px,pz,4,tmp.matrix.clone(),0xffffff))}
-  else if(b.kind==='windmill'){put(kind('windmill',140),b,0,h/18,none);mills.push(put(kind('windmill',140,'sail'),b,0,1,none,16.3*h/18,7))}
-  else if(b.kind==='tower')put(kind('tower',120),b,0,h/22,none)
-  else if(b.kind==='silo')put(kind('silo',120),b,0,h/15,none)
+  else if(sign==='windmill'){put(mark(sign),b,0,h/18,none);mills.push(put(kind('windmill',140,'sail'),b,0,1,none,16.3*h/18,7))}
+  else if(sign)put(mark(sign),b,0,sign==='tower'?h/22:1,none)
   else if(b.kind==='rocks'){
    let stone=(v,px,py,pz,sx,sy,sz,ry,c)=>{let f=set['r'+v]??=new Flock('rock',[[['rock'+v],artMat]],[[['rock'+v+'~'],artMat]],60,[],1e4,[[['rock'+v+'~~'],artMat]]);tmp.position.set(px,py,pz);tmp.scale.set(sx,sy,sz);tmp.rotation.set(0,ry,0);tmp.updateMatrix();f.add(px,pz,10,tmp.matrix.clone(),c)}
    let y=b.y,v=floor(R()*3),c=[0x8d8f90,0x86837a,0x7f8386][floor(R()*3)]
@@ -376,8 +391,8 @@ function landscape(scene,w){
  structures(w)
  let clear=yards(w)
  for(let tr of w.trees){
-  let {x,z,h}=tr,k=tr.kind<.34?'fir':tr.kind<.52?'birch':'oak',dry=k!=='fir'&&(tr.bare??(tr.id*7)%10<4),f=dry?bare[k==='birch'?2:tr.id%2]:kinds[k][tr.id%2],q=k==='fir'?1.12:1.06
-  tmp.position.set(x,ground(x,z)-.12,z);tmp.rotation.set(0,tr.kind*170,0);tmp.scale.set(h*q,h*q*(.94+(tr.id%7)*.02),h*q);tmp.updateMatrix()
+  let {x,z,h}=tr,k=tr.kind<.34?'fir':tr.kind<.52?'birch':'oak',dry=k!=='fir'&&(tr.bare??(tr.id*7)%10<4),f=dry?bare[k==='birch'?2:tr.id%2]:kinds[k][tr.id%2],q=k==='fir'?1.12:k==='birch'?1.26:1.16,a=tr.id*2.4,lean=k==='fir'?.015:.05,wide=n=>k==='fir'?1:.88+.26*(tr.id*n%1) // одинаковых деревьев не бывает: своя ширина в каждую сторону и лёгкий наклон
+  tmp.position.set(x,ground(x,z)-.12,z);tmp.rotation.set(lean*cos(a)*(.3+tr.id*.618%1),tr.kind*170,lean*sin(a)*(.3+tr.id*.618%1));tmp.scale.set(h*q*wide(.618),h*q*(.92+(tr.id%7)*.025),h*q*wide(.381));tmp.updateMatrix()
   let hue={fir:[0x74806f,0x687566,0x7d7f6c,0x6e7b6a,0x777c68,0xffffff],birch:[0x8f8a66,0x808666,0x967f56,0x788060,0x94764c],oak:[0x6f7659,0x787656,0x7e6d4f,0x667057,0x826848]}[k][tr.hue]
   tr.items=[f.add(x,z,h*.5,tmp.matrix.clone(),dry?0xffffff:hue)]
  }

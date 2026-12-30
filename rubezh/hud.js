@@ -74,6 +74,23 @@ function mapBase(w){
 }
 const hatch=(()=>{let p=null;return ()=>p??=(()=>{let c=document.createElement('canvas');c.width=c.height=12;let g=c.getContext('2d');g.fillStyle='rgba(28,36,48,.52)';g.fillRect(0,0,12,12);g.strokeStyle='rgba(146,170,188,.50)';g.lineWidth=1.5;for(let i=-1;i<2;i++){g.beginPath();g.moveTo(i*12,12);g.lineTo(i*12+12,0);g.stroke()}return ctx.createPattern(c,'repeat')})()})()
 function inked(str,x,y,size){ctx.font=font(size,true,true);ctx.textAlign='center';ctx.lineWidth=4;ctx.lineJoin='round';ctx.strokeStyle='rgba(205,188,146,.80)';ctx.strokeText(str.toUpperCase(),x,y);ctx.fillStyle='#24180c';ctx.fillText(str.toUpperCase(),x,y)} // подпись чернилами по бумаге
+// Приметы мест, нарисованные чернилами: низ рисунка стоит на своём месте. Поле 24×28, начало координат внизу посередине
+const inkSigns=(()=>{
+ let box=(g,...r)=>{for(let q of r)g.rect(...q)},poly=(g,...p)=>{g.moveTo(...p[0]);for(let q of p.slice(1))g.lineTo(...q);g.closePath()}
+ // Крылья: четыре планки с решёткой вокруг точки (x,y), skip: оторванные
+ let sails=(g,x,y,r,a,skip=[])=>{for(let i=0;i<4;i++){if(skip.includes(i))continue;g.save();g.translate(x,y);g.rotate(a+i*PI/2);g.rect(-.45,-r,.9,r);g.rect(.4,-r,2.1,r*.72);g.restore()}}
+ return {
+  elevator:[g=>{box(g,[-10.5,-15,13,15],[-11,-17,14,2],[2.5,-23,8,23],[4.2,-25,4,2])},g=>{box(g,[-7.4,-14,.7,14],[-3.2,-14,.7,14],[1,-14,.7,14]);for(let i=0;i<5;i++)box(g,[4.2,-21+i*4,1.5,1.9],[7.2,-21+i*4,1.5,1.9]);poly(g,[-6.4,-11],[-4,-11.6],[-3.4,-8.4],[-5.2,-7.4],[-6.8,-8.6])}],
+  works:[g=>{poly(g,[-11,0],[-11,-8.4],[-7.4,-8],[-7.4,-12],[-1.4,-8.4],[-1.4,-12],[4.6,-8.4],[11,-8.4],[11,0]);poly(g,[5.2,-7],[5.8,-25],[6.8,-24],[7.7,-25.6],[8.4,-25],[9,-7])},g=>{box(g,...[-9,-5.4,-1.8,1.8,5.4].map(x=>[x,-5.6,1.8,3.6]))}],
+  tower:[g=>{poly(g,[-6.4,-22],[0,-26],[6.4,-22]);box(g,[-5.6,-22,11.2,8.4]);for(let x of [-1,1]){poly(g,[x*4.8,-14],[x*3.6,-14],[x*5.6,0],[x*6.9,0])}box(g,[-.6,-14,1.2,14],[-5.4,-7,10.8,1])},g=>{box(g,[-5.6,-19.4,11.2,.8],[-5.6,-16.4,11.2,.8])}],
+  watch:[g=>{box(g,[-7,-6,14,6]);poly(g,[-3.6,-6],[-2.8,-18],[2.8,-18],[3.6,-6]);box(g,[-4.8,-19.2,9.6,1.6],[-2.6,-22,5.2,3]);poly(g,[-3.8,-22],[0,-27],[3.8,-22])},g=>{box(g,[-5.4,-4,4.4,4],[1,-4,4.4,4],[-.7,-10,1.4,2.2],[-.7,-15,1.4,2.2])}],
+  windmill:[g=>{poly(g,[-6,0],[-4,-14],[4,-14],[6,0]);g.moveTo(-4.4,-14);g.arc(0,-14,4.4,PI,TAU);g.closePath();sails(g,0,-15,11,.55)},g=>{box(g,[-1,-4,2,4],[-.8,-9.4,1.6,2])}],
+  millhouse:[g=>{poly(g,[-9,0],[-9,-4.6],[9,-4.6],[9,0]);poly(g,[-4.6,-4],[-3.2,-14],[3.2,-14],[4.6,-4]);g.moveTo(-3.4,-14);g.arc(0,-14,3.4,PI,TAU);g.closePath();sails(g,0,-15,10,.45,[1,3])},g=>{box(g,[-1,-3.2,2,3.2],[-.7,-10,1.4,1.8])}]}
+})()
+function landmarkIcon(kind,x,y,z){
+ let w=30*z,h=33*z,[body,holes]=inkSigns[kind]
+ ctx.drawImage(Look.sprite('mark'+kind,w,h,g=>{g.scale(z,z);g.translate(15,30);g.lineJoin='round';g.beginPath();body(g);g.lineWidth=3;g.strokeStyle='rgba(214,198,158,.62)';g.stroke();g.fillStyle='#2b1d11';g.fill();g.beginPath();holes(g);g.fillStyle='#b9a679';g.fill()}),x-w/2,y-30*z,w,h)
+}
 function pencil(x,y,r,c,w){circle(x,y,r,c,w);ctx.globalAlpha=.45;circle(x+.7,y-.5,r+w*.8,c,w*.55);ctx.globalAlpha=1}
 function mapView(s,t,yaw,contacts,big){
  const size=big?max(150,min(H-86,W-(W>740?430:356))):216*scale,ox=big?(W-size)/2:W-size-26*scale,oy=big?(H-size)/2:24*scale,rim=big?17:15*scale
@@ -87,6 +104,7 @@ function mapView(s,t,yaw,contacts,big){
  let z=s.zone;ctx.beginPath();ctx.rect(ox,oy,size,size);ctx.arc(X(z.x),Y(z.z),z.r*k,0,TAU,true);ctx.fillStyle=hatch();ctx.fill('evenodd');pencil(X(z.x),Y(z.z),z.r*k,'#c23c16',2.8*U)
  ctx.setLineDash([6,5]);circle(X(z.next.x),Y(z.next.z),z.next.r*k,'#24506b',2*U);ctx.setLineDash([])
  rect(ox,oy,size,size,big?'rgba(16,14,9,.13)':'rgba(14,14,10,.30)')
+ for(let b of s.world.blocks){let m=landmark(s.world,b);if(m)landmarkIcon(m,X(b.x)-(m==='windmill'?(big?13:8*U):0),Y(b.z),big?(m==='millhouse'?.72:.96):(m==='millhouse'?.46:.60)*scale)}
  for(let p of s.world.sites){
   if(p.ready>s.time&&p.kind!=='shop'||p.kind==='scrap'&&dist(t,p)>t.spot)continue
   if(p.ready<=s.time&&(big||dist(t,p)<65))circle(X(p.x),Y(p.z),p.r*k,siteColor(p),1.2)

@@ -195,6 +195,7 @@ const Sound=(()=>{
   const w=Gfx.sky.now,wet=.078*w.rain*(1+.35*w.gust),gale=.085*min(1.7,w.wind)
   ring('rainL','rain',air,wet,1,9000,-.75);ring('rainR','rain',air,wet,.93,9000,.75);ring('wind','wind',air,gale*blow,.9+.12*blow+.10*w.gust,1800+900*w.gust,.25*sin(T0*.07))
   if(T0>next.front){if(next.front){const q=any(0,TAU);Object.assign(farGlow,{at:visualTime,dir:q,power:any(.5,1)});play('front',any(.10,.24),{bus:air,pan:.8*sin(atan2(cos(q),-sin(q))-look),rate:any(.8,1.15),lp:900,wait:any(1.4,3)})}next.front=T0+any(13,38)} // сначала зарница, звук доходит позже
+  if(typeof flares!=='undefined'&&flares.p&&flares.k>.05){const p=flares.p,d=dist(p,t);ring('sizzle','sizzle',air,.085*flares.k/(1+(d/85)**1.6),.94+.05*sin(T0*3.1),max(1500,8200/(1+d/70)),sin(bearing(t,p)-look)*min(1,d/40)*.8)} // горящая ракета над полем
   if(T0>next.crow){if(next.crow&&!deep)play('crow',any(.035,.08),{bus:air,pan:any(-.9,.9),rate:any(.92,1.06),lp:3200});next.crow=T0+any(28,80)}
  }
  function around(s,t){
@@ -259,6 +260,8 @@ const Sound=(()=>{
  }
  // Гром после молнии: q куда ударило, far 0 рядом … 1 за холмами. Зовёт scene.js
  function thunder(q,far){if(!ctx||!ready||ctx.state!=='running')return;const near=(1-far)**2;play('thunder',.13+.40*near,{bus:air,wait:.18+far*3.4,pan:.65*sin(atan2(cos(q),-sin(q))-look),lp:420+9500*near,rate:any(.88,1.06),wild:0})}
+ // Осветительная ракета ушла вверх: q сторона, d метров до пуска. Щелчок зажигания уже в записи. Зовёт scene.js
+ function flare(q,d){if(ctx&&ready&&ctx.state==='running')play('rocket',.62/(1+(d/95)**1.2),{bus:air,wait:d/340,pan:.75*sin(q-look),lp:max(1400,9500/(1+d/90)),wild:.05})}
  // Забор, стог или столб под гусеницей. Зовёт landscape.js. Когда ломается много подряд, каждый следующий тише и реже
  const rubble={n:0,at:0}
  function crunch(o,t){
@@ -268,7 +271,7 @@ const Sound=(()=>{
   else if(/drum|barrel|pump|tank|trough|can|plough|harrow|sign|boiler|pipe/.test(k))play('tin',g*.5,{...p,wild:.2});else play('wood',g*(/stump|bench/.test(k)?.34:.52),{...p,wild:.2})
  }
  window.addEventListener('click',e=>{if(e.target.closest?.('button,[data-entry]'))play('click',.34,{bus:ui})},true)
- return {unlock,frame,crunch,thunder,play,bank,get ctx(){return ctx},get on(){return ready},get voices(){return voices},get rings(){return rings},get car(){return car},get last(){return lim}}
+ return {unlock,frame,crunch,thunder,flare,play,bank,get ctx(){return ctx},get on(){return ready},get voices(){return voices},get rings(){return rings},get car(){return car},get last(){return lim}}
 })()
 function unlockAudio(){Sound.unlock()}
 function soundFrame(s,t,yaw,playing){Sound.frame(s,t,yaw,playing)}

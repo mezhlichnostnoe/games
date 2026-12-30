@@ -5,7 +5,7 @@ const T=THREE
 const SURF={paint:0,plaster:1,planks:2,shingle:3,sheet:4,bark:5,brick:6,steel:7}
 const Gfx=(()=>{
  const sunDir=new T.Vector3(-.70,.46,.52).normalize()
- const share={time:{value:0},wind:{value:1},glint:{value:1e3},rain:{value:0},snow:{value:0},px:{value:.0013},zone:{value:new T.Vector3(0,0,1e5)},smoke:{value:0},edge:{value:.42},now:{value:0}}
+ const share={time:{value:0},wind:{value:1},glint:{value:1e3},rain:{value:0},snow:{value:0},px:{value:.0013},zone:{value:new T.Vector3(0,0,1e5)},smoke:{value:0},edge:{value:.42},now:{value:0},yard:new Float32Array(4),turn:new Float32Array(4),flare:new Float32Array(4),lamp:new Float32Array(4),beam:new Float32Array(4)}
  // ---------- Шум с бесшовным повтором ----------
  function tileNoise(size,cells,seed){
   let R=rng(seed),g=new Float32Array(cells*cells),out=new Float32Array(size*size)
@@ -101,7 +101,9 @@ const Gfx=(()=>{
   {name:'fog',haze:[.205,.214,.214],lit:[.262,.272,.272],dark:[.150,.160,.165],disc:[.20,.185,.15],low:.40,thick:.0078,veil:.85,ember:0,sun:0xcfcabf,power:1.0,top:0xb9bfc0,under:0x5c564a,fill:2.25,rain:0,gust:0,wind:.45,storm:0,glint:.22},
   {name:'dusk',haze:[.150,.136,.138],lit:[.205,.172,.168],dark:[.030,.032,.043],disc:[1.15,.27,.045],low:.09,thick:.0027,veil:.09,ember:1,sun:0xff9258,power:3.1,top:0xa0a8ba,under:0x5c483a,fill:2.6,rain:0,gust:0,wind:1.2,storm:0,glint:2.4},
   // Первый снег: поле белое, пашня полосами, дороги и воронки чёрные, у огня снег тает
-  {name:'snow',haze:[.225,.240,.258],lit:[.335,.352,.372],dark:[.118,.132,.154],disc:[.34,.30,.24],low:.42,thick:.0040,veil:.42,ember:0,sun:0xd6dae0,power:1.15,top:0xaebaca,under:0x7e858c,fill:1.75,rain:0,gust:.15,wind:1.25,storm:0,glint:.16,snow:1}
+  {name:'snow',haze:[.225,.240,.258],lit:[.335,.352,.372],dark:[.118,.132,.154],disc:[.34,.30,.24],low:.42,thick:.0040,veil:.42,ember:0,sun:0xd6dae0,power:1.15,top:0xaebaca,under:0x7e858c,fill:1.75,rain:0,gust:.15,wind:1.25,storm:0,glint:.16,snow:1},
+  // Ночь: слабая луна за тучами, по очереди взлетают осветительные ракеты (scene.js, flares), горят фары
+  {name:'night',haze:[.036,.045,.061],lit:[.058,.072,.097],dark:[.009,.012,.018],disc:[.20,.25,.34],low:.42,thick:.0031,veil:.16,ember:0,sun:0x9fb8dc,power:1.75,top:0x8ea6cc,under:0x353a45,fill:1.6,rain:0,gust:0,wind:.8,storm:0,glint:1.6,night:1}
  ]
  const sky={uSun:{value:sunDir.clone()},uHaze:{value:haze.clone()},uLit:{value:new T.Color()},uDark:{value:new T.Color()},uDisc:{value:new T.Color()},uEmber:{value:0},uVeil:{value:.2},uFlash:{value:new T.Vector4(1,0,0,0)},uFar:{value:new T.Vector3(1,0,0)},now:weathers[0]}
  function setWeather(i){
@@ -109,10 +111,34 @@ const Gfx=(()=>{
   for(let [u,k] of [['uHaze','haze'],['uLit','lit'],['uDark','dark'],['uDisc','disc']])sky[u].value.setRGB(...w[k]);sky.uEmber.value=w.ember;sky.uVeil.value=w.veil;sky.uFlash.value.z=sky.uFar.value.z=0;share.wind.value=w.wind;share.rain.value=w.rain;share.snow.value=w.snow||0
   return w
  }
+ // Ночной свет для всех материалов сразу. fogFlare: место ракеты и сила; fogLamp: фара своей машины и сила; fogBeam: куда она светит. fogYard: фонари ближайшей мастерской или маячок летучки и сила; fogTurn: как площадка повёрнута и далеко ли столбы, у маячка куда смотрит луч
+ // three.js копирует настройки шейдера каждому материалу, но массив чисел передаёт по ссылке. Поэтому хватает заготовок, а менять можно в одном месте
+ const night={fogFlare:{value:share.flare},fogLamp:{value:share.lamp},fogBeam:{value:share.beam},fogYard:{value:share.yard},fogTurn:{value:share.turn}}
+ for(let s of [...Object.values(T.ShaderLib).map(s=>s.uniforms),T.UniformsLib.fog])if(s.fogColor)Object.assign(s,night)
+ // Сияние ракеты в дымке: сколько света рассеялось на пути взгляда v длиной d
+ const flareGLSL=`uniform vec4 fogFlare;const vec3 flareC=vec3(1.,.90,.72);
+ vec3 flareHaze(vec3 v,float d){vec3 o=cameraPosition-fogFlare.xyz;float b=dot(o,v),h=sqrt(max(dot(o,o)-b*b,6.));return flareC*fogFlare.w*.62*(atan((d+b)/h)-atan(b/h))/h;}`
+ { // Ракета светит точкой, а не как солнце: рядом ярко, за триста метров темно. Тени от неё считает та же карта, что и солнечные
+  let k='lights_fragment_begin',o='getDirectionalLightInfo( directionalLight, directLight );';if(!T.ShaderChunk[k].includes(o))throw Error('нет '+o)
+  T.ShaderChunk[k]=T.ShaderChunk[k].replace(o,o+`
+  #ifdef USE_FOG
+  if(fogFlare.w>0.){vec3 fl=fogFlare.xyz-cameraPosition-vFogP;float f2=dot(fl,fl);directLight.direction=normalize((viewMatrix*vec4(fl,0.)).xyz);directLight.color*=min(1.8,1.3e4/(f2+3.4e3));}
+  #endif`)+`
+  #if defined(USE_FOG)&&defined(RE_Direct)
+  if(fogLamp.w>0.){vec3 lv=fogLamp.xyz-cameraPosition-vFogP;float l2=dot(lv,lv);vec3 ln=lv*inversesqrt(l2);float co=smoothstep(.74,.97,-dot(ln,fogBeam.xyz));
+   if(co>0.){directLight.direction=normalize((viewMatrix*vec4(ln,0.)).xyz);directLight.color=vec3(1.,.82,.54)*(fogLamp.w*co*co*1500./(l2+130.));directLight.visible=true;RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);}}
+  if(fogFlare.w>0.)reflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(.7)); // иначе крыша под нужным углом горит белым листом
+  if(fogYard.w>0.){vec3 yp=cameraPosition+vFogP-fogYard.xyz,yl=-yp;float yk=1.;
+   if(fogTurn.z>0.){vec2 q=vec2(yp.x*fogTurn.x+yp.z*fogTurn.y,yp.z*fogTurn.x-yp.x*fogTurn.y),n=vec2(q.x<0.?-1.:1.,q.y<0.?-1.:1.)*fogTurn.z-q;yl.xz=vec2(n.x*fogTurn.x-n.y*fogTurn.y,n.x*fogTurn.y+n.y*fogTurn.x);}
+   else yk=.10+pow(max(dot(yp.xz,fogTurn.xy)/max(length(yp.xz),.01),0.),22.)*2.6;
+   float y2=dot(yl,yl),yf=max(0.,1.-y2/1300.);
+   if(yf>0.){directLight.direction=normalize((viewMatrix*vec4(yl,0.)).xyz);directLight.color=(fogTurn.z>0.?vec3(1.,.70,.36)*210./(y2+12.):vec3(1.,.40,.06)*380./(y2+30.))*(yk*yf*yf*fogYard.w);directLight.visible=true;RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);}}
+  #endif`
+ }
  const V=v=>'vec3('+[v.x??v.r,v.y??v.g,v.z??v.b].map(n=>n.toFixed(4)).join()+')'
  T.ShaderChunk.fog_pars_vertex='#ifdef USE_FOG\n varying vec3 vFogP;\n#endif'
  T.ShaderChunk.fog_vertex='#ifdef USE_FOG\n vFogP=transpose(mat3(viewMatrix))*mvPosition.xyz;\n#endif'
- T.ShaderChunk.fog_pars_fragment='#ifdef USE_FOG\n uniform vec3 fogColor;uniform float fogDensity;varying vec3 vFogP;\n#endif'
+ T.ShaderChunk.fog_pars_fragment='#ifdef USE_FOG\n uniform vec3 fogColor;uniform float fogDensity;varying vec3 vFogP;uniform vec4 fogLamp,fogBeam,fogYard,fogTurn;'+flareGLSL+'\n#endif'
  T.ShaderChunk.fog_fragment=`#ifdef USE_FOG
   float fogD=length(vFogP);vec3 fogV=vFogP/max(fogD,.01);
   float fogY=cameraPosition.y+vFogP.y;
@@ -121,6 +147,7 @@ const Gfx=(()=>{
   fogK=clamp(fogK+low*(1.-fogK),0.,1.);
   float fogS=pow(max(dot(fogV,${V(sunDir)}),0.),5.);
   gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor*mix(vec3(1.),mix(vec3(2.03,1.71,1.40),vec3(3.4,1.45,.80),fogE),fogS*.45),fogK);
+  if(fogFlare.w>0.)gl_FragColor.rgb+=flareHaze(fogV,fogD);
  #endif`
 
  // ---------- Единый материал поверхностей ----------
@@ -192,7 +219,7 @@ const Gfx=(()=>{
     #endif
     vWP=(modelMatrix*swp).xyz;
     #ifdef USE_INSTANCING_COLOR
-     ${art?'vColor.rgb*=instanceColor.rgb;':`float pk=floor(instanceColor.r*.5);vSurf=pk*.1;vColor.xyz=vec3(instanceColor.r-2.*pk,instanceColor.gb);`}
+     ${art?'if(abs(vSurf-5.)>.5)vColor.rgb*=instanceColor.rgb;/* кора своего цвета, иначе цвет листвы чернит ствол */':`float pk=floor(instanceColor.r*.5);vSurf=pk*.1;vColor.xyz=vec3(instanceColor.r-2.*pk,instanceColor.gb);`}
     #endif`)
    s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
     precision highp sampler2DArray;
@@ -333,9 +360,9 @@ const Gfx=(()=>{
 
  // ---------- Небо ----------
  function skyMaterial(){
-  return new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{uTime:share.time,uNoise:{value:noise},uSmoke:share.smoke,uSun:sky.uSun,uHaze:sky.uHaze,uLit:sky.uLit,uDark:sky.uDark,uDisc:sky.uDisc,uEmber:sky.uEmber,uVeil:sky.uVeil,uFlash:sky.uFlash,uFar:sky.uFar},
+  return new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{uTime:share.time,uNoise:{value:noise},uSmoke:share.smoke,uSun:sky.uSun,uHaze:sky.uHaze,uLit:sky.uLit,uDark:sky.uDark,uDisc:sky.uDisc,uEmber:sky.uEmber,uVeil:sky.uVeil,uFlash:sky.uFlash,uFar:sky.uFar,...night},
    vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-   fragmentShader:`varying vec3 v;uniform float uTime,uSmoke,uEmber,uVeil;uniform vec3 uSun,uHaze,uLit,uDark,uDisc,uFar;uniform vec4 uFlash;uniform sampler2D uNoise;
+   fragmentShader:`varying vec3 v;uniform float uTime,uSmoke,uEmber,uVeil;uniform vec3 uSun,uHaze,uLit,uDark,uDisc,uFar;uniform vec4 uFlash;uniform sampler2D uNoise;${flareGLSL}
    vec4 nz(vec2 p){p=p*256.-.5;vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(uNoise,(i+f+.5)/256.,-1.);}
    float dens(vec2 p){return nz(p*.5).r*.52+nz(p*1.3+.3).g*.26+nz(p*1.9+.1).b*.13+nz(p*6.3).b*.06+nz(p*17.).b*.03;}
    void main(){vec3 d=normalize(v),S=uSun;float h=max(d.y,0.),sd=max(dot(d,S),0.);
@@ -350,6 +377,8 @@ const Gfx=(()=>{
     vec3 fogc=uHaze*mix(vec3(1.),mix(vec3(2.03,1.71,1.40),vec3(3.4,1.45,.80),uEmber),pow(sd,5.)*.45);
     // Полоса дымки у горизонта выше дальних крыш и крон: иначе они, растворяясь, выходят светлее неба и светятся призраками
     float rise=.045*(1.-uEmber);c=mix(fogc,c,smoothstep(rise-.01,uVeil+rise,d.y));
+    // Ракета освещает брюхо туч над собой и сияет в дымке
+    if(fogFlare.w>0.){float q=max(dot(d,normalize(fogFlare.xyz+vec3(0.,60.,0.)-cameraPosition)),0.);c+=flareC*fogFlare.w*(.012*q*q+.085*pow(q,7.))*(.35+.9*edge)*(1.-.45*t)+flareHaze(d,900.);}
     // Зарница далёкого боя у горизонта
     vec2 dh=normalize(d.xz+vec2(1e-4));if(uFar.z>0.)c+=vec3(1.3,.55,.17)*uFar.z*exp(-h*17.)*pow(max(dot(dh,uFar.xy),0.),70.);
     // Молния: тучи вспыхивают изнутри, иногда виден сам разряд (w — его номер)
@@ -398,13 +427,14 @@ const Gfx=(()=>{
    this.mesh=new T.Mesh(g,new T.ShaderMaterial({transparent:true,depthWrite:false,fog:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
     uniforms:T.UniformsUtils.merge([T.UniformsLib.fog,{map:{value:null},uLamp:{value:new T.Vector4()},uTint:{value:new T.Vector3(1,.36,.08)},uAir:{value:new T.Vector3(1,1,1)}}]),
     // iPos: место и размер; iCol: цвет и непрозрачность; iVar: поворот, свечение, вытянутость, форма (0 клуб, 1 мягкая точка, 2 язык пламени, 3 раскалённый клуб: в красном канале жар, в зелёном цвет дыма, 4 костёр: жар, доля жёлтого, номер)
-    vertexShader:`attribute vec4 iPos,iCol,iVar;uniform vec4 uLamp;uniform vec3 uTint,uAir;varying vec4 vC,vV;varying vec2 vU;varying float vS;${heightGLSL}
+    vertexShader:`attribute vec4 iPos,iCol,iVar;uniform vec4 uLamp;uniform vec3 uTint,uAir;varying vec4 vC,vV;varying vec2 vU;varying float vS;uniform vec4 fogFlare;${heightGLSL}
      #include <fog_pars_vertex>
      void main(){vU=uv;vC=iCol;vV=iVar;vec4 mvPosition=viewMatrix*vec4(iPos.xyz,1.);
      // Вспышка и пожар освещают дым и пыль вокруг себя (uLamp: место и сила)
      // Дым и пыль берут цвет погоды (uAir): в грозу темнее, на закате темнее и теплее
      if(iVar.w>2.5&&iVar.w<3.5)vC.g*=uAir.g;else vC.rgb*=mix(uAir,vec3(1.),iVar.y);
      vec3 dl=iPos.xyz-uLamp.xyz;float lamp=uLamp.w/pow(dot(dl,dl)+1.5,.85);if(iVar.w>2.5&&iVar.w<3.5)vC.b=min(lamp*.15,.5);else vC.rgb*=1.+min(lamp,4.)*(1.-iVar.y)*uTint;
+     if(fogFlare.w>0.){vec3 fl=iPos.xyz-fogFlare.xyz;float k=1.+(1.-iVar.y)*fogFlare.w*min(9.,3.6e4/(dot(fl,fl)+1.5e3));if(iVar.w>2.5&&iVar.w<3.5)vC.g*=k;else vC.rgb*=k;}
      vec2 p=position.xy*vec2(1.,iVar.z);float s=sin(iVar.x),c=cos(iVar.x);
      vec2 o=mat2(c,s,-s,c)*p*iPos.w;mvPosition.xy+=o;gl_Position=projectionMatrix*mvPosition;
      // Насколько этот край клуба выше земли, в долях мягкой полосы. Огню, искрам и комьям это не нужно
@@ -585,5 +615,5 @@ const Gfx=(()=>{
   return out
  }
  setWeather(0)
- return {sunDir,share,surf,noise,gravel,surfaceMaterial,leafMaterial,skyMaterial,environment,Puffs,Post,Kit,profile,loft,rounded,exposure,sky,weathers,setWeather,glsl:V}
+ return {sunDir,share,flareGLSL,night,surf,noise,gravel,surfaceMaterial,leafMaterial,skyMaterial,environment,Puffs,Post,Kit,profile,loft,rounded,exposure,sky,weathers,setWeather,glsl:V}
 })()

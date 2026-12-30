@@ -22,11 +22,11 @@ const zoneGeo=(()=>{
  })
 })()
 const zoneMat=new T.ShaderMaterial({transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
- uniforms:{uTime:Gfx.share.time,uZone:Gfx.share.zone,uNoise:{value:Gfx.noise},uH:{value:heightTex},uSmoke:Gfx.share.smoke,uHaze:Gfx.sky.uHaze,uEmber:Gfx.sky.uEmber,uThick:{value:.0027},uTurn:{value:0}},
+ uniforms:{uTime:Gfx.share.time,uZone:Gfx.share.zone,uNoise:{value:Gfx.noise},uH:{value:heightTex},uSmoke:Gfx.share.smoke,uHaze:Gfx.sky.uHaze,uEmber:Gfx.sky.uEmber,uThick:{value:.0027},uTurn:{value:0},...Gfx.night},
  vertexShader:`uniform vec3 uZone;uniform float uTurn;varying vec3 vW;varying float vH,vL,vD,vA;${heightGLSL}
   void main(){float an=position.x+uTurn;vec2 d=vec2(cos(an),sin(an)),p=uZone.xy+d*(uZone.z+position.z*9.*min(1.,uZone.z/22.));float g=gy(p),h=position.y*position.y*position.y*92.+position.y*18.-1.5;
   p+=d*h*.10+vec2(.10,-.05)*h;vW=vec3(p.x,g+h+modelMatrix[3].y,p.y);vH=h;vL=position.z;vA=an/6.2831853;vec4 m=viewMatrix*vec4(vW,1.);vD=length(m.xyz);gl_Position=projectionMatrix*m;}`,
- fragmentShader:`uniform vec3 uZone,uHaze;uniform float uTime,uSmoke,uThick,uEmber;uniform sampler2D uNoise;varying vec3 vW;varying float vH,vL,vD,vA;${heightGLSL}
+ fragmentShader:`uniform vec3 uZone,uHaze;uniform float uTime,uSmoke,uThick,uEmber;uniform sampler2D uNoise;varying vec3 vW;varying float vH,vL,vD,vA;${heightGLSL}${Gfx.flareGLSL}
   void main(){
   if(vD>1240.)discard;
   // У самой камеры стена прозрачна (свой танк виден всегда), а там, где кольцо загибается за край, тает: иначе у маленького круга резкая кромка
@@ -44,7 +44,7 @@ const zoneMat=new T.ShaderMaterial({transparent:true,side:T.DoubleSide,depthWrit
   vec3 col=mix(vec3(.026,.023,.022),vec3(.078,.079,.082),smoothstep(4.,75.,hg))*bil+vec3(.80,.165,.018)*glow;
   // Туман берёт дым слабее, чем землю: иначе с середины круга границу не видно
   float fk=(1.-exp(-pow(vD*mix(uThick,.0072,uSmoke),1.35)))*mix(.80,1.,uSmoke);vec3 haze=uHaze*mix(vec3(1.),mix(vec3(2.03,1.71,1.40),vec3(3.4,1.45,.80),uEmber),pow(max(dot(normalize(vW-cameraPosition),vec3(-.7100,.4666,.5274)),0.),5.)*.45); // дымка к солнцу светлее, как у всей земли
-  col=mix(col,mix(haze,vec3(.105,.078,.058),uSmoke),fk);
+  col=mix(col,mix(haze,vec3(.105,.078,.058),uSmoke),fk);if(fogFlare.w>0.)col+=flareHaze(normalize(vW-cameraPosition),vD);
   float al=smoke*mix(mix(.50,.90,uSmoke),.94,smoothstep(20.,120.,vD))*(1.-smoothstep(900.,1230.,vD))*smoothstep(5.,17.,uZone.z); // у совсем малого круга дым уже повсюду, столб не нужен
   // Пламя: языки вытянуты вверх и бегут вверх, высота у каждого места своя
   float fl=0.;vec3 fire=vec3(0.);
@@ -66,18 +66,87 @@ const tracerMat=new T.MeshBasicMaterial({color:new T.Color(14,6.5,2),toneMapped:
 const trackMat=new T.MeshLambertMaterial({color:0x2e261b,transparent:true,opacity:.46,depthWrite:false})
 let tracks,trackCursor,trailLast,hiddenCrowns,tracers=[],visualTime=0
 let scene,wall,sun,fill,actors,props,quality=1,focus=0
-// Погоду выбирает номер карты. Учебная карта всегда под дождём. Для проверок: pickSky=1 ставит грозу, 2 туман, 3 закат, 4 снег, 0 дождь
+// Погоду выбирает номер карты. Учебная карта всегда под дождём. Для проверок: pickSky=1 ставит грозу, 2 туман, 3 закат, 4 снег, 5 ночь, 0 дождь
 let pickSky=null
-const rnd=(a,b)=>a+Math.random()*(b-a),skyOf=n=>pickSky??(n===3084?0:[0,1,4,2,3,1,0,3,4,2][(((n*2654435761)>>>0)>>>8)%10])
+const rnd=(a,b)=>a+Math.random()*(b-a),skyOf=n=>pickSky??(n===3084?0:[0,1,4,2,3,5,1,0,3,4,2,5][(((n*2654435761)>>>0)>>>8)%12])
 const bolt={at:-9,next:9,far:0}
 // Гроза: двойная вспышка раз в 8–22 секунды, гром приходит позже. Зарницы далёкого боя зажигает звук канонады
 function lightning(){
  let w=Gfx.sky.now,f=Gfx.sky.uFlash.value,a=visualTime-bolt.at
  if(w.storm&&visualTime>bolt.next){a=0;bolt.at=visualTime;bolt.next=visualTime+rnd(8,22);bolt.far=Math.random();let q=rnd(0,TAU);f.set(cos(q),sin(q),0,bolt.far<.55?rnd(.1,1):0);if(typeof Sound!=='undefined')Sound.thunder?.(q,bolt.far)}
- f.z=a>.9?0:(a<.05?1:a<.12?.22:a<.18?.8:.8*Math.exp(-(a-.18)*6.5))*(1-bolt.far*.55);fill.intensity=w.fill*(1+f.z*1.15)
+ f.z=a>.9?0:(a<.05?1:a<.12?.22:a<.18?.8:.8*Math.exp(-(a-.18)*6.5))*(1-bolt.far*.55);fill.intensity=w.fill*(1+f.z*1.15+Gfx.share.flare[3]*.55)*flares.lift
  let e=visualTime-farGlow.at;Gfx.sky.uFar.value.set(cos(farGlow.dir),sin(farGlow.dir),e<0||e>1.6?0:farGlow.power*max(Math.exp(-e*9),.8*Math.exp(-abs(e-.34)*13),.6*Math.exp(-abs(e-.71)*11)))
 }
 const farGlow={at:-9,dir:0,power:0}
+// Осветительные ракеты: ночью взлетают по очереди, горят на парашюте и медленно опускаются. Пока ракета горит, тени отбрасывает она и они ползут по полю,
+// между ракетами остаётся слабая луна. Свет считает gfx.js (fogFlare)
+const flares=(()=>{
+ const RISE=1.9,BURN=19 // подъём и горение, секунд. Высота у каждой своя: в бою 118 → 34 м, в меню 60 → 24, чтобы огонь стоял в кадре
+ let f=null,next=0,moon=1
+ const level=k=>k<0||k>1?0:min(1,k*BURN/.35)*(1-max(0,k-.90)/.10) // разгорелась сразу, гаснет за две секунды
+ function place(a){ // где ракета через a секунд после пуска
+  let k=(a-RISE)/BURN,h=a<RISE?f.top*sin(a/RISE*PI/2):mix(f.top,f.low,k),t=max(0,a-RISE)
+  return {x:f.x+f.dx*t+sin(t*.9+f.id)*.8,y:f.y+h,z:f.z+f.dz*t+cos(t*.8+f.id)*.8,k}
+ }
+ return {
+  lift:1, // в меню ночь светлее: поверх неё лежит затемнение
+  reset(menu){f=null;moon=1;next=visualTime+(menu?1.2:rnd(2.5,5));Gfx.share.flare.fill(0);Gfx.share.lamp.fill(0)},
+  // Возвращает направление на источник света и его силу
+  update(t,yaw,menu,delta){
+   const w=Gfx.sky.now,out=Gfx.share.flare;if(!w.night){this.lift=1;sun.color.setHex(w.sun);sun.intensity=w.power;return Gfx.sunDir}
+   this.lift=menu?1.5:1
+   if(!f&&visualTime>next){ // впереди и сбоку от взгляда, чтобы тени тянулись к игроку
+    let a=menu?yaw-rnd(.16,.27):yaw+(Math.random()<.5?-1:1)*rnd(.25,.95),d=menu?rnd(125,150):rnd(75,140),p=point(t,a,d),v=menu?.35:1;f={at:visualTime,x:p.x,z:p.z,y:ground(p.x,p.z),dx:v*rnd(.8,2.2),dz:v*rnd(-1.4,.3),top:menu?60:118,low:menu?24:34,id:floor(Math.random()*999)}
+    if(typeof Sound!=='undefined')Sound.flare?.(bearing(t,p),d)
+   }
+   let a=f?visualTime-f.at:0,p=f&&place(a),k=f?level(p.k):0
+   if(f&&p.k>1){f=null;next=visualTime+(menu?rnd(2,4):rnd(4,8));k=0}
+   if(k>0)k*=.90+.06*sin(visualTime*23)+.04*sin(visualTime*51+2)
+   moon=clamp(moon+(f&&a>RISE*.55?-delta/.7:delta/1.6),0,1);out[3]=k;this.p=f?p:null;this.k=k
+   if(k<=0){sun.color.setHex(w.sun);sun.intensity=w.power*moon*this.lift;return Gfx.sunDir}
+   out[0]=p.x;out[1]=p.y;out[2]=p.z;sun.color.setRGB(1,.90,.74);sun.intensity=4.6*k
+   return tmpVector.set(p.x-sun.target.position.x,max(p.y-sun.target.position.y,22),p.z-sun.target.position.z).normalize()
+  },
+  draw(P){
+   if(!f)return
+   let a=visualTime-f.at,p=place(a),k=this.k,far=hypot(p.x-camera.position.x,p.z-camera.position.z),big=clamp(far/90,.8,2.2)
+   if(a<RISE){let v=f.top*PI/2/RISE*cos(a/RISE*PI/2);for(let i=0;i<9;i++){let q=place(max(0,a-i*.05));P.add(q.x,q.y,q.z,.30+i*.10,.30,.29,.28,.34*(1-i/9),i)}P.add(p.x,p.y,p.z,.7*big,20*core(.6),13*core(.6),5*core(.5),1,0,1,1,1);streak(P,p.x,p.y,p.z,0,v,0,3,.10,16,8,2,.9);return}
+   P.add(p.x,p.y,p.z,.62*big*(.85+.15*sin(visualTime*37)),70*core(.25),62*core(.25),46*core(.24),min(1,k*1.2),0,1,1,1);P.add(p.x,p.y,p.z,2.6*big,2.6*core(.45),2.2*core(.45),1.6*core(.45),.30*k,0,1,1,1)
+   for(let i=0,n=quality?26:14,s=quality?.5:.9;i<n;i++){ // дым остаётся там, где ракета горела раньше, поэтому за ней тянется вверх длинный хвост
+    let b=a-RISE-i*s;if(b<0)break;let q=place(a-i*s),r=wob(floor((a-RISE)/s-i)*3.7+f.id),up=i*s
+    P.add(q.x+up*1.1+sin(up*.8+f.id)*.35*i*.3,q.y+up*.5+1.1,q.z-up*.45,.75+i*.30+r*.5,.24,.24,.25,.44*(1-i/n)*min(1,i*.6+.35)*(.3+.7*k),r*6+i*.4,0,.75+r*.6)
+   }
+   for(let i=0;i<7;i++){let w=visualTime*(.8+wob(i+f.id)*.5)+i/7,v=w%1,r=wob(floor(w)*3.3+i),q=wob(floor(w)*5.9+i*2);P.add(p.x+(r-.5)*6*v,p.y-v*v*20-v*2,p.z+(q-.5)*6*v,.15*big,22*core(.5),10*core(.5),2.6*core(.5),(1-v)*k,0,1,1.6,1)} // капают горящие капли
+  }}
+})()
+// Фонари на столбах мастерских и крутящиеся маячки на крышах летучек. Погас, значит точка пока пуста. Ночью ближайшая площадка ещё и освещает всё вокруг
+function lanterns(P,s,t){
+ let night=Gfx.sky.now.night,yard=Gfx.share.yard,turn=Gfx.share.turn,near=75;yard[3]=0
+ for(let p of s.world.sites){
+  if(p.kind!=='shop'&&p.kind!=='repair'||p.ready>s.time)continue
+  let g=props.get(p);if(!g||!g.visible)continue
+  let o=g.position,c=cos(p.yaw||0),n=sin(p.yaw||0),at=(x,y,z)=>[o.x+x*c-z*n,o.y+y,o.z+x*n+z*c],d=dist(t,p),shop=p.kind==='shop',far=hypot(o.x-camera.position.x,o.z-camera.position.z),big=clamp(far/60,1,3),a=visualTime*4.3+p.id*1.7,bx=sin(a),bz=-cos(a)
+  if(shop)for(let i of [-10,10])for(let j of [-10,10]){let q=at(i,3.24,j);P.add(...q,.42*big,26*core(.4),17*core(.36),8*core(.3),night?1:.5,0,1,1,1);if(night)P.add(...q,2.6*big,2.0*core(.5),1.25*core(.5),.5*core(.5),.26,0,1,1,1)}
+  else{let q=at(3,3.02,-1.5),x=camera.position.x-q[0],z=camera.position.z-q[2],l=hypot(x,z)||1,f=max(0,(x*bx+z*bz)/l)**14;P.add(...q,.34*big,9*core(.5),3.2*core(.4),.4,night?.8:.5,0,1,1,1);if(f>.02){P.add(...q,(.5+.9*f)*big,34*core(.4),14*core(.3),2*core(.3),f,0,1,1,1);if(night)P.add(...q,(2+5*f)*big,2.2*core(.5),.85*core(.5),.12,.42*f,0,1,1,1)}}
+  if(night&&d<near){near=d;let q=shop?at(0,3.24,0):at(3,3.02,-1.5);yard.set([q[0],q[1],q[2],smooth(d,75,50)]);turn.set(shop?[c,n,10,0]:[bx,bz,0,0])}
+ }
+}
+// Фары: светят ночью. Луч из мягких пятен виден в дымке, у встречной машины слепит. Землю и стены освещает только фара своей машины
+const LAMPS=[[1.32,1.84,-2.60],[1.32,1.73,-2.78],[1.32,1.67,-2.78]] // art/tank.py, lamp
+function headlights(P,s,t,menu){
+ let own=Gfx.share.lamp;own[3]=0;if(!Gfx.sky.now.night)return
+ for(let [u,m] of actors){
+  if(!m.g.visible)continue
+  let mine=menu||u===t,[x,y,z]=LAMPS[u.era]||LAMPS[0];m.body.updateWorldMatrix(true,false);let M=m.body.matrixWorld,d=tmpVector.set(0,-.075,-1).transformDirection(M),dx=d.x,dy=d.y,dz=d.z
+  for(let k of [-1,1]){
+   let q=new T.Vector3(k*x,y,z).applyMatrix4(M),cx=camera.position.x-q.x,cy=camera.position.y-q.y,cz=camera.position.z-q.z,l=hypot(cx,cy,cz),face=(cx*dx+cy*dy+cz*dz)/l,glare=smooth(face,-.05,.9)
+   for(let i=0,n=quality?16:9,e=16/n;i<n;i++){let j=i*e,g=.25+j*(.30+j*.062);P.add(q.x+dx*g,q.y+dy*g,q.z+dz*g,.42+g*.30,1.,.80,.50,(mine&&!menu?.055:.075)*e/(1+j*.22)*(1-i/n)*(quality?1:.4),0,1,1,1)}
+   if(glare>0){P.add(q.x+dx*.1,q.y,q.z+dz*.1,.34+glare*.5,30*core(.4),24*core(.38),14*core(.34),glare,0,1,1,1);P.add(q.x+dx*.2,q.y,q.z+dz*.2,(1.6+3*glare)*clamp(l/26,.5,2.4),1.,.80,.50,(quality?.34:.13)*glare*glare,0,1,1,1)}
+  }
+  if(mine){let q=new T.Vector3(0,y+.1,z-.2).applyMatrix4(M);own.set([q.x,q.y,q.z,menu?.8:1]);Gfx.share.beam.set([dx,dy,dz,0])}
+ }
+}
+const smooth=(v,a,b)=>{let k=clamp((v-a)/(b-a),0,1);return k*k*(3-2*k)}
 function disposeScene(){
  if(!scene)return
  sun.shadow.dispose()
@@ -89,7 +158,7 @@ function disposeScene(){
 function initScene(s){
  disposeScene()
  scene=new T.Scene()
- let kind=skyOf(s.seed),w=Gfx.setWeather(kind),air=(w.haze[0]+w.haze[1]+w.haze[2])/3;puffs.mesh.material.uniforms.uAir.value.set(...w.haze.map(v=>v/air*(.40+.60*air/.243)));Gfx.share.smoke.value=0;bolt.at=-9;bolt.next=visualTime+rnd(5,14)
+ let kind=skyOf(s.seed),w=Gfx.setWeather(kind),air=(w.haze[0]+w.haze[1]+w.haze[2])/3;puffs.mesh.material.uniforms.uAir.value.set(...w.haze.map(v=>v/air*(w.night?.20:.40+.60*air/.243)));flares.reset(mode!=='play');Gfx.share.smoke.value=0;bolt.at=-9;bolt.next=visualTime+rnd(5,14)
  scene.fog=new T.FogExp2(0,w.thick+w.ember);scene.fog.color.copy(Gfx.sky.uHaze.value);scene.environment=airs[kind]??=Gfx.environment(renderer)
  fill=new T.HemisphereLight(w.top,w.under,w.fill);scene.add(fill);zoneMat.uniforms.uThick.value=w.thick;glintNow()
  sun=new T.DirectionalLight(w.sun,w.power);scene.add(sun,sun.target);rain.material.uniforms.uGust.value=w.gust;trackMat.color.setHex(w.snow?0x2b2a2b:0x2e261b);trackMat.opacity=w.snow?.62:.46
@@ -210,7 +279,7 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  camera.setViewOffset(innerWidth,innerHeight,menu?-innerWidth*.188:0,0,innerWidth,innerHeight);camera.lookAt(t.x+x*focusDist,targetY,t.z+z*focusDist);camera.updateProjectionMatrix();camera.updateMatrixWorld()
  Gfx.share.now.value=s.time;Gfx.share.px.value=2*Math.tan(camera.fov*PI/360)/max(1,renderer.domElement.height)
  skyDome.position.copy(camera.position)
- sun.target.position.set(round((t.x+x*(zoom?0:22))/2)*2,base,round((t.z+z*(zoom?0:22))/2)*2);sun.position.copy(sun.target.position).add(tmpVector.copy(Gfx.sunDir).multiplyScalar(165))
+ sun.target.position.set(round((t.x+x*(zoom?0:22))/2)*2,base,round((t.z+z*(zoom?0:22))/2)*2);sun.position.copy(sun.target.position).add(tmpVector.copy(flares.update(t,yaw,menu,delta)).multiplyScalar(165))
  wall.visible=!menu;wall.position.set(0,0,0);Gfx.share.zone.value.set(s.zone.x,s.zone.z,menu?1e5:max(.1,s.zone.r))
  zoneMat.uniforms.uTurn.value=(round(atan2(camera.position.z-s.zone.z,camera.position.x-s.zone.x)/TAU*FRONT)/FRONT+.5)*TAU
  { // за огнём дым со всех сторон: туман гуще и темнее, неба почти не видно. То же самое, когда круг вот-вот сомкнётся
@@ -268,7 +337,7 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
   let m=props.get(p);m.visible=true;m.userData.toss?.update(s.time-p.at);m.userData.detail?.(farness(d2(p,t),zoom,34,95))
  }
  airlift.update(s,t,menu,delta);serviceRing.update(s,t,yaw,menu,delta)
- effects(s,t,contacts);updateGrass(camera,t,contacts)
+ effects(s,t,contacts,menu);updateGrass(camera,t,contacts)
  let hurt=menu?0:clamp(1-(s.time-t.hurt)*1.6,0,.75)
  renderer.info.reset();let undo=cold&&warmUp()
  if(quality)post.render(scene,camera,hurt,visualTime)
@@ -381,7 +450,7 @@ function tossFire(P,age,o,x,y,z,id){
  return age<4?.62*e*(1+.18*sin(visualTime*31)):0
 }
 const k2=(i,v)=>i*1.7+v*1.2
-function effects(s,t,contacts){
+function effects(s,t,contacts,menu){
  let P=puffs,light=0,lp=null;P.begin();viewRight.setFromMatrixColumn(camera.matrixWorld,0);viewUp.setFromMatrixColumn(camera.matrixWorld,1)
  let see=u=>u===t||contacts.includes(u)
  for(let f of s.fx){
@@ -396,7 +465,7 @@ function effects(s,t,contacts){
   }else if(f.type==='hit'||f.type==='spark'||f.type==='dust'||f.type==='upgrade')strikes.take(s,f,t) // рисует strikes, дольше самого события
   else for(let i=0;i<6;i++){let r=wob(id+i),a=r*TAU;P.add(f.x+cos(a)*k*1.7,f.y+k*(1.5+r*2),f.z+sin(a)*k*1.7,.9+k*3.2,.40,.31,.20,(1-k)*.62,r*6+k)}
  }
- crash.draw(s,t,P);airlift.draw(P,s)
+ crash.draw(s,t,P);airlift.draw(P,s);flares.draw(P);headlights(P,s,t,menu);lanterns(P,s,t)
  {let e=strikes.draw(s,t,P);if(e&&(!lp||e[0]*e[1][3]>light*lp[3])){light=e[0];lp=e[1]}}
  // Щепки, солома и пыль от того, что смяли гусеницы или снесло взрывом
  for(let o of s.world.crunch){
@@ -438,7 +507,7 @@ function effects(s,t,contacts){
   for(let k=0,n=quality?11:7;k<n;k++){let c=visualTime*.21+k/n,v=c%1,r=wob(floor(c)*3.1+k*7+x);P.add(x+v*v*7+(r-.5)*(.6+v*2.2),y+3.1+v*14.5,z-v*v*3.4+(wob(k*5+floor(c)+z)-.5)*(.6+v*2),2.3+v*(5.0+r*2.2),clamp(.46-v*2.3,0,1)*max(0,1-age/30),.020+r*.012,0,min(1,1.25*h)*(1-v*v)*(1-v*.25)*min(1,v*11),k*2+r*3+v*1.3,0,1,3)}
   if(g.userData.toss&&s.time-p.at<6){let e=tossFire(P,s.time-p.at,g.userData.toss,x,y,z,x*3.1+z*7.7);if(e*900>light*(lp?lp[3]:0)){light=e;lp=[x,y+4.4,z,900]}}
   if(age<30){let e=1-age/30,burst=Math.exp(-age*.75),ex=camera.position.x-x,ez=camera.position.z-z,l=max(1,hypot(ex,ez)),near=min(3.2,l*.3)*burst/l;flame(P,x+ex*near,y+1.65-.25*burst,z+ez*near,2.25*(.40+e*.60)*(1+.65*burst),min(1,e*1.6)*clamp((age-.12)*6,0,1),x*3.1+z); // первые секунды пламя пробивается сквозь клуб взрыва
-   if(!light&&d2(p,t)<3600){light=.10*e*(1+.25*sin(visualTime*17));lp=[x,y+3.2,z,900]}}
+   if(!light&&d2(p,t)<(Gfx.sky.now.night?8100:3600)){light=(Gfx.sky.now.night?.26:.10)*e*(1+.25*sin(visualTime*17));lp=[x,y+3.2,z,900]}}
  }
  if(quality)horizonSmoke(P,1-Gfx.share.smoke.value) // из-за кромки пожара дальних дымов не видно
  {let e=frontSparks(P,s);if(e&&e[0]>light){light=e[0];lp=e[1]}}
