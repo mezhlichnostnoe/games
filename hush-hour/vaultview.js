@@ -1,10 +1,10 @@
 // Банк на экране: круглая дверь хранилища поворачивается на петле, фиолетовые завесы светятся и гаснут. Правила в vault.js.
 (function () {
   'use strict';
-  const T = window.THREE, PI = Math.PI, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), HINGE = [-1.05, 0.239], SWING = 2.72;
+  const T = window.THREE, PI = Math.PI, clamp = (v, a, b) => (v < a ? a : v > b ? b : v), { LEAF, angle } = window.Vault;
   function door(V, L) {
     const RR = window.Rich; if (!L.i) V.gates = []; if (!RR.has('bvring')) return; for (const d of V.plan.doors) if (d.round && V.plan.regOf(d.x) === L.i) {
-      const g = new T.Group(), ring = new T.Mesh(RR.geo('bvring'), RR.mat()), arm = new T.Group(), leaf = new T.Mesh(RR.geo('bvleaf'), RR.mat({ HOT: 1 })); for (const m of [ring, leaf]) { m.castShadow = m.receiveShadow = true; } g.position.set(d.x, 0, d.z); arm.position.set(HINGE[0], 0, HINGE[1]); arm.add(leaf); g.add(ring, arm); V.into.add(g); V.gates.push({ d, L, g, arm, leaf, k: 0, said: false });
+      const g = new T.Group(), ring = new T.Mesh(RR.geo('bvring'), RR.mat()), arm = new T.Group(), leaf = new T.Mesh(RR.geo('bvleaf'), RR.mat({ HOT: 1 })); for (const m of [ring, leaf]) { m.castShadow = m.receiveShadow = true; } g.position.set(d.x, 0, d.z); arm.position.set(LEAF.x, 0, LEAF.z); arm.add(leaf); g.add(ring, arm); V.into.add(g); V.gates.push({ d, L, g, arm, leaf, k: 0, said: false });
     }
   }
   const VEIL = { transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.AdditiveBlending,
@@ -30,7 +30,7 @@
       for (const m of [D.sheet, D.mark]) { m.visible = seen && (pow || D.k > 0.01); const u = m.material.uniforms; u.k.value = D.k; u.warn.value = pow ? q.rise : 0; u.hot.value = D.hot; u.near.value = near; if (q.T) { u.a.value.x = q.x0; u.a.value.z = q.z0; u.b.value.x = q.x1; u.b.value.z = q.z1; } } for (const [i, h] of D.heads.entries()) h.position.set(i ? q.x1 : q.x0, 0, i ? q.z1 : q.z0);
     }
     for (const G of V.gates || []) {
-      const d = s.plan.doors.find(o => o.id === G.d.id); if (!d) continue; const k = clamp(d.open || 0, 0, 1), u = k * k * (3 - 2 * k); G.arm.rotation.y = -SWING * u; G.g.position.x = d.x + (k > 0 && k < 0.16 ? Math.sin(V.t * 70) * 0.006 : 0);
+      const d = s.plan.doors.find(o => o.id === G.d.id); if (!d) continue; const k = clamp(d.open || 0, 0, 1); G.arm.rotation.y = -angle(k); G.g.position.x = d.x + (k > 0 && k < 0.16 ? Math.sin(V.t * 70) * 0.006 : 0);
       const act = p.act && ['crack', 'vault'].includes(p.act.goal.kind); G.leaf.material.userData.u.uHot.value += ((V.vaultHot && !s.vault.open ? 0.1 + 0.06 * Math.sin(V.t * 5) : 0) - G.leaf.material.userData.u.uHot.value) * e(9); if (act && Math.random() < dt * 5) V.burst(d.x + (Math.random() - 0.5), 1.04 + (Math.random() - 0.5), d.z + 0.5, 1, 0xffe08a, 0.6, 0.02, 0.8, 0.4);
       if (k > 0.1 && k < 0.9 && Math.random() < dt * 22) V.burst(d.x + (Math.random() - 0.5) * 1.6, 0.4 + Math.random() * 1.3, d.z - 0.3, 1, 0xffc94a, 0.9, 0.035, 1.2, 0.9); // золотой свет из щели
     }

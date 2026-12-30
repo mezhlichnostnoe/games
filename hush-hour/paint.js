@@ -76,7 +76,7 @@
     float melt(vec2 p, vec2 c, float t) { float k = min(1., distance(p, c) / 24.) * .9 + vn(p * 1.1) * .07 + vn(p * 4.) * .03 - t * 1.1 + .05; if (k < 0.) discard; return smoothstep(.035, .0, k) * step(.001, t) * .35; }`;
   const HEAD = `
     #ifdef CABIN // крыши у фургона во дворе не видно: лампа с балкой висели бы в воздухе
-      { vec3 q = vW - vec3(13., 0., 23.8); if (abs(q.x) < 2.7 && (q.z > -.5 && q.z < .9 && q.y > 1.5 || q.z > -.82 && q.z < .9 && q.y > 2.4) && q.x > -.8) discard; }
+      { vec3 q = vW - vec3(13., 0., 23.8); if (abs(q.x) < 2.7 && (q.z > -.5 && q.z < .9 && q.y > 1.5 || q.z > -.82 && q.z < 1.1 && q.y > 2.4) && q.x > -.8) discard; }
     #endif
     #if defined(WALL) || defined(CUT) || defined(PANEL) || defined(IVY)
       float raise = vExt.z < 0. ? 0. : smoothstep(.05, .8, uMe.z - vExt.z) * uIn;
