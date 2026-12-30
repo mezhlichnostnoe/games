@@ -25,8 +25,8 @@ function pin(s, t, p) {
 }
 
 function siteLabel(p) {
-  if (p.kind==='shop') return 'Мастерская · '+p.name
-  return siteName[p.kind] || 'Отметка'
+  if (p.kind==='shop') return L.workshopLabel+p.name
+  return siteName[p.kind] || L.pin
 }
 function automaticRoute(s,t,p) {
   if (!autoPath || autoPath.p!==p || autoPath.until<=s.time || autoPath.count!==s.count) {
@@ -41,7 +41,20 @@ function automaticRoute(s,t,p) {
 }
 
 function guide(s, t) {
-  if (!waypoint) return null
+  if(!waypoint){
+    // Prefer the first upgrade over a third pickup, respecting explicit pins.
+    if(t.era||t.parts<2||s.offer)return null
+    let best=null,distance=Infinity
+    for(const shop of s.world.sites){
+      if(shop.kind!=='shop'||!siteAvailable(t,shop,s.time))continue
+      let d=dist(t,shop)
+      if(d>=distance||d>440||dist(shop,s.zone)>s.zone.r)continue
+      if(s.zone.closing&&s.zone.until<d/max(8,t.top*.64)+5&&dist(shop,s.zone.next)>s.zone.next.r)continue
+      best=shop
+      distance=d
+    }
+    return best?{p:best,name:siteLabel(best),next:automaticRoute(s,t,best),c:siteColor(best)}:null
+  }
   let p = waypoint,
     d = dist(t, p)
   if (d < (p.r || 10) || p.ready > s.time) {
@@ -91,35 +104,13 @@ function planner(s, t) {
   let contacts = s.tanks.filter(u => visible(s, t, u))
   ctx.clearRect(0, 0, W, H)
   mapView(s, t, yaw, contacts, true)
-  let b = mapBounds,
-    x = b.ox + b.size + 20,
-    y = b.oy + 38
-  let left=max(66,b.ox/2),top=touchMode?31:46
-  tag(ceil(t.hp)+' / '+t.cap,left,top,t.hp<t.cap*.35?red:mint,14)
-  tag((s.zone.closing?'Сжатие ':'Круг ')+stamp(ceil(s.zone.until)),left,top+29,ice,13)
-  if (dist(t,s.zone)>s.zone.r) tag('ВНЕ ЗОНЫ',left,top+58,red,13)
-  if (b.size<525) {
-    if (!mapHover) tag('◆ Деталь    □ Склад    + Ремонт    ⌂ Смена машины',W/2,H-14,white,12)
-    if (W-x>126) villages.forEach((v,i)=>textAt((i+1)+'  '+v.name,x,b.oy+70+23*i,12,ice))
-  } else if (x + 165 < W && !touchMode) {
-    textAt('МАРШРУТ', x, y, 15, gold)
-    for (let [i, k] of ['wreck', 'depot', 'repair', 'shop'].entries()) {
-      siteIcon({
-        kind: k
-      }, x + 10, y + 36 + i * 33, 1.05)
-      textAt(k === 'wreck' ? 'Детали и трофеи' : siteName[k], x + 25, y + 40 + i * 33, 13)
-    }
-    textAt('Белый пунктир', x, y + 193, 13)
-    textAt('Следующий круг', x, y + 212, 13, ice)
-    textAt('ПКМ  Убрать метку', x, y + 255, 13)
-    textAt('M  Вернуться', x, y + 279, 13)
-  }
+  mapNotes(s, t)
   if (mapHover) {
     let p = mapHover,
       title = siteLabel(p)
-    let label = title + '  ·  ' + round(dist(t, p)) + ' м'
+    let label = title + '  ·  ' + round(dist(t, p)) + L.meters
     if (p.kind) label += '    /    ' + siteHint(t, p, s.time)
-    if (dist(p, s.zone.next) > s.zone.next.r) label += '   /   Вне следующего круга'
+    if (dist(p, s.zone.next) > s.zone.next.r) label += L.outsideNext
     tag(label, W / 2, H - 17, white, 13)
   }
 }

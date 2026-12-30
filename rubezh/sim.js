@@ -1,6 +1,6 @@
 'use strict'
-const frames = [{
-  name: 'Барсук',
+const frames = localized(()=>[{
+  name: L.badger,
   hp: 216,
   gun: 76,
   pen: 92,
@@ -11,7 +11,7 @@ const frames = [{
   turn: 1.08,
   slew: 1.48
 }, {
-  name: 'Секач',
+  name: L.boar,
   hp: 288,
   gun: 100,
   pen: 102,
@@ -22,7 +22,7 @@ const frames = [{
   turn: 1.14,
   slew: 1.58
 }, {
-  name: 'Носорог',
+  name: L.rhino,
   hp: 303,
   gun: 125,
   pen: 110,
@@ -32,48 +32,48 @@ const frames = [{
   armor: [92, 58, 40],
   turn: 1.01,
   slew: 1.77
-}]
-const modulesList = [
-  ['Ствол', '+8,5% урона · +8 пробития', 'ОГН'],
-  ['Бронелисты', '+18 прочности · +6 лобовой брони', 'БРН'],
-  ['Двигатель', '+12% скорости и разгона', 'ДВГ'],
-  ['Приводы', '−10% времени зарядки', 'ЗАР'],
-  ['Оптика', '+27 м обзора · меньше разброс', 'ОПТ'],
-  ['Гусеницы', '+16% поворота · быстрее ремонт', 'ХОД']
-]
-const siteName = {
-  wreck: 'Брошенная машина',
-  depot: 'Склад запчастей',
-  repair: 'Ремонтный пост',
-  shop: 'Мастерская',
-  scrap: 'Трофей'
-}
-const callsigns = 'Барс Иней Вектор Грач Шмель Зенит Пилот Атлас Ворон Кедр Оникс Сокол Дым Марс Маяк Буря'.split(' ')
-const styles = [{
-  name: 'Стрелок',
+}])
+const modulesList = localized(()=>[
+  [L.gun, L.gunDesc, L.gunCode],
+  [L.plates, L.platesDesc, L.platesCode],
+  [L.engine, L.engineDesc, L.engineCode],
+  [L.drives, L.drivesDesc, L.drivesCode],
+  [L.optics, L.opticsDesc, L.opticsCode],
+  [L.tracks, L.tracksDesc, L.tracksCode]
+])
+const siteName = localized(()=>({
+  wreck: L.abandoned,
+  depot: L.depot,
+  repair: L.repairPost,
+  shop: L.workshop,
+  scrap: L.salvage
+}))
+const callsigns = localized(()=>L.callsigns.split(' '))
+const styles = localized(()=>[{
+  name: L.sniper,
   wants: [4, 0, 3],
   range: 155,
   greed: .75,
   risk: .65
 }, {
-  name: 'Штурмовик',
+  name: L.assault,
   wants: [1, 3, 0],
   range: 53,
   greed: .48,
   risk: 1.15
 }, {
-  name: 'Механик',
+  name: L.mechanic,
   wants: [1, 2, 0],
   range: 100,
   greed: 1.22,
   risk: .91
 }, {
-  name: 'Фланкер',
+  name: L.flanker,
   wants: [2, 0, 3],
   range: 87,
   greed: 1,
   risk: 1
-}]
+}])
 
 function stats(t) {
   let f = frames[t.era],
@@ -117,7 +117,7 @@ function tankState(p, i, R) {
     service: null,
     progress: 0,
     parts: 0,
-    kills: 0,
+    kills: 0, assists: 0,
     hits: 0,
     penetrations: 0,
     guarded: 0,
@@ -127,6 +127,10 @@ function tankState(p, i, R) {
     rearHits: 0,
     tookZone: 0,
     fired: 0,
+    charge: 0,
+    chargeTime: 0,
+    lastPower: 0,
+    triggerLocked: false,
     dealt: 0,
     loss: null,
     ai: {
@@ -146,7 +150,7 @@ function tankState(p, i, R) {
       escape: 0,
       drift: 0,
       nextFire: 0,
-      task: 'Марш',
+      task: L.march,
       lastSeen: -30
     }
   }
@@ -154,7 +158,7 @@ function tankState(p, i, R) {
   t.hp = t.cap;
   return t
 }
-const difficultyNames = ['Обучение', 'Стандарт', 'Ветераны']
+const difficultyNames = localized(()=>[L.training, L.standard, L.veterans])
 
 function skillMode(s, level) {
   s.level = level
@@ -271,10 +275,10 @@ function tell(s, t, msg, kind = 'info', seconds = 2.8) {
   s.notices.length = min(5, s.notices.length)
 }
 
-function effect(s, type, p, y, life = .5) {
+function effect(s, type, p, y, life = .5, power=0) {
   if (!s.human && !s.demo) return
   s.fx.push({
-    type,
+    type, power,
     dx:p.dx, dz:p.dz, material:p.material,
     x: p.x,
     z: p.z,
@@ -293,7 +297,7 @@ function repair(s, t) {
   t.track = t.engine = t.breech = 0;
   t.hp = min(t.cap, t.hp + 54)
   s.metrics.kits++;
-  tell(s, t, 'Ремкомплект использован', 'good')
+  tell(s, t, L.kitUsed, 'good')
 }
 
 function smoke(s, t) {
@@ -307,7 +311,7 @@ function smoke(s, t) {
     r: 13
   })
   s.metrics.smoke++;
-  tell(s, t, 'Дымовая завеса • 9 с')
+  tell(s, t, L.smoke9)
 }
 
 function siteAvailable(t, p, now) {
@@ -323,15 +327,15 @@ function siteDuration(p) {
 }
 
 function siteHint(t, p, now) {
-  if (p.ready > now) return p.ready === Infinity ? 'Разобрано' : 'Через ' + ceil(p.ready - now) + ' с'
-  if (p.kind === 'shop') return t.lastShop === p.id ? 'Нужна другая мастерская' : t.era === 2 ? 'Максимальная эпоха' :
-    frames[t.era + 1].name + '  •  ' + t.parts + '/' + (t.era ? 5 : 2) + ' деталей'
-  if (p.kind === 'repair') return siteAvailable(t,p,now) ? 'Ремонт • дым • боезапас' : 'Запасы полны'
-  return stock(p).map(slotName).join(' / ') || 'Запасной комплект'
+  if (p.ready > now) return p.ready === Infinity ? L.taken : L.readyIn + ceil(p.ready - now) + L.seconds
+  if (p.kind === 'shop') return t.lastShop === p.id ? L.needOther : t.era === 2 ? L.maxEra :
+    frames[t.era + 1].name + '  •  ' + t.parts + '/' + (t.era ? 5 : 2) + L.partsLower
+  if (p.kind === 'repair') return siteAvailable(t,p,now) ? L.supplies : L.fullyStocked
+  return stock(p).map(slotName).join(' / ') || L.spares
 }
 
 function slotName(k) {
-  return k === 6 ? 'Ремкомплект' : modulesList[k][0]
+  return k === 6 ? L.repairKit : modulesList[k][0]
 }
 
 function donor(t, by) {
@@ -387,7 +391,7 @@ function fit(s, t, k) {
   }
   t.parts++;
   s.metrics.parts++
-  tell(s, t, k === 6 ? 'Запасы пополнены' : modulesList[k][0] + ' • ур. ' + t.m[k], 'good')
+  tell(s, t, k === 6 ? L.restocked : modulesList[k][0] + L.lvl + t.m[k], 'good')
   if (t.id === 0 && s.human) s.offer = null
 }
 
@@ -427,9 +431,9 @@ function serviceInfo(s,t) {
   let gap=dist(t,p)-p.r, wait=1.5-(s.time-t.hurt)
   let ready=siteAvailable(t,p,s.time)
   let progress=t.service===p?t.progress:0
-  let status=!ready ? '' : gap>=0 ? 'Ещё '+max(1,ceil(gap))+' м до границы' :
-    abs(t.v)>3 ? 'Тормозите' : wait>0 ? 'Под огнём · '+wait.toFixed(1)+' с' :
-    'До готовности '+max(0,siteDuration(p)-progress).toFixed(1)+' с'
+  let status=!ready ? '' : gap>=0 ? L.another+max(1,ceil(gap))+L.toEdge :
+    abs(t.v)>3 ? L.brake : wait>0 ? L.underFire+wait.toFixed(1)+L.seconds :
+    L.workLeft+max(0,siteDuration(p)-progress).toFixed(1)+L.seconds
   return {p,status,gap,ready,portion:progress/siteDuration(p)}
 }
 
@@ -458,7 +462,7 @@ function service(s,t,dt) {
     t.breech = t.engine = t.track = 0
     p.ready = s.time + 7;
     s.metrics.upgrades++
-    tell(s, t, 'Машина заменена • ' + frames[t.era].name, 'good', 4)
+    tell(s, t, L.newVehicle + frames[t.era].name, 'good', 4)
     effect(s, 'upgrade', t, ground(t.x, t.z) + 3)
   } else if (p.kind === 'repair') {
     t.hp = min(t.cap, t.hp + 134);
@@ -467,12 +471,12 @@ function service(s,t,dt) {
     t.special = 4;
     t.breech = t.track = t.engine = 0
     p.ready = s.time + 32;
-    tell(s, t, 'Ремонт завершён', 'good')
+    tell(s, t, L.repaired, 'good')
   } else {
     p.ready = p.kind === 'depot' ? s.time + 65 : Infinity
     if (p.kind === 'scrap' && t.ai.raid === p.id && p.killer !== t.id) {
       s.metrics.steals++
-      if (p.killer===0 && visible(s,s.tanks[0],t)) tell(s,s.tanks[0],t.name+' забрал ваш трофей')
+      if (p.killer===0 && visible(s,s.tanks[0],t)) tell(s,s.tanks[0],t.name+L.stole)
     }
     let choices = options(t, p)
     if (s.human && t.id === 0) {
@@ -501,9 +505,18 @@ function destroy(s, t, by) {
   t.loss = {
     rank: s.count--,
     at: s.time,
-    by: by ? by.name : 'Зона'
+    by: by ? by.name : L.zone
   }
   if (by) by.kills++
+  for(const id of t.contributors||[]){
+    const helper=s.tanks[id]
+    if(!helper||helper===by||helper===t||helper.hp<=0)continue
+    helper.assists++
+    if(s.human&&id===0){
+      s.feed.unshift({type:'assist',name:t.name,at:s.time,by:L.assist,who:t.name})
+      tell(s,helper,L.assist+' · '+t.name,'good')
+    }
+  }
   let gear = donor(t, by)
   let wreck=settleWreck(s,t)
   wreckCover(s.world, wreck)
@@ -520,7 +533,7 @@ function destroy(s, t, by) {
   })
   s.feed.unshift({
     at: s.time,
-    by: by ? by.name : 'Зона',
+    by: by ? by.name : L.zone,
     who: t.name,
     victim: t.id,
     killer: by?.id
@@ -545,6 +558,7 @@ function drive(s, t, throttle, turn, dt) {
     dz = -cos(t.yaw),
     ahead = ground(t.x + dx * 4, t.z + dz * 4) - ground(t.x, t.z)
   let goal = throttle * t.top * (road ? 1.12 : 1) * factor * clamp(1 - ahead * .1 * Math.sign(throttle), .74, 1.12)
+  if(t.charge>0)goal=clamp(goal,-.4*t.top,.4*t.top)
   let rate = (abs(goal) < abs(t.v) || goal * t.v < 0 ? 17 : 8.8) * (1 + t.m[2] * .12)
   t.v += clamp(goal - t.v, -dt * rate, dt * rate)
   let x = t.x + dx * t.v * dt,
@@ -567,10 +581,46 @@ function drive(s, t, throttle, turn, dt) {
   t.vz = (t.z - oldZ) / dt
 }
 
+function clearCharge(t){
+  t.charge=t.chargeTime=0
+}
+function abortCharge(t){
+  clearCharge(t)
+  t.rearm=.4
+  t.triggerLocked=true
+}
+function trigger(s,t,c,dt){
+  if(t.rearm>0){
+    t.rearm=max(0,t.rearm-dt)
+    t.triggerLocked=!!c.hold
+    if(t.rearm>1e-8)return false
+  }
+  const locked=t.triggerLocked
+  if(!c.hold)t.triggerLocked=false
+  if(locked||t.cd>0||s.time<=8){clearCharge(t);return false}
+  if(c.hold){
+    t.chargeTime+=dt
+    t.charge=clamp((t.chargeTime-.2)/1.1,0,1)
+    if(t.chargeTime<3-1e-8)return false
+    t.triggerLocked=true
+    return true
+  }
+  if(c.fire||(!c.auto&&t.chargeTime>0))return true
+  clearCharge(t)
+  return false
+}
 function step(s, input = {}) {
   if (s.finished) return
   let dt = rules.step
   s.time += dt;
+  if(s.human&&s.seed===3084&&s.openingUntil==null){
+    const me=s.tanks[0]
+    const contact=s.tanks.find(u=>visible(s,me,u))
+    if(contact){
+      s.openingUntil=s.time+6
+      s.openingContact={id:contact.id,distance:dist(me,contact),at:s.time}
+    }
+  }
   updateZone(s)
   for (let list of [s.fx, s.clouds]) {
     for (let i = list.length - 1; i >= 0; i--)
@@ -594,24 +644,26 @@ function step(s, input = {}) {
     let c = t.id === 0 && s.human ? input : pilot(s, t, dt)
     if (c.height) {
       t.aimHeight = (t.aimHeight + 1) % 3
-      tell(s, t, 'Точка прицеливания • ' + ['корпус', 'башня', 'ходовая'][t.aimHeight])
+      tell(s, t, L.aimAt + [L.hullLower, L.turretLower, L.gearLower][t.aimHeight])
     }
     if (c.switchAmmo) {
       t.useSpecial = !t.useSpecial && t.special > 0
-      tell(s, t, t.useSpecial ? 'Подкалиберный • меньше урон' : 'Бронебойный снаряд')
+      tell(s, t, t.useSpecial ? L.sabotHint : L.apHint)
     }
+    const discharge=trigger(s,t,c,dt)
     if (c.brake) t.v *= .55
     if (c.kit) repair(s, t)
     if (c.smoke) smoke(s, t)
     drive(s, t, c.brake ? 0 : c.drive || 0, c.turn || 0, dt)
-    let limit = frames[t.era].slew * dt
+    let limit = frames[t.era].slew * dt*(t.charge>0?.6:1)
     t.gun = wrap(t.gun + clamp(wrap((c.aim ?? t.gun) - t.gun), -limit, limit))
-    if (c.fire && t.cd <= 0 && s.time > 8) {
+    if (discharge) {
       if (c.auto) {
         t.aimHeight = c.aimHeight;
         t.useSpecial = !!c.special && t.special > 0
       }
       shoot(s, t, c)
+      clearCharge(t)
     }
     service(s, t, dt)
   }

@@ -4,7 +4,7 @@
 function initReview(s) {
   if (!s.human) return
   s.journal = {
-    version: '0.3',
+    version: '0.4',
     level: s.level,
     seed: s.seed,
     southStart: s.south,
@@ -34,7 +34,7 @@ function samplePlayer(s, chosen) {
     cap: t.cap,
     era: t.era,
     parts: t.parts,
-    kills: t.kills
+    assists:t.assists,kills: t.kills
   }
 
   function log(type, caption) {
@@ -45,23 +45,25 @@ function samplePlayer(s, chosen) {
     })
   }
   if (last) {
-    if (chosen !== undefined) log('gear', (auto ? 'Автовыбор • ' : 'Получено • ') + slotName(chosen))
-    if (t.era > last.era) log('upgrade', 'Новый танк • ' + frames[t.era].name)
-    if (t.kills > last.kills) log('kill', 'Подбито • ' + (s.feed.find(e => e.killer === 0)?.who || 'Цель'))
+    if (chosen !== undefined) log('gear', (auto ? L.autoPicked : L.picked) + slotName(chosen))
+    if (t.era > last.era) log('upgrade', L.newTank + frames[t.era].name)
+    if(t.assists>last.assists)for(const e of s.feed.filter(e=>e.type==='assist').slice(0,t.assists-last.assists))
+      log('assist',L.assist+' · '+e.name)
+    if (t.kills > last.kills) log('kill', L.kill + (s.feed.find(e => e.killer === 0)?.who || L.target))
     if (t.hits > last.hits) {
       let h = t.lastHit
-      log('hit', h.name + ' • ' + (h.dmg ? 'урон ' + h.dmg : 'без пробития') + ' • ' + ['лоб', 'борт', 'корма'][h.face])
+      log('hit', h.name + ' • ' + (h.dmg ? L.dmg + h.dmg : L.noDamage) + ' • ' + [L.frontLower, L.sideLower, L.rearLower][h.face])
     }
     if (t.hurt !== last.hurt && t.lastDamage) {
       let hit=t.lastDamage
-      log('hurt',hit.name+' • −'+hit.amount+' • '+['лоб','борт','корма'][hit.face])
+      log('hurt',hit.name+' • −'+hit.amount+' • '+[L.frontLower,L.sideLower,L.rearLower][hit.face])
     }
-    if(t.guarded>last.guarded) log('guard',t.bounced>last.bounced?'Рикошет от брони':'Броня выдержала')
-    if (t.kits < last.kits) log('repair', 'Ремонт в поле')
-    if (t.smokes < last.smokes) log('smoke', 'Дымовая завеса')
+    if(t.guarded>last.guarded) log('guard',t.bounced>last.bounced?L.bounced:L.blocked)
+    if (t.kits < last.kits) log('repair', L.fieldRepair)
+    if (t.smokes < last.smokes) log('smoke', L.smokeScreen)
     if (t.hp > last.hp && t.era === last.era && chosen === undefined && t.kits >= last.kits) log('repair',
-      'Ремонтный пост')
-    if (!last.out && dist(t, s.zone) > s.zone.r) log('zone', 'Выезд за границу зоны')
+      L.repairPost)
+    if (!last.out && dist(t, s.zone) > s.zone.r) log('zone', L.outsideEvent)
   }
   if (s.time >= j.next || t.loss || s.finished || chosen !== undefined) {
     j.points.push(point);
@@ -70,7 +72,7 @@ function samplePlayer(s, chosen) {
   j.old = {
     guarded:t.guarded, bounced:t.bounced,
     era: t.era,
-    kills: t.kills,
+    assists:t.assists,kills: t.kills,
     hits: t.hits,
     hurt: t.hurt,
     kits: t.kits,
@@ -79,7 +81,7 @@ function samplePlayer(s, chosen) {
     out: dist(t, s.zone) > s.zone.r
   }
   if (t.loss || s.finished) {
-    log('end', t.loss ? 'Машина потеряна • ' + t.loss.by : 'Победа')
+    log('end', t.loss ? L.lost + t.loss.by : L.victory)
     j.end = {
       seconds: point.time,
       rank: t.loss?.rank || 1,
@@ -91,7 +93,7 @@ function samplePlayer(s, chosen) {
       hits: t.hits,
       damage: t.dealt,
       modules: [...t.m],
-      kills: t.kills,
+      assists:t.assists,kills: t.kills,
       zone: {
         x: round(s.zone.x),
         z: round(s.zone.z),
@@ -116,72 +118,61 @@ function lesson(s) {
   let result=s.journal?.end
   if (!result) return ''
   let {cause,era,parts,kits,smokes,special,zoneDamage,shots,hits,penetrations,front,side,rear}=result
-  if (!cause) return 'Вы удержали круг. Повторите карту на более высокой сложности или попробуйте другую сборку.'
-  if (cause==='Зона' || zoneDamage>80) return 'Зона сняла '+zoneDamage+' прочности. Ориентируйтесь на пунктир следующего круга и выезжайте до сжатия.'
-  if (!parts) return 'Остановитесь внутри белого кольца у брошенной машины. Заберите первую деталь и двигайтесь к складу.'
+  if (!cause) return L.wonTip
+  if (cause===L.zone || zoneDamage>80) return L.zoneTook+zoneDamage+L.zoneTip
+  if (!parts) return L.firstTip
   if (era<2 && parts>=(era?5:2)) return era ?
-    'Деталей хватало для третьей машины. Выберите другую мастерскую на карте и прикройте остановку дымом.' :
-    'Двух деталей хватало для смены машины. Ищите голубой значок мастерской и остановитесь там на 5 секунд.'
-  if (hits>=3 && penetrations/hits<.6 && special) return 'Часть попаданий остановила броня. Попробуйте подкалиберный снаряд или зайдите в борт.'
-  if (side+rear>front && side+rear>=2) return 'В борт и корму пришлось '+(side+rear)+' пробитий. При отходе сдавайте назад, удерживая лоб к противнику.'
-  if (shots>=4 && hits/shots<.5) return 'Стреляйте с короткой остановки. По движущейся цели совмещайте кольцо с ромбом упреждения.'
-  if (smokes) return 'У вас оставался дым. Завеса скрывает на 9 секунд. Сразу после постановки смените позицию.'
-  if (kits) return 'Остался ремкомплект. Используйте его под прикрытием сразу после повреждения ходовой или двигателя.'
-  return 'Проверьте маршрут в разборе боя. Ремонтные посты пополняют дым и подкалиберные снаряды.'
+    L.thirdTip :
+    L.secondTip
+  if (hits>=3 && penetrations/hits<.6 && special) return L.armorTip
+  if (side+rear>front && side+rear>=2) return L.sideCount+(side+rear)+L.reverseTip
+  if (shots>=4 && hits/shots<.5) return L.leadTip
+  if (smokes) return L.smokeTip
+  if (kits) return L.kitTip
+  return L.routeTip
 }
 function reportHTML(s) {
   let j = s.journal,
     last = j.end
-  return '<div class="eyebrow">Долина  /  Карта № ' + j.seed + '</div><h2>Разбор боя</h2>' +
+  return '<div class="eyebrow">' + L.valleySeed + j.seed + '</div><h2>' + L.battleReview + '</h2>' +
     '<div class="report"><canvas id="route" width="640" height="640"></canvas><div class="log">' +
-    '<div class="numbers">Выстрелы ' + last.shots + '   ·   Попадания ' + last.hits + '   ·   Пробития ' + last.penetrations +
-    '<br>Броня выдержала '+last.guarded+' · Из них рикошетов '+last.bounced+
+    '<div class="numbers">' + L.shots + last.shots + L.hits + last.hits + L.pens + last.penetrations +
+    '<br>' + L.absorbed+last.guarded+L.bounces+last.bounced+
     '</div>' +
     '<div class="entries">' + j.events.map((e, i) => '<div data-entry="' + i + '"><b style="color:' + eventColor[e
       .type] + '">' + stamp(e.time) + '</b> ' + e.caption + '</div>').join('') + '</div>' +
-    '<p>Выберите событие, чтобы найти его на карте.</p></div></div>' +
-    button('Назад', 'return') + button('Сохранить JSON', 'export', true)
+    '<p>' + L.pickEvent + '</p></div></div>' +
+    button(L.back, 'return') + button(L.export, 'export', true)
 }
 
+// Лист из планшета: путь красным карандашом, круг синим, события отметками
 function drawReview(s, index = -1) {
-  let c = document.querySelector('#route').getContext('2d'),
-    j = s.journal
+  const c = document.querySelector('#route').getContext('2d'), j = s.journal, pixel = a => 320 + a / 2.25
   cacheMap ??= mapBase(s.world)
+  c.imageSmoothingQuality = 'high'
   c.drawImage(cacheMap, 0, 0, 640, 640)
-  const pixel = a => 320 + a / 2.25
-
-  function dot(p, r, col) {
-    c.fillStyle = col;
-    c.beginPath();
-    c.arc(pixel(p.x), pixel(p.z), r, 0, TAU);
-    c.fill();
-    c.strokeStyle = '#141718';
-    c.lineWidth = 2;
-    c.stroke()
+  const pencil = (col, width, trace) => {
+    for (const [shift, w, alpha] of [[0, width, .92], [1.3, width * .5, .4]]) {
+      c.save(); c.translate(shift, -shift * .7); c.globalAlpha = alpha; c.strokeStyle = col; c.lineWidth = w; c.lineJoin = c.lineCap = 'round'
+      c.beginPath(); trace(); c.stroke(); c.restore()
+    }
   }
-  let z = j.end.zone
-  c.beginPath();
-  c.arc(pixel(z.x), pixel(z.z), z.r / 2.25, 0, TAU);
-  c.strokeStyle = ice;
-  c.lineWidth = 2;
-  c.stroke()
-  c.strokeStyle = white;
-  c.beginPath()
-  for (let p of j.points) c.lineTo(pixel(p.x), pixel(p.z))
-  c.lineWidth = 4;
-  c.stroke()
+  const ring = (p, r) => c.arc(pixel(p.x), pixel(p.z), r, 0, TAU)
+  const dot = (p, r, col) => {c.beginPath(); ring(p, r); c.fillStyle = col; c.fill(); c.strokeStyle = '#1c140a'; c.lineWidth = 2.5; c.stroke()}
+  pencil('#31566e', 3.4, () => ring(j.end.zone, j.end.zone.r / 2.25))
+  pencil('#9c2f1c', 4.2, () => {for (let p of j.points) c.lineTo(pixel(p.x), pixel(p.z))})
   dot(j.points[0], 8, mint)
-  for (let e of j.events)
-    if (!['hit', 'hurt'].includes(e.type)) dot(e, 6, eventColor[e.type])
+  for (let e of j.events) if (!['hit', 'hurt'].includes(e.type)) dot(e, 6.5, eventColor[e.type])
   if (index >= 0) {
-    let e = j.events[index];
-    dot(e, 12, eventColor[e.type])
-    c.fillStyle = ink;
-    c.fillRect(8, 581, 624, 51)
-    c.fillStyle = white;
-    c.font = 'bold 21px Arial';
-    c.fillText(stamp(e.time) + '   •   ' + frames[e.era].name + '   •   ' + e.hp + '/' + e.cap + ' HP   •   Детали ' + e
-      .parts, 25, 615)
+    let e = j.events[index]
+    dot(e, 9, eventColor[e.type])
+    pencil('#9c2f1c', 4, () => ring(e, 24))
+    c.fillStyle = 'rgba(12,13,11,.86)'
+    c.fillRect(0, 588, 640, 52)
+    c.fillStyle = white
+    c.font = '700 22px ' + Look.FONT.text
+    c.textAlign = 'center'
+    c.fillText(stamp(e.time) + '   •   ' + frames[e.era].name + '   •   ' + e.hp + '/' + e.cap + L.hpParts + e.parts, 320, 621)
   }
 }
 

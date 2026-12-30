@@ -53,7 +53,7 @@ const Sound=(()=>{
   let n=s;const chain=[s,v],put=x=>{n.connect(x);n=x;chain.push(x)}
   if(o.lp&&o.lp<15000){const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=o.lp;f.Q.value=.2;put(f)}
   put(v);if(o.pan&&ctx.createStereoPanner){const p=ctx.createStereoPanner();p.pan.value=clamp(o.pan,-1,1);put(p)}
-  n.connect(o.bus||world);voices++;s.onended=()=>{voices--;for(const x of chain)x.disconnect()};s.start(t,o.skip||0)
+  n.connect(o.bus||world);voices++;s.onended=()=>{voices--;for(const x of chain)x.disconnect()};s.start(t,o.skip||0);return v.gain
  }
  // Кольцо под ключом key: включается, когда нужно, и само засыпает, если в кадре о нём не вспомнили
  function ring(key,name,bus,g,rate=1,lp=20000,pan=0){
@@ -62,7 +62,7 @@ const Sound=(()=>{
   if(!r){
    if(!bank[name]||rings.size>30)return
    const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),v=ctx.createGain(),p=ctx.createStereoPanner?.();s.buffer=bank[name][0];s.loop=true;s.playbackRate.value=rate;f.type='lowpass';f.frequency.value=min(lp,20000);f.Q.value=.2;v.gain.value=0
-   s.connect(f);f.connect(v);if(p){p.pan.value=pan;v.connect(p);p.connect(bus)}else v.connect(bus);s.start(0,any(0,s.buffer.duration))
+   s.connect(f);f.connect(v);if(p){p.pan.value=pan;v.connect(p);p.connect(bus)}else v.connect(bus);s.start(0,name==='work'?0:any(0,s.buffer.duration))
    r={name,s,all:[s,f,v,p],gain:new Knob(v.gain),rate:new Knob(s.playbackRate),lp:new Knob(f.frequency),pan:p&&new Knob(p.pan)};rings.set(key,r)
   }
   r.tick=tick;r.till=0;r.gain.to(g,.07);r.rate.to(rate,.05);r.lp.to(min(lp,20000),.08);r.pan?.to(pan,.06)
@@ -106,6 +106,9 @@ const Sound=(()=>{
   const q=abs(c.g);ring('turret','turret',bed,on*.050*soft(.05,.35,q),.72+.36*min(1,q/1.6),4200)
   if(q>.25)c.turn=min(1,c.turn+dt);else if(q<.04&&c.turn){if(c.turn>.35)play('stop',.10);c.turn=0}
   if(t.hp>0&&t.hp/t.cap<.33)ring('burn','fire',bed,.075,1.05,3000)
+  // Сильный выстрел: насос поднимает тон вместе с силой, на упоре встаёт защёлка и всё дрожит
+  const p=t.charge||0;if(p>0)ring('press','press',bed,.30*soft(0,.35,p)*(p<1?1:.86+.14*sin(clock*46)),.72+.86*p,1700+5200*p)
+  if(p>=1&&c.power<1)play('latch',.52,{bus:bed,wild:.02});else if(!p&&c.power>.25&&t.shot===c.shot)play('stop',.30,{rate:.85});c.power=p;c.shot=t.shot
  }
  // Чужие моторы: трое ближайших. Спрятанный враг слышен глухо, но направление честное
  function others(s,t){
@@ -114,6 +117,7 @@ const Sound=(()=>{
   for(const [d,u] of near){
    const m=memo(u);if(!(tick%12)||m.open===undefined)m.open=clearRay(s.world,t,u)
    const a=bearing(t,u)-look,v=abs(u.v),g=(m.open?1:.55)*soft(105,60,d)/(1+(d/17)**1.4),lp=max(420,(m.open?6500:1500)/(1+d/55)),pan=sin(a)*min(1,d/12)*.85
+   if(u.charge>.05&&m.open)ring('p'+u.id,'press',world,.34*soft(.05,.4,u.charge)/(1+(d/46)**1.3),.72+.86*u.charge,max(900,5200/(1+d/70)),pan) // в кого-то копят сильный выстрел
    ring('e'+u.id,(v<.6?'idle':'run')+u.era,bed,g*.22,v<.6?1:.82+.5*min(1,v/20),lp,pan);ring('t'+u.id,'track0',bed,g*.20*soft(.3,4,v),clamp(v/5.6,.4,2.4),lp*1.3,pan)
   }
  }
@@ -126,9 +130,9 @@ const Sound=(()=>{
    if(heard.has(f))continue;heard.add(f);if(s.time-f.at>.3)continue
    if(f.type==='muzzle'){
     const u=nearest(f,u=>u.shot===f.at)||t
-    if(u===t){play('gun'+t.era,1,{wild:.03});dip(.22,.30);play('eject',.26,{wait:.48,bus:bed});continue}
-    const p=place(f,58),near=soft(105,32,p.d),o={pan:p.pan,lp:p.lp,wait:p.wait};if(p.d<45)dip(.45,.2)
-    if(near>.02)play('gun'+u.era,p.g*.95*Math.sqrt(near),o);if(near<.98)play('far',p.g*1.5*Math.sqrt(1-near),{...o,rate:1.06-.07*u.era,wild:.12})
+    const hard=f.power||0;if(u===t){play('gun'+t.era,1,{wild:.03,rate:1-.13*hard});if(hard>.2){play('blast',.55*hard,{rate:1.32,lp:1500,wild:.03});stun(.30*hard)}dip(.22-.10*hard,.30+.25*hard);play('eject',.26,{wait:.48+.1*hard,bus:bed});continue}
+    const p=place(f,58*(1+.5*hard)),near=soft(105,32,p.d),o={pan:p.pan,lp:p.lp,wait:p.wait,rate:1-.13*hard};if(p.d<45)dip(.45,.2)
+    if(near>.02)play('gun'+u.era,p.g*.95*Math.sqrt(near),o);if(near<.98)play('far',p.g*1.5*Math.sqrt(1-near),{...o,rate:(1.06-.07*u.era)*(1-.13*hard),wild:.12})
    }else if(f.type==='blast'){
     const p=place(f,78);play('blast',min(1.15,p.g*1.3),{...p,bus:world,wild:.10});if(p.d<60)dip(.3,.4);if(p.d<30)stun(p.d<4?1:.55)
    }else if(f.type==='hit'||f.type==='spark'){
@@ -152,18 +156,23 @@ const Sound=(()=>{
   }
   for(const u of s.tanks){
    const m=memo(u),own=u===t,p=own||m.kits===undefined?null:(m.smokes>u.smokes||m.kits>u.kits)&&u.hp>0?place(u,15):null
-   if(m.smokes>u.smokes)play('smoke',own?.5:p.g*.5,p||{})
+   if(m.smokes>u.smokes&&(own||p))play('smoke',own?.5:p.g*.5,p||{})
    if(own&&m.kits!==undefined){
-    if(m.kits>u.kits&&u.repairCd>0)play('kit',.42);else if(u.parts>m.parts||u.kits>m.kits)play('fit',.5)
+    if(m.kits>u.kits&&u.repairCd>0)play('kit',.42);else if((u.parts>m.parts||u.kits>m.kits)&&u.era===m.era&&(!s.offer||s.offer===next.offer))play('take',.42) // новую машину и карточки озвучат fit и offer
     if(m.sabot!==u.useSpecial||m.aim!==u.aimHeight)play('click',.32,{bus:ui,rate:.9})
     if(m.track===0&&u.track>0)play('stop',.7,{rate:.7})
     // Затвор закрывается ровно к концу зарядки: удар стоит на первой секунде записи
     if(m.cd>1&&u.cd<=1&&u.cd>.6)play('load',.36,{skip:1-u.cd,wild:0,bus:bed})
    }
-   m.smokes=u.smokes;m.kits=u.kits;m.parts=u.parts;m.sabot=u.useSpecial;m.aim=u.aimHeight;m.track=u.track;m.cd=u.cd
+   m.smokes=u.smokes;m.kits=u.kits;m.parts=u.parts;m.sabot=u.useSpecial;m.aim=u.aimHeight;m.track=u.track;m.cd=u.cd;m.era=u.era
   }
   if(s.offer&&s.offer!==next.offer)play('offer',.42,{bus:ui});next.offer=s.offer
-  if(t.service&&t.progress>.15)ring('work','work',bed,.30)
+  // Короткий подбор деталей — один ящик, в мастерской и на складе экипаж возится всё время. Уехал раньше — звук обрывается
+  const job=t.service&&t.progress>.05?t.service:null
+  if(job&&/shop|repair/.test(job.kind))ring('work','work',bed,.27)
+  else if(job&&next.job!==job)next.haul=play('haul',.36,{bus:bed})
+  if(!job&&next.haul){next.haul.setTargetAtTime(0,ctx.currentTime,.07);next.haul=null}
+  next.job=job
  }
 
  // ---------- Долина ----------
@@ -183,7 +192,7 @@ const Sound=(()=>{
   if(z.closing&&next.closing===false)play('radio',.20,{bus:ui,wild:0});next.closing=!!z.closing
   if(s.count<=4&&!s.finished&&t.hp>0)ring('tense','tense',music,.24)
  }
- const fresh=(t,start)=>({v:abs(t.v),yaw:t.yaw,gun:t.gun,acc:0,w:0,g:0,gear:1,shift:0,load:0,rpm:650,turn:0,born:clock,start,tank:t})
+ const fresh=(t,start)=>({v:abs(t.v),yaw:t.yaw,gun:t.gun,acc:0,w:0,g:0,gear:1,shift:0,load:0,rpm:650,turn:0,power:0,shot:t.shot,born:clock,start,tank:t})
 
  // Каждый кадр. live — бой идёт на экране (и под картой тоже)
  function frame(s,t,yaw,live){
@@ -211,10 +220,13 @@ const Sound=(()=>{
   }
   origin=page;sweep()
  }
- // Забор, стог или столб под гусеницей. Зовёт landscape.js
+ // Забор, стог или столб под гусеницей. Зовёт landscape.js. Когда ломается много подряд, каждый следующий тише и реже
+ const rubble={n:0,at:0}
  function crunch(o,t){
-  if(!ctx||!ready||!S)return;me=t;const p=place(o,16),k=o.kind
-  if(/hay|bale|bags|bed/.test(k))play('soft',p.g*.55,p);else if(/pole/.test(k)){play('tree',p.g*.5,{...p,rate:1.25,skip:.35});if(o.wires)play('wire',p.g*.4,{...p,wait:p.wait+.12})}else if(/drum|barrel|pump|tank|trough|can|plough|harrow|sign|boiler|pipe/.test(k))play('stop',p.g*.8,{...p,rate:.8,wild:.3});else play('wood',p.g*.55,{...p,wild:.25})
+  if(!ctx||!ready||!S)return;const now=ctx.currentTime,gap=now-rubble.at;rubble.n*=Math.exp(-gap/.8);if(gap<.13+.05*min(4,rubble.n))return
+  me=t;const p=place(o,16),k=o.kind,g=p.g/(1+rubble.n*.45);rubble.n++;rubble.at=now
+  if(/hay|bale|bags|bed/.test(k))play('soft',g*.50,p);else if(/pole/.test(k)){play('pole',p.g*.62,p);if(o.wires)play('wire',p.g*.30,{...p,wait:p.wait+.16})}
+  else if(/drum|barrel|pump|tank|trough|can|plough|harrow|sign|boiler|pipe/.test(k))play('tin',g*.5,{...p,wild:.2});else play('wood',g*(/stump|bench/.test(k)?.34:.52),{...p,wild:.2})
  }
  window.addEventListener('click',e=>{if(e.target.closest?.('button,[data-entry]'))play('click',.34,{bus:ui})},true)
  return {unlock,frame,crunch,play,bank,get ctx(){return ctx},get on(){return ready},get voices(){return voices},get rings(){return rings},get car(){return car},get last(){return lim}}

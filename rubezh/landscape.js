@@ -413,9 +413,7 @@ function knock(s,o,angle,me){
  if(o.line!==undefined){let a=-o.line;if(cos(angle-a)<0)a+=PI;angle=a+wrap(angle-a)*.2}
  let w=s.world;Object.assign(o,{down:1,at:s.time,angle});for(let i of o.items)i.hidden=false
  w.falling.push(o);w.crunch.push(o);if(w.crunch.length>12)w.crunch.shift();if(o.wires)dropWires(o)
- // Треск слышен рядом, но не чаще раза в 90 мс
- let now=performance.now();if(!me||d2(o,me)>4900||now-(knock.at||0)<90)return
- knock.at=now;Sound.crunch(o,me)
+ if(me&&d2(o,me)<4900)Sound.crunch(o,me)
 }
 // Взрыв рядом сносит заборы и прочую мелочь в сторону от себя
 function shatter(s,x,z,r,me){

@@ -59,27 +59,27 @@ const rules = {
     [425, 0]
   ]
 }
-const villages = [{
+const villages = localized(()=>[{
   x: 0,
   z: 0,
-  name: 'Перекрёсток'
+  name: L.crossroads
 }, {
   x: 0,
   z: 348,
-  name: 'Дубки'
+  name: L.oaks
 }, {
   x: 348,
   z: 0,
-  name: 'Элеватор'
+  name: L.silo
 }, {
   x: 0,
   z: -348,
-  name: 'Северное'
+  name: L.north
 }, {
   x: -348,
   z: 0,
-  name: 'Мельницы'
-}]
+  name: L.mills
+}])
 const GRID = 6,
   N = 241,
   EDGE = 720,
@@ -250,6 +250,10 @@ function makeWorld(seed) {
     }
 
   function block(kind, x, z, wid, len, h, shape) {
+    // Leave a visible approach to the southern workshop on the opening map.
+    if(seed===3084&&kind==='home'&&x>15&&x<40){
+      if(z>360&&z<385)x+=1.6
+    }
     let b = {
       kind,
       x,

@@ -389,7 +389,7 @@ const Gfx=(()=>{
     c=max(c+(c-n*.25)*.22,0.);
     c+=texture2D(b,u).rgb*.16;c=gfxGrade(c*${exposure.toFixed(3)});float l=dot(c,vec3(.2126,.7152,.0722));
     vec2 q=u-.5;float v=dot(q,q);c*=1.-v*.72;
-    c=mix(c,vec3(.42,.02,.0),hurt*smoothstep(.12,.55,v));
+    c=mix(c,c*vec3(.26,.13,.10)+vec3(.026,.005,.002),hurt*smoothstep(.05,.44,v));
     c=mix(c*12.92,1.055*pow(max(c,vec3(.0001)),vec3(1./2.4))-.055,step(.0031308,c));
     float d=fract(sin(dot(gl_FragCoord.xy+time,vec2(12.9898,78.233)))*43758.5453);
     gl_FragColor=vec4(c+(d-.5)*(.030-.018*l),1.);}`,{t:{value:null},b:{value:null},px:{value:new T.Vector2()},hurt:{value:0},time:{value:0}})

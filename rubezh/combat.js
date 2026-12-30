@@ -71,15 +71,22 @@ function clearRay(w, a, b, h1 = 2.6, h2 = 2.1) {
 }
 
 function visible(s, a, b) {
-  if (a === b || b.hp <= 0 || d2(a, b) > (a.spot + 35) ** 2) return false
+  const flare=b.lastPower&&s.time-b.shot<3
+  if (a===b||b.hp<=0||d2(a,b)>(flare?max(250,a.spot+35):a.spot+35)**2)return false
   let range = a.spot + (s.time - b.shot < 3 ? 35 : 0) - (abs(b.v) < 1 && s.time - b.shot > 4 ? 28 : 0) - (camouflaged(s,
     b) ? 42 : 0)
+  // The first identification on the training road is at medium range.
+  // After contact normal optics apply to every subsequent sighting.
+  if(s.seed===3084&&s.human&&a.id===0&&!s.openingContact)range=min(range,115)
+  if(flare)range=max(range,mix(range,250,b.lastPower))
   return d2(a, b) <= range * range && !masked(s, a, b) && clearRay(s.world, a, b)
 }
 
+function velocity(power=0){return rules.shotSpeed*(1+.30*power)}
 function intercept(t, u) {
-  let flight = dist(t, u) / rules.shotSpeed
-  flight = hypot(u.x+u.vx*flight-t.x,u.z+u.vz*flight-t.z)/rules.shotSpeed
+  const speed=velocity(t.charge)
+  let flight = dist(t, u) / speed
+  flight = hypot(u.x+u.vx*flight-t.x,u.z+u.vz*flight-t.z)/speed
   return {
     x: u.x + u.vx * flight,
     z: u.z + u.vz * flight
@@ -100,15 +107,16 @@ function targetAt(s, t, a, contacts) {
   }
   return best
 }
-const aimZones = ['Корпус', 'Башня', 'Ходовая']
+const aimZones = localized(()=>[L.hull, L.turret, L.runningGear])
 const aimOffsets = [1.48, 2.42, 1.03]
 const drop = 9.81 / (2 * rules.shotSpeed ** 2)
+const gravityDrop=power=>power?drop/(1+.30*power)**2:drop
 
 function solution(t, target, height = t.aimHeight) {
   let p = target ? intercept(t, target) : point(t, t.gun, 165)
   let d = max(6, dist(t, p)),
     y = ground(t.x, t.z) + 2.32
-  let slope = clamp((ground(p.x, p.z) + aimOffsets[height] - y) / d + drop * d, -.45, .45)
+  let slope = clamp((ground(p.x, p.z) + aimOffsets[height] - y) / d + gravityDrop(t.charge) * d, -.45, .45)
   return {
     y,
     slope
@@ -120,6 +128,7 @@ function dispersion(t, zoom) {
 }
 
 function shoot(s, t, c) {
+  const power=t.charge||0
   let target = c.auto ? c.lock : targetAt(s, t, t.gun)
   let special = t.special > 0 && (c.auto ? c.special : t.useSpecial)
   if (special) {
@@ -141,8 +150,11 @@ function shoot(s, t, c) {
     a,
     t,
     special,
-    pen: t.pen * (special ? 1.34 : 1),
-    damage: t.damage * (special ? .81 : 1),
+    power,
+    speed:velocity(power),
+    fall:gravityDrop(power),
+    pen: t.pen * (special ? 1.34 : 1)*(1+.25*power),
+    damage: t.damage * (special ? .81 : 1)*(1+.35*power),
     dx: sin(a),
     dz: -cos(a),
     slope: clamp(slope, -.45, .45),
@@ -150,8 +162,10 @@ function shoot(s, t, c) {
   })
   t.fired++;
   t.shot = s.time;
-  t.cd = t.reload * (t.breech > 0 ? 1.65 : 1)
-  effect(s, 'muzzle', point(t, t.gun, 5 + t.era), y, .18)
+  t.lastPower=power
+  t.cd = t.reload * (t.breech > 0 ? 1.65 : 1)*(1+.45*power)
+  if(power>0)s.metrics.charged=(s.metrics.charged||0)+1
+  effect(s, 'muzzle', point(t, t.gun, 5 + t.era), y, .18, power)
   // Nearby opponents get an imprecise sound contact, never a tracked target.
   for (let u of s.tanks)
     if (u !== t && u.hp > 0 && d2(t, u) < rules.noise ** 2 && !u.ai.target) {
@@ -209,7 +223,7 @@ function effectivePen(pen, range) {
 }
 function penetrationEstimate(t, q) {
   let armor = protection(q.target, q.a, q.hit.turret, q.hit)
-  let pen = effectivePen(t.pen*(t.useSpecial && t.special ? 1.34 : 1), q.travel)
+  let pen = effectivePen(t.pen*(1+.25*(q.power??t.charge??0))*(t.useSpecial && t.special ? 1.34 : 1), q.travel)
   let glancing = armor.incidence < .79
   let threshold = armor.thickness * (glancing ? 1.06 : 1)
   return { face:armor.face, glancing, chance:clamp((1.06-threshold/pen)/.12,0,1) }
@@ -237,18 +251,18 @@ function impact(s, q, u, hit) {
     if (s.time >= u.safeUntil) {
       if (track) {
         u.track = 4.4 / (1 + .25 * u.m[5]);
-        part = 'Гусеница'
+        part = L.track
       } else if (!hit.turret && (face === 2 || hit.forward < -1.45)) {
         u.engine = 7;
-        part = 'Двигатель'
+        part = L.engine
       } else if (hit.turret && s.R() < .5) {
         u.breech = 6;
         u.cd += .9;
-        part = 'Казённик'
+        part = L.breech
       }
       if (part) {
         u.safeUntil = s.time + 8.5
-        s.metrics.modules[part === 'Гусеница' ? 0 : part === 'Двигатель' ? 1 : 2]++
+        s.metrics.modules[part === L.track ? 0 : part === L.engine ? 1 : 2]++
       }
     }
     s.metrics.damage[face] += dmg
@@ -265,6 +279,7 @@ function impact(s, q, u, hit) {
   u.threat={a:q.a+PI,at:s.time,amount:dmg,face}
   if (dmg) {
     if (!s.metrics.first) s.metrics.first = s.time
+    ;(u.contributors??=new Set()).add(t.id)
     t.dealt += min(dmg, ceil(u.hp));
     u.hp -= dmg;
     u.hurt = s.time
@@ -298,8 +313,8 @@ function impact(s, q, u, hit) {
     face,
     at: s.time
   }
-  let msg = dmg ? (u.hp <= 0 ? 'Уничтожен • ' + u.name : 'Пробитие  ' + dmg + detail) : bounce ? 'Рикошет' :
-    'Броня выдержала'
+  let msg = dmg ? (u.hp <= 0 ? L.eliminated + u.name : L.penetrated + dmg + detail) : bounce ? L.ricochet :
+    L.blocked
   tell(s, t, msg, dmg ? 'good' : 'info')
   tell(s, u, dmg ? '−' + dmg + '  ' + t.name + detail : msg, dmg ? 'bad' : 'info')
   effect(s, dmg ? 'hit' : 'spark', q, q.y, .42)
@@ -314,10 +329,10 @@ function advanceShell(w, q, length, units, predict=false) {
     q.x += q.dx * step
     q.z += q.dz * step
     q.travel += step
-    q.y = q.startY + q.travel * (q.slope - drop * q.travel)
+    q.y = q.startY + q.travel * (q.slope - (q.fall??drop) * q.travel)
     if (q.travel > rules.range) return 'range'
     if (cover(w,q.x,q.z,q.y,px,pz,py,q)) return 'cover'
-    let seconds = predict ? q.travel/rules.shotSpeed : 0
+    let seconds = predict ? q.travel/(q.speed||rules.shotSpeed) : 0
     for (let u of units) {
       if (u === q.t || u.hp <= 0) continue
       let x = q.x - u.vx*seconds, z = q.z - u.vz*seconds
@@ -335,13 +350,13 @@ function advanceShell(w, q, length, units, predict=false) {
 }
 function traceShot(s,t,contacts,lock) {
   let {y,slope}=solution(t,lock)
-  let q={t,x:t.x,z:t.z,y,startY:y,a:t.gun,dx:sin(t.gun),dz:-cos(t.gun),slope,travel:0}
-  while (!q.kind) q.kind=advanceShell(s.world,q,rules.step*rules.shotSpeed,contacts,true)
+  let q={t,power:t.charge||0,speed:velocity(t.charge),fall:gravityDrop(t.charge),x:t.x,z:t.z,y,startY:y,a:t.gun,dx:sin(t.gun),dz:-cos(t.gun),slope,travel:0}
+  while (!q.kind) q.kind=advanceShell(s.world,q,rules.step*q.speed,contacts,true)
   return q
 }
 function fly(s, dt) {
   for (let i=s.shells.length-1;i>=0;i--) {
-    let q=s.shells[i], result=advanceShell(s.world,q,dt*rules.shotSpeed,s.tanks)
+    let q=s.shells[i], result=advanceShell(s.world,q,dt*(q.speed||rules.shotSpeed),s.tanks)
     if (!result) continue
     if (result==='tank') impact(s,q,q.target,q.hit)
     else if (result==='cover') effect(s,'dust',q,q.y,.45)

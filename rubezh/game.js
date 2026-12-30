@@ -20,37 +20,67 @@ let actions = {},
 // Успехи могут переезжать между устройствами игрока, поэтому графика, звук и мышь лежат отдельно и остаются на месте
 const deviceKeys = ['quality', 'muted', 'quiet', 'sensitivity']
 
-function loadProfile() {
-  try {
-    let saved = JSON.parse(localStorage.getItem('rubezh.v2') || '{}') || {},
-      device = JSON.parse(localStorage.getItem('rubezh.device') || 'null')
-    if (device) for (let key of deviceKeys) delete saved[key]
-    return {...saved, ...device}
-  } catch {
-    return {}
+let profile={},trialPaint=null,rewardFailed=false
+function loadProfile(remote) {
+  function local(key) {
+    try {return JSON.parse(localStorage.getItem(key))||{}} catch {return {}}
   }
+  const saved=local(Platform.key), device=local('rubezh.device')
+  profile=Platform.select(saved,remote)
+  for(let key of deviceKeys)profile[key]=device[key]??saved[key]
+  for(let key of ['matches','best','wins'])profile[key]??=0
+  if (![0, 1, 2].includes(profile.level)) profile.level = 1
+  if (![.5, .75, 1, 1.25, 1.5].includes(profile.sensitivity)) profile.sensitivity = 1
+  normalizeCrew(profile)
+  muted = !!profile.muted
+  quiet = !!profile.quiet
+  quality = profile.quality === 0 || touchMode && profile.quality !== 1 ? 0 : 1
+  try {
+    const trial=JSON.parse(sessionStorage.getItem(Platform.key+'.trial'))
+    if(Number.isInteger(trial)&&trial>crewRank(profile.xp)&&trial<paintXP.length)trialPaint=trial
+  }catch{}
+  if(remote||profile.matches)save()
 }
-let profile = loadProfile()
-if (!profile || typeof profile !== 'object' || Array.isArray(profile)) profile = {}
-for (let key of ['matches', 'best', 'wins'])
-  if (!Number.isSafeInteger(profile[key])) profile[key] = 0
-if (![0, 1, 2].includes(profile.level)) profile.level = 1
-if (![.5, .75, 1, 1.25, 1.5].includes(profile.sensitivity)) profile.sensitivity = 1
-normalizeCrew(profile)
-muted = !!profile.muted;
-quiet = !!profile.quiet;
-quality = profile.quality === 0 || touchMode && profile.quality !== 1 ? 0 : 1
 
 function save() {
   try {
-    let saved = {...profile}, device = {}
-    for (let key of deviceKeys) {
-      device[key] = saved[key];
-      delete saved[key]
-    }
-    localStorage.setItem('rubezh.v2', JSON.stringify(saved))
-    localStorage.setItem('rubezh.device', JSON.stringify(device))
-  } catch {}
+    const device={}
+    for(let key of deviceKeys)device[key]=profile[key]
+    localStorage.setItem(Platform.key,JSON.stringify(Platform.progress(profile)))
+    localStorage.setItem('rubezh.device',JSON.stringify(device))
+  }catch{}
+  Platform.save(profile)
+}
+
+function trial(value) {
+  trialPaint=value
+  try{sessionStorage.setItem(Platform.key+'.trial',JSON.stringify(value))}catch{}
+}
+async function video(action) {
+  const current=state, page=mode, paint=previewPaint, r=state.reward
+  const bonus=action==='double' && page==='end' && r && !r.doubled && !state.demo
+  const demo=action==='trial' && page==='crew' && paint>crewRank(profile.xp) && trialPaint===null
+  if((!bonus&&!demo)||!Platform.available())return
+  const success=await Platform.reward()
+  if(current!==state||page!==mode)return
+  rewardFailed=!success
+  if(success&&bonus&&!r.doubled){
+    const before=crewRank(profile.xp)
+    profile.xp+=r.total
+    r.total*=2
+    r.doubled=true
+    r.unlocked.push(...tankPaints.slice(before+1,crewRank(profile.xp)+1).map(p=>p[language]))
+    save()
+  }else if(success&&demo){
+    trial(paint)
+    state.tanks[0].paint=paint
+  }
+  panel(page)
+}
+
+// Fixed first road only. Replays keep their seed, later starts rotate normally.
+function nextSeed(){
+  return profile.matches ? 1+floor(Math.random()*999999) : 3084
 }
 
 function newBattle(n, observe = false, south = !profile.matches) {
@@ -58,10 +88,10 @@ function newBattle(n, observe = false, south = !profile.matches) {
   state = battle(seed, !observe, south, profile.level);
   state.south = south;
   state.demo = observe;
-  if (!observe) Object.assign(state.tanks[0],{name:'Вы',paint:profile.paint})
+  if (!observe) Object.assign(state.tanks[0],{name:L.you,paint:trialPaint??profile.paint})
   initReview(state)
   watch = 0;
-  cacheMap = null;
+  cacheMap = mapBase(state.world)
   focus = 0;
   pin(state, state.tanks[0], null);
   mapHover = null
@@ -73,8 +103,7 @@ function newBattle(n, observe = false, south = !profile.matches) {
   initScene(state);
   resize()
 }
-// Local events are the single seam for a future hosting-platform adapter.
-// No network requests, keys or platform-specific side effects.
+// Host adapters receive screen transitions, never the simulation objects.
 let notifiedLive = false
 
 function gameEvent(name, detail) {
@@ -88,6 +117,13 @@ function record() {
   if (state.recorded || state.demo) return
   state.recorded = true
   rewardCrew(state,t,profile)
+  // Account for half of each 15 XP kill, rounding the total once per battle.
+  const bonus=round(7.5*t.assists),rank=crewRank(profile.xp)
+  profile.xp+=bonus
+  state.reward.battle+=bonus
+  state.reward.total+=bonus
+  state.reward.assistXP=bonus
+  state.reward.unlocked.push(...tankPaints.slice(rank+1,crewRank(profile.xp)+1).map(p=>p[language]))
   profile.matches = (profile.matches || 0) + 1
   profile.best = max(profile.best || 0, t.kills)
   profile.wins = (profile.wins || 0) + +(state.winner === t)
@@ -98,7 +134,7 @@ function record() {
     seconds: round(t.loss?.at ?? state.time),
     rank: t.loss?.rank ?? 1,
     xp: state.reward.total,
-    kills: t.kills,
+    kills: t.kills, assists:t.assists,
     damage: t.dealt,
     parts: t.parts,
     era: t.era
@@ -106,18 +142,72 @@ function record() {
 }
 
 function button(label, action, alt = false) {
-  return '<button data-action="' + action + '" class="' + (alt ? 'alt' : '') + '">' + label + '</button>'
+  return '<button data-action="' + action + '" class="' + (alt ? 'alt' : '') + '"><span>' + label + '</span></button>'
 }
 
+let freeLook=false, centering=null, yawStep=0
+let skipMove=false, pendingMove=null, moveSize=0
+function abortFire(){
+  if(mode!=='play')return
+  const t=state.tanks[0]
+  if(!shooting&&!keys.Space&&!t.chargeTime)return
+  abortCharge(t)
+  shooting=false
+  actions.tap=false
+}
+function cancelTrigger(){
+  if(state?.human&&state.tanks[0].hp>0){
+    clearCharge(state.tanks[0])
+    state.tanks[0].triggerLocked=false
+  }
+  shooting=false
+  keys.Space=0
+  actions.tap=false
+}
+function resetControl(){
+  cancelTrigger()
+  keys={}
+  shooting=zoom=freeLook=softLock=false
+  actions={}
+  tracked=centering=pendingMove=null
+  yawStep=moveSize=0
+  stick.drive=stick.turn=0
+  stick.id=stick.lookId=null
+}
+function centerView(){
+  keys.KeyC=0
+  softLock=freeLook=false
+  tracked=null
+  centering={from:yaw,time:0}
+}
+function moveView(x,y){
+  if(x||y)centering=null
+  if(!tracked)yaw=wrap(yaw+x*(zoom?.00125:.0033)*profile.sensitivity)
+  pitch=clamp(pitch-y*(zoom?.00026:.00065),-.19,.17)
+}
+function mouseMotion(x,y){
+  if(skipMove){skipMove=false;return}
+  const size=max(abs(x),abs(y))
+  // One-event lookahead only for suspect jumps. Two fast samples form a real swipe.
+  if(pendingMove){
+    if(size*6>=pendingMove.size)moveView(pendingMove.x,pendingMove.y)
+    pendingMove=null
+  }
+  if(size>180&&size>moveSize*6)pendingMove={x,y,size}
+  else moveView(x,y)
+  moveSize=size
+}
 function resume() {
   unlockAudio()
   cursorFreed=false
   if (touchMode) return
   let el = renderer.domElement
   if (!document.pointerLockElement) {
-    try {
-      el.requestPointerLock()?.catch(() => {})
-    } catch {}
+    const fallback=()=>{
+      if(Platform.blocked()||!['play','watch'].includes(mode)||document.pointerLockElement)return
+      try{el.requestPointerLock()?.catch(()=>{})}catch{}
+    }
+    try{el.requestPointerLock({unadjustedMovement:true})?.catch(fallback)}catch{fallback()}
   }
 }
 
@@ -134,21 +224,11 @@ function showOffer() {
   }
   if (shownOffer !== offer) {
     shownOffer = offer
-    let {p,choices} = offer, t = state.tanks[0]
-    let title = p.kind === 'scrap' ? p.model + ' · ' + p.owner : siteName[p.kind]
-    let damage=p.lost?.length && !touchMode ? '<small>Разбито · '+p.lost.map(slotName).join(', ')+'</small>' : ''
-    loot.innerHTML = '<header>' + title + ' <b></b>'+damage+'</header><div></div>' +
-      choices.map((k,i) => {
-        let desc = k === 6 ? '+38 прочности, ремкомплект и БП' : modulesList[k][1]
-        let brief=['Урон и пробитие','Прочность и лоб','Скорость и разгон','Перезарядка','Обзор и точность','Поворот и ремонт','Ремонт и боезапас'][k]
-        let rank = k === 6 ? '' : ' · ' + (t.m[k]+1)
-        return '<button data-choice="' + i + '"><strong>' + (i+1) + '</strong>' +
-          slotName(k) + rank + (i ? '' : '<em>АВТО</em>') + '<small>' + desc + '</small><small class="brief">' + brief + '</small></button>'
-      }).join('') + (touchMode ? '' : '<footer>1–3 выбрать · Alt курсор</footer>')
+    loot.innerHTML = offerHTML(offer)
   }
   let left = max(0, offer.expires - state.time)
-  loot.querySelector('b').textContent = ceil(left) + ' с'
-  loot.querySelector('div').style.transform = 'scaleX(' + left/6 + ')'
+  loot.querySelector('b').textContent = ceil(left) + L.seconds
+  loot.querySelector('div i').style.transform = 'scaleX(' + left/6 + ')'
 }
 function selectLoot(i) {
   if (!state.offer || !inBattle(mode)) return
@@ -159,16 +239,21 @@ function selectLoot(i) {
 }
 loot.onmousedown = e => e.stopPropagation()
 loot.onclick = e => {
+  if(e.target.closest('header')&&shownOffer===state.offer)return selectLoot(0)
   let b = e.target.closest('[data-choice]')
   if (b && shownOffer === state.offer) selectLoot(+b.dataset.choice)
 }
 function panel(next) {
+  if(next!==mode){rewardFailed=false;cancelTrigger()}
+  if(next==='play'&&trialPaint!==null&&!state.demo&&state.time===0)trial(null)
   let moving = inBattle(next) && inBattle(mode)
   mode = next
+  if(next==='play'&&!state.demo&&!state.time&&!profile.matches)state.coach??=firstDrive()
+  if(next!=='play')coachHighlight(null)
   if (mode!=='map') loot.style.maxWidth=''
   showOffer()
-  if (!moving) keys = {}
-  else keys.Space = keys.KeyC = 0
+  if (!moving) resetControl()
+  else {keys.Space=keys.KeyC=0;freeLook=false;centering=null;yawStep=0}
   tracked = null;
   shooting = false;
   zoom = false;
@@ -196,83 +281,8 @@ function panel(next) {
     planner(state, state.tanks[0]);
     return
   }
-  let t = state.tanks[watch],
-    content = ''
-  let badge = s => '<div class="eyebrow"><i class="insignia"></i>' + s + '</div>'
-  if (mode === 'crew') content=crewHTML()
-  if (mode === 'front') {
-    content = badge('Долина   /   16 машин') + '<h1>РУБЕЖ</h1><h3>Танковая королевская битва</h3>' +
-      '<p>Ваша первая машина — «' + frames[0].name + '». Найдите запчасти, смените машину в мастерской и останьтесь последним в сужающемся круге.</p>' +
-      '<div class="levels" aria-label="Уровень ботов">' + difficultyNames.map((name, k) =>
-        '<button data-action="level' + k + '" aria-pressed="' + (profile.level === k) + '">' + name + '</button>').join(
-        '') + '</div>' +
-      button('В бой   ↗', 'go') + button('Как играть', 'help', true) + button('Автобой', 'demo', true) +
-      '<div><button class="garage" data-action="crew">Экипаж и окраски  ·  '+profile.xp+' опыта  ↗</button></div>'+
-      '<aside>Одна жизнь   ·   15 ботов   ·   Долина<br>Боёв ' + (profile.matches || 0) + '   /   Побед ' + (
-        profile.wins || 0) + '   /   Рекорд по уничтожениям ' + (profile.best || 0) + '</aside>'
-  } else if (mode === 'pause') {
-    content = badge('Пауза  /  ' + difficultyNames[state.level]) + '<h2>' + frames[t.era].name + '   /   ' + stamp(state
-        .time) + '</h2>' +
-      '<p>Урон ' + t.damage + '   ·   Пробитие ' + t.pen + '   ·   Зарядка ' + t.reload.toFixed(1) + ' с   ·   Обзор ' +
-      t.spot + ' м<br>Броня ' + t.armor.join(' / ') + '   ·   Детали ' + t.parts + '   ·   Карта № ' + seed + '</p>' +
-      button('Продолжить', 'resume') + button('Управление', 'help', true) + button('Звук • ' + (muted ? 'выключен' : quiet ?
-        'тихий' : 'громкий'), 'sound', true) +
-      button('Мышь ×' + (profile.sensitivity || 1), 'sens', true) + button(quality ? 'Графика • высокая' :
-        'Графика • лёгкая', 'quality', true) + button('Выйти из боя', 'quit', true)
-  } else if (mode === 'help') {
-    content = badge('Памятка экипажа') + '<h2>Управление</h2><div class="keys">' + [
-        ['W S', 'Газ и задний ход'],
-        ['A D', 'Поворот корпуса'],
-        ['Мышь', 'Обзор и башня'],
-        ['ЛКМ / Пробел', 'Огонь'],
-        ['ПКМ', 'Приближение'],
-        ['← →', 'Поворот без мыши'],
-        ['C', 'Удержать цель в центре'],
-        ['Z', 'Взгляд вдоль корпуса'],
-        ['X', 'Корпус / башня / ходовая'],
-        ['Shift', 'Свободный обзор'],
-        ['E', 'Быстрое торможение'],
-        ['F', 'Сменить снаряд'],
-        ['Q', 'Поставить дым'],
-        ['R', 'Ремкомплект'],
-        ['M', 'Маршрут без паузы'],
-        ['1–3 / Alt', 'Деталь / курсор'],
-        ['P / Esc', 'Пауза и настройки']
-      ].map(([k, v]) => '<div><strong>' + k + '</strong>' + v + '</div>').join('') +
-      '</div><p>Уровень ботов меняет меткость и реакцию. У всех одинаковые правила урона, брони и снабжения.</p><p>Остановитесь у жёлтой отметки для получения детали. Зелёный крест — ремонт. Выберите деталь за 6 с, иначе установится первая. Установка модуля также восстанавливает до 12 прочности. Мастерские меняют машину за 2 и 5 собранных деталей. Второй раз нужна другая мастерская.</p>' +
-      '<p>Кольцо показывает расчётную точку попадания. Ромб подсказывает упреждение. Отпустите C и наведите кольцо на ромб. Подкалиберный снаряд пробивает лучше, но наносит меньше урона.</p>' +
-      button('Назад', 'back')
-  } else if (mode === 'quit') {
-    content = badge('Выход') + '<h2>Покинуть бой?</h2><p>Текущая сборка будет потеряна.</p>' + button('Продолжить',
-      'resume') + button('В меню', 'home', true)
-  } else if (mode === 'end') {
-    t = state.tanks[0];
-    record()
-    let win = state.winner === t
-    content = badge(win ? 'Зона удержана' : 'Итоги боя') + '<h2>' + (win ? 'Победа' : ('Место № ' + t.loss.rank +
-        ' из 16')) + '</h2>' +
-      '<div class="stats">' + [
-        [state.journal?.end?.kills??t.kills, 'Уничтожено'],
-        [state.journal?.end?.damage??t.dealt, 'Урон'],
-        [t.parts, 'Детали'],
-        [frames[t.era].name, 'Машина'],
-        [stamp(t.loss?.at || state.time), 'Время']
-      ].map(([v, k]) => '<span><b>' + v + '</b>' + k + '</span>').join('') + '</div>' +
-      '<p>' + (t.loss ? 'Причина потери машины · ' + t.loss.by + '. ' : '') + (state.winner && !win ? 'Победитель — ' + state
-        .winner.name : '') + '</p>' +
-      (state.demo?'':'<p class="lesson">'+lesson(state)+'</p>')+
-      rewardHTML(state.reward) + button('Новый бой', 'new') + button('Разбор', 'review', true) + (!state.finished ? button('Наблюдать', 'watch',
-        true) : '') + button('Повторить карту', 'again', true) + button('В меню', 'home', true)
-  }
-  if (touchMode && mode === 'help') content = touchHelp()
-  if (mode === 'review') content = reportHTML(state)
-  if (mode === 'end' && state.demo) {
-    let w = state.winner
-    content = badge('Автобой   /   ' + stamp(state.time)) + '<h2>Победитель — ' + w.name + '</h2><p>' + styles[w.ai
-        .type].name + '  ·  ' + frames[w.era].name + '  ·  Подбито ' + w.kills + '  ·  Урон ' + w.dealt + '</p>' +
-      button('Сыграть на этой карте', 'again') + button('В меню', 'home', true)
-  }
-  overlay.innerHTML = '<main class="' + mode + '">' + content + '</main>'
+  if (mode === 'end') record()
+  overlay.innerHTML = '<main class="' + mode + '">' + menuPage(mode) + '</main>'
   if (mode === 'review') {
     drawReview(state)
     overlay.querySelectorAll('[data-entry]').forEach(el => {
@@ -296,6 +306,15 @@ function cycle() {
 }
 
 function act(action) {
+  if(Platform.blocked()||!state)return
+  rewardFailed=false
+  if(action==='trial'||action==='double')return video(action)
+  if (action==='language' && mode==='front') {
+    setLanguage(language==='ru'?'en':'ru',true)
+    newBattle(seed,false,state.south)
+    panel('front')
+    return
+  }
   if (crewAction(action)) return
   if (action.startsWith('level')) {
     profile.level = +action.at(-1);
@@ -339,7 +358,7 @@ function act(action) {
   }
   if (action === 'resume') panel(backMode)
   if (action === 'new' || action === 'again' || action === 'home') {
-    newBattle(action === 'again' ? seed : 1 + floor(Math.random() * 999999), false, action === 'again' ? state.south : !
+    newBattle(action === 'again' ? seed : nextSeed(), false, action === 'again' ? state.south : !
       profile.matches)
     panel(action === 'home' ? 'front' : 'play')
   }
@@ -362,14 +381,17 @@ function pause() {
   }
 }
 window.addEventListener('keydown', e => {
+  if(!state||Platform.blocked())return
   if ((inBattle(mode)||mode==='watch') && ['Space','ArrowLeft','ArrowRight'].includes(e.code)) e.preventDefault()
   if (e.repeat) return
+  if(e.code==='KeyV')abortFire()
   if (e.code === 'KeyP') {
     if (mode === 'pause') act('resume')
     else pause()
     return
   }
   if (inBattle(mode) && state.offer) {
+    if(e.code==='Enter'||e.code==='NumpadEnter'){e.preventDefault();selectLoot(0);return}
     if (/^(Digit|Numpad)[123]$/.test(e.code)) {
       selectLoot(+e.code.at(-1)-1)
       return
@@ -403,21 +425,21 @@ window.addEventListener('keydown', e => {
     cycle()
   }
   keys[e.code] = 1
-  if (e.code === 'KeyZ' && mode === 'play') yaw = state.tanks[0].yaw
+  if(e.code==='KeyZ'&&mode==='play')centerView()
   if (e.code === 'KeyX') actions.height = true
   if (e.code === 'KeyF') actions.switchAmmo = true
   if (e.code === 'KeyR') actions.kit = true
   if (e.code === 'KeyQ') actions.smoke = true
 })
 window.addEventListener('keyup', e => {
+  if(e.code==='Space'&&keys.Space&&mode==='play')actions.tap=true
   keys[e.code] = 0;
   if (e.code === 'KeyC') tracked = null
 })
 window.addEventListener('mousemove', e => {
   if (mode !== 'play' && mode !== 'watch') return
   if (!document.pointerLockElement && e.buttons === 0) return
-  if (!tracked) yaw = wrap(yaw + e.movementX * (zoom ? .00125 : .0033) * (profile.sensitivity || 1))
-  pitch = clamp(pitch - e.movementY * (zoom ? .00026 : .00065), -.19, .17)
+  mouseMotion(e.movementX,e.movementY)
 })
 renderer.domElement.onmousedown = e => {
   if (touchMode || mode !== 'play' && mode !== 'watch') return
@@ -427,29 +449,46 @@ renderer.domElement.onmousedown = e => {
     if (onlyCapture) return
   }
   if (e.button === 0) {
-    shooting = true;
-    actions.tap = true
+    shooting = true
+  }
+  if(e.button===1){
+    e.preventDefault()
+    freeLook=true
+    tracked=centering=null
+    keys.KeyC=0
   }
   if (e.button === 2) zoom = true
 }
 window.onmouseup = e => {
   if (touchMode) return;
-  if (e.button === 0) shooting = false;
+  if(e.button===0&&shooting){
+    shooting=false
+    if(mode==='play')actions.tap=true
+  }
+  if(e.button===1)freeLook=false
   if (e.button === 2) zoom = false
 }
 window.oncontextmenu = e => e.preventDefault()
-window.onblur = pause
-document.onvisibilitychange = () => {
-  if (document.hidden) pause()
-}
-document.onpointerlockchange = () => {
-  if (document.pointerLockElement) lockActive = true
-  else if (lockActive) {
-    lockActive = false;
-    pause()
+window.addEventListener('blur',resetControl)
+document.addEventListener('visibilitychange',resetControl)
+document.onpointerlockchange=()=>{
+  if(document.pointerLockElement){
+    lockActive=true
+    skipMove=true
+    moveSize=0
+    pendingMove=null
+  }else{
+    // Opening the live map deliberately releases the mouse. Preserve only
+    // locomotion during that transition. Unexpected unlocks reset everything.
+    const moving=!lockActive&&mode==='map'?keys:null
+    resetControl()
+    if(moving)for(const k of ['KeyW','KeyA','KeyS','KeyD','KeyE'])if(moving[k])keys[k]=1
+    skipMove=false
+    if(lockActive){lockActive=false;pause()}
   }
 }
 window.onresize = () => {
+  if(!state)return
   if (touchMode && innerHeight > innerWidth) pause();
   resize();
   if (mode === 'map') planner(state, state.tanks[0])
@@ -498,19 +537,45 @@ function smoothFrame(s,k,render) {
   }
 }
 
+// Keep a stable mixer identity per battle, but give a destroyed vehicle
+// its own identity. Its final supplies must not trigger live-use sounds
+// when death and a smoke discharge occur between two rendered frames.
+let audioView=null
+function mixBattle(s,t,angle,playing) {
+  if (!audioView || Object.getPrototypeOf(audioView)!==s) audioView=Object.create(s)
+  if (audioView.lastCount!==s.count) {
+    audioView.lastCount=s.count
+    audioView.tanks=s.tanks.map(u=>u.loss ? (audioView.tanks[u.id]?.loss && audioView.tanks[u.id]!==u ?
+      audioView.tanks[u.id] : Object.create(u)) : u)
+  }
+  soundFrame(audioView,audioView.tanks[t.id],angle,playing)
+}
+
 function frame(now) {
+  if(Platform.blocked()){
+    last=now
+    requestAnimationFrame(frame)
+    return
+  }
   let dt = clamp((now - last) * .001, 0, .2);
   last = now
   let live = inBattle(mode) || mode === 'watch'
   if (live) {
-    if (mode === 'watch' && !keys.ShiftLeft) {
+    if (mode === 'watch' && !freeLook) {
       let d = wrap(state.tanks[watch].gun - yaw);
       yaw = wrap(yaw + clamp(d, -dt * 2.6, dt * 2.6))
     }
     acc += dt * (mode === 'watch' && keys.KeyG ? 4 : 1)
     while (acc >= rules.step) {
+      const oldYaw=yaw
+      if(keys.ArrowLeft||keys.ArrowRight||keys.KeyC)centering=null
+      if(centering&&mode==='play'){
+        const u=min(1,(centering.time+=rules.step)/.25)
+        yaw=wrap(centering.from+wrap(state.tanks[0].yaw-centering.from)*u*u*(3-2*u))
+        if(u===1)centering=null
+      }
       if (mode !== 'map') yaw = wrap(yaw + ((keys.ArrowRight || 0) - (keys.ArrowLeft || 0)) * rules.step * (zoom ? .38 : 1.55))
-      if (mode === 'play' && keys.KeyC) {
+      if (mode === 'play' && !freeLook && keys.KeyC) {
         let me = state.tanks[0]
         if (tracked && !visible(state, me, tracked)) tracked = null
         if (!tracked) {
@@ -526,20 +591,29 @@ function frame(now) {
         }
         if (tracked) yaw = wrap(yaw + clamp(wrap(bearing(me, touchMode ? intercept(me,tracked) : tracked) - yaw), -.075, .075))
       }
+      yawStep=wrap(yaw-oldYaw)
       pitch *= .96
       rememberPoses(state)
       step(state, {
         drive: stick.drive || (keys.KeyW || 0) - .61 * (keys.KeyS || 0),
         turn: stick.turn || (keys.KeyD || 0) - (keys.KeyA || 0),
-        aim: mode === 'map' || keys.ShiftLeft || keys.ShiftRight ? state.tanks[0].gun : yaw,
+        aim: mode === 'map' || freeLook ? state.tanks[0].gun : yaw,
         height: actions.height,
-        fire: mode === 'play' && (shooting || keys.Space || actions.tap),
+        hold: mode==='play' && (shooting || keys.Space),
+        fire: mode==='play' && actions.tap,
         zoom,
         brake: keys.KeyE || touchMode && !stick.drive && state.tanks[0].service,
         switchAmmo: actions.switchAmmo,
         kit: actions.kit,
         smoke: actions.smoke
       })
+      if(state.coach&&!state.coach.missed&&state.time<16&&!state.offer){
+        const me=state.tanks[0]
+        if(!me.parts&&abs(me.x)<10&&me.z<542&&me.v>3){
+          state.coach.missed=true
+          tell(state,me,touchMode?L.reverseTouch:L.reverseWreck)
+        }
+      }
       samplePlayer(state);
       actions = {};
       acc -= rules.step
@@ -557,7 +631,7 @@ function frame(now) {
   if (state.offer || shownOffer) showOffer()
   let front = mode === 'front' || mode === 'crew' || mode === 'help' && helpPage === 'front'
   if ((mode !== 'map' || frameHandle%3===0) && (front || live || frameHandle < 2)) {
-    let a = front ? -.72 + .055 * sin(now * .00017) : yaw
+    let a = front ? -.72 + .055 * sin(now * .00017) : wrap(yaw-yawStep*(1-clamp(acc/rules.step,0,1)))
     let shot = front ? {
       ...t,
       paint:mode==='crew'?previewPaint:t.paint,
@@ -575,14 +649,15 @@ function frame(now) {
     if (live) smoothFrame(state,clamp(acc/rules.step,0,1),render)
     else render()
   }
-  soundFrame(state, t, yaw, live)
+  mixBattle(state,t,yaw,live)
   frameHandle++
   requestAnimationFrame(frame)
 }
 window.addEventListener('rubezh:pause', pause)
-newBattle(1 + floor(Math.random() * 999999));
-panel('front');
-requestAnimationFrame(frame)
-gameEvent('ready', {
-  version: '0.3'
+Platform.start(remote=>{
+  loadProfile(remote)
+  newBattle(nextSeed())
+  panel('front')
+  requestAnimationFrame(frame)
+  gameEvent('ready',{version:'0.4',platform:Platform.status})
 })

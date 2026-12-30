@@ -84,36 +84,48 @@ function applyQuality(){
 }
 // Ступень подробности по расстоянию. В лёгком режиме самой подробной нет, а простая начинается ближе
 function farness(d,zoom,near,mid){let k=zoom?2.7:1;return quality&&d<(near*k)**2?0:d<(mid*k*(quality?1:.5))**2?1:2}
+// Камера на пружинах. Отъезд от стен, высота, склон и прицел меняются с плавным разгоном, скачок бывает только при смене машины или боя
+const rig={key:null,world:null,x:0,z:0,back:0,base:0,y:0,scope:0,reach:64}
+function spring(k,to,time,dt){ // скорость непрерывна, перелёта нет
+ let w=2/time,x=w*dt,e=1/(1+x+.48*x*x+.235*x*x*x),c=rig[k]-to,v=rig['~'+k]||0,q=(v+w*c)*dt;rig['~'+k]=(v-w*q)*e;return rig[k]=to+(c+q)*e
+}
+function boomRoom(w,t,yaw,base,top,back){ // сколько места за машиной до первой преграды, с точностью до сантиметров
+ const blocked=d=>{let p=point(t,yaw,-d),h=ground(p.x,p.z)+1.1;nearBlocks(w,p.x,p.z,1,b=>{if(abs(b.x-p.x)<b.w+1&&abs(b.z-p.z)<b.l+1)h=max(h,b.y+b.h+3.3)});return mix(base+2.8,top,d/back)<h}
+ let clear=0;for(let i=1;i<=14;i++){let d=back*i/14;if(blocked(d)){let hi=d;for(let k=0;k<6;k++){let m=(clear+hi)/2;if(blocked(m))hi=m;else clear=m}return max(1.7,clear-.35)}clear=d}
+ return back
+}
 function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  let w=s.world;let base=ground(t.x,t.z)
  if(!menu)watchPace();visualTime+=delta;Gfx.share.time.value=visualTime
- let height=zoom?3.5:6.9,back=zoom?4.2:17.2
- let x=sin(yaw),z=-cos(yaw)
- let shake=max(0,1-(s.time-t.shot)*3.6)
- if(menu){height=6.0;back=17.6;pitch=-.067}
- let focusDist=zoom?138:64
+ let x=sin(yaw),z=-cos(yaw),key=menu?'menu':t.id,vx=t.x-rig.x,vz=t.z-rig.z,snap=rig.key!==key||rig.world!==w||hypot(vx,vz)>8,to=(k,v,time)=>snap?(rig['~'+k]=0,rig[k]=v):spring(k,v,time,delta)
+ Object.assign(rig,{key,world:w,x:t.x,z:t.z})
+ let aimed=zoom&&!menu?1:0;to('scope',aimed,.10);to('strain',menu?0:t.charge||0,.14); // сильный выстрел: взгляд сжимается, на упоре машину трясёт
+ if(abs(rig.scope-aimed)<.003)rig.scope=aimed
+ let scope=rig.scope,height=menu?6.0:mix(6.9,3.5,scope),full=menu?17.6:mix(17.2,4.2,scope)
+ if(menu)pitch=-.067
+ let sinceShot=s.time-t.shot,force=1+1.5*(t.lastPower||0),shake=force*(sinceShot<.035?max(0,sinceShot/.035):max(0,1-(sinceShot-.035)*3.6)**1.5)
+ let focusDist=mix(64,138,scope)
  let contacts=s.tanks.filter(u=>visible(s,t,u))
  let lock=targetAt(s,t,yaw,contacts)
- let dest=point(t,yaw,lock?dist(t,lock):focusDist)
+ to('reach',lock?dist(t,lock):focusDist,.55);to('base',base,.16)
+ let dest=point(t,yaw,rig.reach)
  let groundTarget=menu?base+1.86:ground(dest.x,dest.z)+1.86
- let desired=clamp((groundTarget-base-1.86)/max(12,dist(t,dest)),-.24,.24)
- focus=mix(focus,desired,1-Math.exp(-delta*6))
- let targetY=base+1.98+focus*focusDist+pitch*focusDist
- let eye=point(t,yaw,-back)
- let eyeY=max(base+height,ground(eye.x,eye.z)+2.7)
- for(let i=1;i<=12;i++){
-  let f=i/12,px=mix(t.x,eye.x,f),pz=mix(t.z,eye.z,f)
-  let h=ground(px,pz)+1.1
-  nearBlocks(w,px,pz,1,b=>{if(abs(b.x-px)<b.w+1&&abs(b.z-pz)<b.l+1)h=max(h,b.y+b.h+3.3)})
-  if(mix(base+2.8,eyeY,f)<h){
-   back=max(1.7,back*(i-1)/12);eye=point(t,yaw,-back);eyeY=base+min(height,3.9+back*.38);break
-  }
+ to('focus',clamp((groundTarget-rig.base-1.86)/max(12,rig.reach),-.24,.24),.40);focus=rig.focus
+ let targetY=rig.base+1.98+focus*focusDist+pitch*focusDist
+ // Дом за спиной замечаем заранее: по соседним направлениям и по месту, где машина будет через треть секунды
+ let far=point(t,yaw,-full),top=max(base+height,ground(far.x,far.z)+2.7),room=boomRoom(w,t,yaw,base,top,full)
+ if(!menu){
+  for(let [a,g] of [[.10,.75],[-.10,.75],[.24,.42],[-.24,.42]])room=min(room,mix(full,boomRoom(w,t,yaw+a,base,top,full),g))
+  let k=snap||delta<=0?0:min(20,.34/delta);if(k&&hypot(vx,vz)*k>1.5)room=min(room,mix(full,boomRoom(w,{x:t.x+vx*k,z:t.z+vz*k},yaw,base,top,full),.9))
  }
- let near=0;if(!menu)for(let f of s.fx)if(f.type==='blast'){let g=s.time-f.at,d=dist(f,t);if(d<90)near=max(near,max(0,1-g*1.9)*(1-d/90)**1.6)}
+ to('back',room,room<rig.back?.17:.55)
+ let back=rig.back,eye=point(t,yaw,-back),lift=max(rig.base+min(height,3.9+back*.38),ground(eye.x,eye.z)+(scope>.5?1.5:2.4))
+ to('y',lift,.17);let eyeY=max(rig.y,ground(eye.x,eye.z)+1.1)
+ let near=0,since=0;if(!menu)for(let f of s.fx)if(f.type==='blast'){let g=s.time-f.at,d=dist(f,t),q=d<90?max(0,1-g*1.9)*(1-d/90)**1.6:0;if(q>near){near=q;since=g}}
  let jolt=menu?0:max(0,1-(s.time-t.hurt)*4) // толчок при пробитии: в лёгком режиме красной виньетки нет
- camera.position.set(eye.x+near*near*.30*sin(visualTime*53),eyeY+shake*.2+jolt*jolt*.28*sin((s.time-t.hurt)*48+1)+near*near*.42*sin(visualTime*41+1),eye.z)
+ camera.position.set(eye.x+near*near*.30*sin(since*53),eyeY+shake*.2+jolt*jolt*.30*sin((s.time-t.hurt)*48)+near*near*.42*sin(since*41)+rig.strain**3*.022*sin(visualTime*71),eye.z) // тряска начинается с нуля, а не рывком
  clearSightline(w,t,eye);animateNature(s,[t,...contacts]);updateFlocks(camera,yaw,!!zoom)
- camera.fov=menu?44:zoom?23+shake:53+shake
+ camera.fov=menu?44:mix(53,23,scope)*(1-.085*rig.strain)+shake
  camera.setViewOffset(innerWidth,innerHeight,menu?-innerWidth*.188:0,0,innerWidth,innerHeight);camera.lookAt(t.x+x*focusDist,targetY,t.z+z*focusDist);camera.updateProjectionMatrix();camera.updateMatrixWorld()
  Gfx.share.px.value=2*Math.tan(camera.fov*PI/360)/max(1,renderer.domElement.height)
  skyDome.position.copy(camera.position)
@@ -154,12 +166,12 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
   let dt=min(delta,.1),spin=dt>0?wrap(u.yaw-(m.yaw??u.yaw))/dt:0,v0=m.v??u.v;m.v=mix(v0,u.v,1-Math.exp(-dt*14));m.yaw=u.yaw
   let acc=dt>0?(m.v-v0)/dt:0
   if(dt>0){m.run.odo[0]+=(u.v+spin*1.86)*dt;m.run.odo[1]+=(u.v-spin*1.86)*dt;m.roll()}
-  let kick=max(0,1-(s.time-u.shot)*2.4),rel=u.gun-u.yaw,rough=min(1,abs(u.v)/16)*.011
+  let hard=1+.8*(u.lastPower||0),kick=hard*max(0,1-(s.time-u.shot)*2.4/hard),rel=u.gun-u.yaw,rough=min(1,abs(u.v)/16)*.011
   let wantX=clamp(acc*.0045,-.05,.05)+kick*kick*.034*cos(rel)+rough*sin(visualTime*9+u.id),wantZ=clamp(spin*u.v*.0022,-.04,.04)-kick*kick*.03*sin(rel)+rough*.6*cos(visualTime*7.3+u.id)
   m.px=mix(m.px||0,wantX,1-Math.exp(-dt*9));m.pz=mix(m.pz||0,wantZ,1-Math.exp(-dt*9))
   m.body.rotation.set(m.px,0,m.pz);blobs.add(m.g)
   m.barrel.rotation.x=-m.px*cos(rel)+Math.atan(solution(u,u===t?targetAt(s,u,u.gun,contacts):u.ai.target).slope)-m.g.rotation.x*cos(u.gun-u.yaw)
-  m.barrel.position.z=.47*max(0,1-(s.time-u.shot)*3.1)
+  m.barrel.position.z=.47*max(0,1-(s.time-u.shot)*3.1)*min(1.4,hard)-.10*(u.charge||0)
  }
  blobs.end()
  for(let p of w.sites){
@@ -194,25 +206,27 @@ function streak(P,x,y,z,vx,vy,vz,len,w,r,g,b,a){
 }
 // Выстрел: газы рвутся вперёд по стволу и в стороны, под стволом вздрагивает грязь. Возвращает силу света
 function muzzleBlast(P,f,age,id,dx,dz,own,era){
- let {x,y,z}=f,v=age/f.span,e=1-v,aim=own&&camera.fov<30,size=([1,1.18,1.42][era]||1)*(aim?.42:1),few=quality?1:.6,go=1-Math.exp(-age*26)
+ let {x,y,z}=f,v=age/f.span,e=1-v,aim=own&&camera.fov<30,hard=f.power||0,size=([1,1.18,1.42][era]||1)*(aim?.42:1)*(1+.55*hard),few=quality?1:.6,go=1-Math.exp(-age*26)
  if(aim)y-=.75 // в прицеле вспышка маленькая и ниже перекрестия, иначе она закрывает цель
  if(age<.09){let q=1-age/.09;P.add(x+dx*.7,y,z+dz*.7,(3.2+age*26)*size,40*core(),25*core(),11*core(),q*q,0,1,1,1);for(let i=0;i<7;i++){let r=wob(id+i*3),k=wob(id+i*5);P.add(x+dx*(.4+r),y+(k-.5)*.4,z+dz*(.4+r),(.42+r*.35)*size,32*core(.3),15*core(.3),4.5*core(.3),q,(i/7+r*.09)*TAU,1,4+k*5,1)}}
  for(let i=0,n=round(11*few);i<n;i++){ // язык раскалённых газов
   let r=wob(id+i),q=wob(id*3+i),d=(.3+i/n*5.2)*go*size,side=(r-.5)*(1.1+i/n*1.7)*go*size
   P.add(x+dx*d-dz*side,y+(q-.42)*(.7+i/n*.9)*go*size,z+dz*d+dx*side,(.75+go*(.9+r*.8)+v*.7)*size,clamp(1.12-v*(.75+q*.7)-i/n*.18,0,1),.20,0,.95*min(1,e*2.4),r*6+age*4,0,1,3)
  }
- for(let i=0;i<12;i++){let r=wob(id+i*7),q=wob(id+i*11),w=26+q*30,vx=dx*w-dz*(r-.5)*22,vy=(q-.4)*13,vz=dz*w+dx*(r-.5)*22;streak(P,x+vx*age,y+vy*age,z+vz*age,vx,vy,vz,.9+q,.09,18,9,2.6,e)}
- return e*(era===2?1.9:1.5)
+ if(hard>.2&&!aim)for(let side of [-1,1])for(let i=0;i<5;i++){ // сильный выстрел: пламя бьёт и через окна дульного тормоза
+  let r=wob(id+i*13+side),d=(.5+i*.75)*go*hard*size;P.add(x-dx*.5-dz*side*d,y+(r-.4)*.6*go,z-dz*.5+dx*side*d,(.55+go*(.6+r*.6)+v*.5)*size,clamp(1.05-v*(.9+r*.6)-i*.09,0,1),.20,0,.9*min(1,e*2.2),r*6,0,1,3)}
+ for(let i=0,n=12+round(10*hard);i<n;i++){let r=wob(id+i*7),q=wob(id+i*11),w=26+q*30,vx=dx*w-dz*(r-.5)*22,vy=(q-.4)*13,vz=dz*w+dx*(r-.5)*22;streak(P,x+vx*age,y+vy*age,z+vz*age,vx,vy,vz,.9+q,.09,18,9,2.6,e)}
+ return e*(era===2?1.9:1.5)*(1+.6*hard)
 }
 // Пороховой дым и сбитая со скоса грязь живут дольше самой вспышки. Свой дым бледнее и быстрее уходит вбок, чтобы не закрывать прицел
 function muzzleSmoke(P,u,y,since,own){
- let m=point(u,u.shotGun??u.gun,5.4+u.era),a=u.shotGun??u.gun,dx=sin(a),dz=-cos(a),id=u.shot*7+u.id*3,span=own?1.35:2.5,k=since/span,size=[1,1.18,1.4][u.era],n=quality?9:6
+ let m=point(u,u.shotGun??u.gun,5.4+u.era),a=u.shotGun??u.gun,dx=sin(a),dz=-cos(a),id=u.shot*7+u.id*3,hard=u.lastPower||0,span=(own?1.35:2.5)*(1+.35*hard),k=since/span,size=[1,1.18,1.4][u.era]*(1+.5*hard),n=quality?9:6
  if(k<1&&since>.05)for(let i=0;i<n;i++){
   let r=wob(id+i),q=wob(id+i*5),h=wob(id+i*11),go=1-Math.exp(-since*(2.4+h*2.2)),d=(i/n*5.4+.3)*go*size*(own?.8:1),side=(r-.5)*(2.2+i/n*3.4+since*1.1)*go*size,c=.165+q*.065
-  P.add(m.x+dx*d-dz*side+since*since*.45+since*(.3+h*.7),y+2.3+(q-.4)*(1.5+since*.9)*go+since*(.25+h*.5),m.z+dz*d+dx*side-since*(.2+q*.5),(.8+go*(1.3+r*1.9)+since*(.5+h*.6))*size,c,c*.985,c*.96,(own?.26:.54)*(.55+h*.45)*(1-k)*(1-k)*min(1,since*14),r*6+since*(q-.5)*1.1,0,.72+h*.6)
+  P.add(m.x+dx*d-dz*side+since*since*.45+since*(.3+h*.7),y+2.3+(q-.4)*(1.5+since*.9)*go+since*(.25+h*.5),m.z+dz*d+dx*side-since*(.2+q*.5),(.8+go*(1.3+r*1.9)+since*(.5+h*.6))*size,c,c*.985,c*.96,(own?.26+.10*hard:.54)*(.55+h*.45)*(1-k)*(1-k)*min(1,since*14),r*6+since*(q-.5)*1.1,0,.72+h*.6)
  }
  if(since<1.1)for(let i=0,l=quality?10:5;i<l;i++){ // воздух бьёт в землю под дульным срезом
-  let r=wob(id+i*7),go=1-Math.exp(-since*6),b=(i/l-.5)*3.6,w=(1.2+r*3.4)*go*size,px=m.x+sin(a+b)*w,pz=m.z-cos(a+b)*w,v=since/1.1
+  let r=wob(id+i*7),go=1-Math.exp(-since*6),b=(i/l-.5)*3.6,w=(1.2+r*3.4)*go*size*(1+.6*hard),px=m.x+sin(a+b)*w,pz=m.z-cos(a+b)*w,v=since/1.1
   P.add(px,ground(px,pz)+.35+since*.7*r,pz,.8+go*2.1+r*.7,.150,.130,.106,(own?.42:.60)*(1-v)*(1-v)*min(1,since*20),r*6+since*.6)
  }
 }
@@ -268,13 +282,17 @@ function effects(s,t,contacts){
   if(far<6400)for(let i=0;i<(soft?7:12);i++){let q=wob(id+i*7),e=wob(id+i*11),a=e*TAU,h=y+.6+(2.2+q*3.4)*age-6.5*age*age;if(h>y)P.add(o.x+(e-.5)*2.4+(cos(a)*1.8+dx*3.2)*age,h,o.z+(q-.5)*2.4+(sin(a)*1.8+dz*3.2)*age,.10+q*.11,c[0]*.75,c[1]*.75,c[2]*.75,.95,a+age*(7+q*9),0,3.6,1)}
  }
  let n=0
- for(let q of s.shells){let o=tracers[n++];if(!o)break;o.visible=true;o.position.set(q.x,q.y,q.z);o.rotation.set(0,-q.a,0);o.scale.set(.10,.10,4.6)
-  P.add(q.x,q.y,q.z,.9,10,4.6,1.4,.8,0,1,1,1)
+ for(let q of s.shells){let o=tracers[n++];if(!o)break;o.visible=true;o.position.set(q.x,q.y,q.z);o.rotation.set(0,-q.a,0);let hot=1+.9*(q.power||0);o.scale.set(.10*hot,.10*hot,4.6*hot)
+  P.add(q.x,q.y,q.z,.9*hot,10*hot,4.6*hot,1.4*hot,.8,0,1,1,1)
   for(let i=1;i<6;i++)P.add(q.x-q.dx*i*2.6,q.y,q.z-q.dz*i*2.6,.35+i*.09,.55,.53,.5,.20-i*.03,i)}
  while(n<tracers.length)tracers[n++].visible=false
  for(let u of s.tanks)if(u.hp>0&&see(u)){
   let y=ground(u.x,u.z),since=s.time-u.shot
-  if(since<2.5)muzzleSmoke(P,u,y,since,u===t)
+  if(since<3.4)muzzleSmoke(P,u,y,since,u===t)
+  if(u.charge>.05&&!(u===t&&camera.fov<30)){ // ствол раскалён: видно и свой заряд, и того, кто целится в тебя
+   let c=u.charge,m=point(u,u.gun,4.7+u.era),h=y+2.4,beat=c<1?1:1+.22*sin(visualTime*31);P.add(m.x,h,m.z,(.30+.22*c)*beat,2.6*c*c*core(.5),.55*c*c*core(.5),.09*c*c*core(.5),.85*c,0,1,1,1)
+   for(let i=0;i<4;i++){let v=(visualTime*(1.1+i*.13)+i/4)%1,r=wob(floor(visualTime*(1.1+i*.13)+i/4)*3+i);P.add(m.x+(r-.5)*.4+v*.5,h+.1+v*1.5,m.z+(r-.5)*.4-v*.2,.16+v*.7,.34,.33,.32,.30*c*(1-v)*min(1,v*6),r*6+v)}
+  }
   // Земля мокрая: из-под гусениц низкая грязная взвесь и комья, сухой пыли нет
   if(quality&&abs(u.v)>3){let f=min(1,abs(u.v)/16),dir=-Math.sign(u.v),near=d2(u,t)<8100;for(let side of [-1,1]){
    let rear=point(point(u,u.yaw+PI/2,side*1.9),u.yaw,dir*3)

@@ -142,7 +142,7 @@ function sense(s, t) {
     }
   }
   if (target && a.target !== target) {
-    a.focus = s.time + .58 + (1 - a.skill) * 1.25 + (s.level === 0 ? .75 : s.level === 2 ? -.22 : 0);
+    a.focus = s.time + 2.2 - clamp(a.skill,0,1)
     a.aimUntil = 0;
     a.plan = 0
   }
@@ -181,20 +181,20 @@ function sense(s, t) {
       a.raid = p.id
       s.metrics.raids++
     }
-    pathTo(s,t,p,'Перехват')
+    pathTo(s,t,p,L.raid)
   } else if (p && t.era === 1 && t.parts < 5 && (!target || d>60) && !danger && dist(t,p) > p.r && dist(t,p)<130 && p.kind!=='repair') {
-    pathTo(s,t,p,'Сборка')
+    pathTo(s,t,p,L.assembly)
   } else if (danger) {
     let dest = point(z.next, bearing(z.next, t), z.next.r * .52)
     if (obstruct(s.world, dest.x, dest.z, 4)) dest = z.next
-    pathTo(s, t, dest, 'В круг')
+    pathTo(s, t, dest, L.toCircle)
   } else if (p && dist(t, p) < p.r && (!target || d > 80 || t.progress > 1 || steal) && s.time - t.hurt > 1.6) {
     a.stop = true;
-    pathTo(s, t, p, 'Монтаж')
+    pathTo(s, t, p, L.install)
   } else if (p && p.kind==='repair' && t.hp < t.cap*.56 && dist(t,p)<175 && (!target || d>45 || t.cd>1)) {
-    pathTo(s,t,p,'В ремонт')
+    pathTo(s,t,p,L.repairRoute)
   } else if (p && p.kind==='shop' && dist(t,p) < 96 && (!target || d > 32) && t.hp > t.cap*.38) {
-    pathTo(s,t,p,'Прорыв')
+    pathTo(s,t,p,L.breakthrough)
   } else if (target && (d < 88 * style.risk * a.risk || s.time - t.hurt < 4 || !p || dist(t, p) > 110 * style.greed)) {
     let angle = bearing(t, target)
     let weak = t.hp < t.cap * .36
@@ -213,28 +213,28 @@ function sense(s, t) {
         }
       }
       if (refuge) {
-        pathTo(s, t, refuge, 'Укрытие');
+        pathTo(s, t, refuge, L.cover);
         return
       }
       if (abs(wrap(angle - t.yaw)) < .8 && d < 46) {
         a.reverse = true;
-        pathTo(s, t, target, 'Отход');
+        pathTo(s, t, target, L.retreat);
         return
       }
     }
     if ((s.level === 2 || a.type===1 && a.skill>.5) && t.cd > 1.6 && d < 136 && z.r > 55 && t.hp > t.cap * .35) {
       let q = proPosition(s, t, target)
       if (q) {
-        pathTo(s, t, q, 'Манёвр');
+        pathTo(s, t, q, L.maneuver);
         return
       }
     }
     if (d > style.range + 24) {
       let q = point(target, angle + PI, style.range * .7)
-      pathTo(s, t, obstruct(s.world, q.x, q.z, 4) ? target : q, 'Сближение')
+      pathTo(s, t, obstruct(s.world, q.x, q.z, 4) ? target : q, L.approach)
     } else if (t.cd < 1.2 && a.type !== 3) {
       a.stop = true;
-      pathTo(s, t, target, 'Прицел')
+      pathTo(s, t, target, L.aim)
     } else {
       let side = a.side
       if (a.type === 3) {
@@ -249,26 +249,26 @@ function sense(s, t) {
         a.side = -side;
         q = point(t, angle + a.side * 1.3, 27)
       }
-      pathTo(s, t, q, 'Фланг')
+      pathTo(s, t, q, L.flank)
     }
   } else if (!target && a.memory && a.memoryId === a.rival && a.rival != null &&
       s.time < a.grudgeUntil && s.time-a.lastSeen < 6 && style.risk*a.risk>.88 &&
       t.hp>t.cap*.44 && dist(a.memory,z)<z.r-16 && dist(t,a.memory)>17) {
     if (a.pursuitUntil !== a.grudgeUntil) { s.metrics.chases++; a.pursuitUntil=a.grudgeUntil }
-    pathTo(s,t,a.memory,'Погоня')
+    pathTo(s,t,a.memory,L.chase)
   } else if (!target && a.memory && s.time - a.lastSeen < 3.7 && style.risk > .92 && t.hp > t.cap * .56 && (t.era || t
       .parts < 2) && dist(a.memory, t) > 16) {
-    pathTo(s, t, a.memory, 'Поиск')
+    pathTo(s, t, a.memory, L.search)
   } else if (!target && t.parts > 4 && a.sound && a.sound.until > s.time && a.type !== 2 && t.hp > t.cap * .74 &&
     dist(a.sound, z) < z.r && (!p || dist(t, p) > 82) && dist(a.sound, t) < 227) {
-    pathTo(s, t, a.sound, 'На звук')
-  } else if (p) pathTo(s, t, p, 'Снабжение')
-  else if (a.memory && s.time - a.lastSeen < 5) pathTo(s, t, a.memory, 'Поиск')
-  else if (a.sound && a.sound.until > s.time) pathTo(s, t, a.sound, 'На звук')
+    pathTo(s, t, a.sound, L.heard)
+  } else if (p) pathTo(s, t, p, L.stock)
+  else if (a.memory && s.time - a.lastSeen < 5) pathTo(s, t, a.memory, L.search)
+  else if (a.sound && a.sound.until > s.time) pathTo(s, t, a.sound, L.heard)
   else {
     if (!a.patrol || dist(a.patrol, t) < 15 || dist(a.patrol, z) > z.r)
       a.patrol = point(z.next, R() * TAU, z.next.r * (.16 + .62 * R()))
-    pathTo(s, t, a.patrol, 'Дозор')
+    pathTo(s, t, a.patrol, L.patrol)
   }
 }
 // Probe corridors around the hull. A simple reverse manoeuvre is not
@@ -313,7 +313,7 @@ function pilot(s, t, dt) {
     drive = abs(delta) > 1.23 ? 0 : abs(delta) > .52 ? .48 : 1
   // Impatient drivers occasionally brake too late at a bend. Never override recovery.
   if (a.route.length>1 && d<12 && t.v>12 && !a.stop && !a.reverse && !a.escape &&
-      a.task!=='В круг' && s.time>(a.nextSlip||0) && abs(wrap(bearing(p,a.route[1])-t.yaw))>.52) {
+      a.task!==L.toCircle && s.time>(a.nextSlip||0) && abs(wrap(bearing(p,a.route[1])-t.yaw))>.52) {
     a.nextSlip=s.time+17
     if (s.R() < (.15 + .65*(1-a.skill))*(1-a.patience)) {
       a.lateUntil=s.time+.38
@@ -321,7 +321,7 @@ function pilot(s, t, dt) {
     }
   }
   if (a.route.length > 1 && d < 11) drive = min(drive, .55)
-  if (s.time<a.lateUntil && a.task!=='В круг') {
+  if (s.time<a.lateUntil && a.task!==L.toCircle) {
     turn*=.22
     drive=max(drive,.74)
   }
@@ -329,7 +329,7 @@ function pilot(s, t, dt) {
   if (a.stop) {
     drive = 0;
     turn = 0
-    if (a.target && a.task === 'Прицел' && abs(t.v) < 2 && visible(s,t,a.target)) {
+    if (a.target && a.task === L.aim && abs(t.v) < 2 && visible(s,t,a.target)) {
       let angle = wrap(bearing(t, a.target) - t.yaw + a.side * .32)
       turn = clamp(angle * 1.85, -1, 1)
     }
@@ -363,11 +363,14 @@ function pilot(s, t, dt) {
       a.replan = 0
     }
   }
+  // On the introductory road let the first crew finish its workshop stop.
+  if(s.human&&s.seed===3084&&t.id===1&&t.era&&s.time<36&&
+     s.time<(s.openingContact?.at??Infinity)+1){drive=turn=0}
   let u = a.target,
     aim = a.memory && s.time - a.lastSeen < 3 ? bearing(t, a.memory) : angle
   let fire = false
   if (u && u.hp > 0 && visible(s, t, u)) {
-    let flight = dist(t, u) / rules.shotSpeed
+    let flight = dist(t, u) / velocity(t.charge)
     let lead = {
       x: u.x + a.vx * flight * a.lead,
       z: u.z + a.vz * flight * a.lead
@@ -378,12 +381,27 @@ function pilot(s, t, dt) {
   }
   let kit = t.hp < t.cap - 57 || t.track > 1 || t.engine > 3 || t.breech > 2
   let smoke = t.hp < t.cap * (.39 + .26 * a.patience) && s.time - t.hurt < 1.4 && t.cd > .25 && a.target
-  if (a.task === 'Перехват' && u && d2(t,a.goal)<32*32 && s.time-t.hurt<5) smoke=true
-  if (a.task === 'В ремонт' && u && s.time-t.hurt<2) smoke = true
+  if (a.task === L.raid && u && d2(t,a.goal)<32*32 && s.time-t.hurt<5) smoke=true
+  if (a.task === L.repairRoute && u && s.time-t.hurt<2) smoke = true
   if ((s.level === 2 || a.type === 2 || a.type===1 || a.patience > .55) && t.service && t.service.kind === 'shop' && u && t.smokes > 0 && t.progress < .4) smoke = true
   let aimHeight = 0,
     special = false
+  if(fire&&u.id===0&&s.human&&s.seed===3084&&s.time<(s.openingUntil??Infinity))fire=false
   if (fire && s.time < a.nextFire) fire = false
+  // Commit to a long shot only from a stationary firing position.
+  // Losing sight or switching targets cancels the charge, never fires blind.
+  let hold=false
+  if(t.chargeTime&&(!u||a.charging!==u.id||!fire)){
+    clearCharge(t)
+    a.charging=null
+  }
+  if(fire&&u&&s.level>0&&abs(t.v)<2&&dist(t,u)>120&&!a.escape&&
+      (a.stop||abs(drive)<.1||t.chargeTime>0)&&t.charge<.999){
+    a.charging=u.id
+    drive=0
+    hold=true
+    fire=false
+  }
   if (fire && u) {
     a.nextFire = s.time + t.reload + (s.level === 0 ? 1.1 + 1.2 * a.patience : 0)
     let direction = bearing(t, u),
@@ -404,7 +422,7 @@ function pilot(s, t, dt) {
     aim,
     drive,
     turn,
-    fire,
+    fire, hold,
     special,
     aimHeight,
     auto: true,

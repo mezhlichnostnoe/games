@@ -25,21 +25,21 @@ function setPads(page, moving=false) {
   if (pads.hidden) return
   const control = (id, title, cl = '') => '<button data-pad="' + id + '" class="' + cl + '">' + title + '</button>'
   let top = control('pause', 'Ⅱ', 'tpause')
-  if (page === 'map') pads.innerHTML = top + control('close', 'Назад', 'closemap') + control('unpin', 'Сбросить', 'clearmap')
-  else if (page === 'watch') pads.innerHTML = top + control('cycle', 'Сменить', 'cycle') + control('faster', '×4',
+  if (page === 'map') pads.innerHTML = top + control('close', L.back, 'closemap') + control('unpin', L.clear, 'clearmap')
+  else if (page === 'watch') pads.innerHTML = top + control('cycle', L.cycle, 'cycle') + control('faster', '×4',
     'fast')
-  else pads.innerHTML = top + control('map', 'Карта', 'tmap') + control('lock', 'Цель', 'tlock') +
-    control('zoom', 'Зум', 'tzoom') + control('fire', 'Огонь', 'tfire') +
-    control('smoke', 'Дым', 'tsmoke') + control('kit', 'Ремонт', 'tkit') +
-    control('shell', 'ББ', 'tshell') + control('height', 'Корпус', 'theight') + control('center', 'Курс', 'tcenter')
+  else pads.innerHTML = top + control('map', L.map, 'tmap') + control('lock', L.target, 'tlock') +
+    control('zoom', L.zoom, 'tzoom') + control('fire', L.fire, 'tfire') +
+    control('smoke', L.smoke, 'tsmoke') + control('kit', L.repair, 'tkit') +
+    control('shell', L.apShort, 'tshell') + control('height', L.hull, 'theight') + control('center', L.course, 'tcenter')
 }
 
 function touchHelp() {
-  return '<div class="eyebrow">Сенсорное управление</div><h2>В бой</h2>' +
-    '<p>Слева потяните джойстик вверх для движения вперёд, в стороны для поворота. Вблизи отметки отпустите джойстик для торможения. Проведите пальцем по правой части экрана, чтобы развернуть башню.</p>' +
-    '<p>«Курс» возвращает взгляд вперёд. «Цель» удерживает танк рядом с прицелом. «Зум» приближает. Удерживайте «Огонь» для повторной стрельбы. Кнопки «ББ» и «Корпус» переключают снаряд и высоту точки прицеливания.</p>' +
-    '<p>Ищите жёлтые отметки. Выберите деталь за 6 с, иначе сработает автовыбор. Установка модуля восстанавливает до 12 прочности. Мастерские меняют машину после сбора 2 и 5 деталей. Посетите две разные мастерские. Зелёный крест означает ремонт.</p>' +
-    button('Назад', 'back')
+  return '<div class="eyebrow">' + L.touchControls + '</div><h2>' + L.battle + '</h2>' +
+    '<p>' + L.driveTouch + '</p>' +
+    '<p>' + L.aimTouch + '</p>' +
+    '<p>' + L.partsTouch + '</p>' +
+    button(L.back, 'back')
 }
 
 function touchLabel(id, value, on = false) {
@@ -58,12 +58,12 @@ function drawTouch(s, t, goal, spectate) {
   textAt(health, 174, 27, 13, mint, 'right')
   rect(17, 34, 155, 4, '#4b5754');
   rect(17, 34, 155 * t.hp / t.cap, 4, t.hp < t.cap * .34 ? red : mint)
-  textAt('В бою '+s.count,17,58,11)
+  textAt(L.aliveSmall+s.count,17,58,11)
   textAt(upgradeLabel(t),178,58,11,gold,'right')
-  tag(stamp(s.time)+' · '+(s.zone.closing ? 'Сжатие ' : 'Круг ')+stamp(ceil(s.zone.until)),x,25,ice,12)
+  tag(stamp(s.time)+' · '+(s.zone.closing ? L.shrinking : L.circle)+stamp(ceil(s.zone.until)),x,25,ice,12)
   if (goal && (!goal.p.kind || dist(t,goal.p)>goal.p.r+12)) {
     let a = wrap(bearing(t, goal.next || goal.p) - yaw)
-    tag((abs(a) < .13 ? '↑' : a < 0 ? '◀' : '▶') + '  ' + goal.name + '  ' + ceil(dist(t,goal.p)-(goal.p.r||0)) + ' м', x, 54, goal
+    tag((abs(a) < .13 ? '↑' : a < 0 ? '◀' : '▶') + '  ' + goal.name + '  ' + ceil(dist(t,goal.p)-(goal.p.r||0)) + L.meters, x, 54, goal
       .c, 12)
   }
   if (spectate) {
@@ -77,7 +77,7 @@ function drawTouch(s, t, goal, spectate) {
   circle(cx + stick.turn * 38, cy - stick.drive * 38, 22, '#ffbd5ac7', 1, true)
   let near=serviceInfo(s,t)
   if (near) {
-    let status=near.status==='Тормозите'?'Отпустите джойстик':near.status
+    let status=near.status===L.brake?L.release:near.status
     tag(status || siteHint(t,near.p,s.time),x,y-84,siteColor(near.p),12)
     if (near.portion>0) {
       rect(x-75,y-72,150,5,ink)
@@ -85,15 +85,15 @@ function drawTouch(s, t, goal, spectate) {
     }
   }
   let note = s.notices.find(v => v.end > s.time)
-  if (note) tag(note.msg, x, H * .65, note.kind === 'bad' ? red : mint, 12)
-  if (dist(t, s.zone) > s.zone.r) tag('ВНЕ ЗОНЫ', x, 85, red, 12)
-  tag(s.time < 8 ? 'Огонь через ' + ceil(8 - s.time) : t.cd ? 'Зарядка  ' + t.cd.toFixed(1) : 'Готово', x, y - 44, t
+  if (note) tag(note.msg, x, near ? y-113 : min(H*.65,y-82), note.kind === 'bad' ? red : mint, 12)
+  if (dist(t, s.zone) > s.zone.r) tag(L.outsideCaps, x, 85, red, 12)
+  tag(s.time < 8 ? L.ceasefire + ceil(8 - s.time) : t.cd ? L.loading + t.cd.toFixed(1) : L.ready, x, y - 44, t
     .cd ? gold : mint, 12)
-  touchLabel('shell', t.useSpecial ? 'БП ' + t.special : 'ББ', t.useSpecial)
-  touchLabel('smoke', t.smokeCd ? 'Дым ' + ceil(t.smokeCd) + 'с' : 'Дым ' + t.smokes)
-  touchLabel('kit', t.repairCd ? 'Рем. ' + ceil(t.repairCd) + 'с' : 'Рем. ' + t.kits)
-  touchLabel('lock', tracked ? 'Захват' : 'Цель', softLock)
-  touchLabel('zoom', 'Зум', zoom)
+  touchLabel('shell', t.useSpecial ? L.special + t.special : L.apShort, t.useSpecial)
+  touchLabel('smoke', t.smokeCd ? L.smokeLeft + ceil(t.smokeCd) + L.sec : L.smokeLeft + t.smokes)
+  touchLabel('kit', t.repairCd ? L.kitLeft + ceil(t.repairCd) + L.sec : L.kitLeft + t.kits)
+  touchLabel('lock', tracked ? L.tracking : L.target, softLock)
+  touchLabel('zoom', L.zoom, zoom)
   touchLabel('height', aimZones[t.aimHeight])
 }
 if (touchMode) {
@@ -117,7 +117,7 @@ if (touchMode) {
       keys.KeyC = +softLock;
       if (!softLock) tracked = null
     }
-    if (id === 'center') yaw = state.tanks[0].yaw
+    if (id === 'center') centerView()
     if (id === 'zoom') zoom = !zoom
     if (id === 'height') actions.height = true
     if (id === 'shell') actions.switchAmmo = true
@@ -126,13 +126,20 @@ if (touchMode) {
     if (id === 'cycle') cycle()
     if (id === 'faster') keys.KeyG = 1
     if (id === 'fire') {
-      shooting = true;
-      actions.tap = true
+      shooting = true
     }
+  })
+  pads.addEventListener('pointermove',e=>{
+    if(!shooting||e.target.dataset.pad!=='fire')return
+    const r=e.target.getBoundingClientRect()
+    if(hypot(e.clientX-r.x-r.width/2,e.clientY-r.y-r.height/2)>r.width/2)abortFire()
   })
   for (let ev of ['pointerup', 'pointercancel', 'lostpointercapture']) pads.addEventListener(ev, e => {
     let id = e.target.dataset.pad
-    if (id === 'fire') shooting = false
+    if(id==='fire'&&shooting){
+      if(ev==='pointerup'){shooting=false;actions.tap=true}
+      else cancelTrigger()
+    }
     if (id === 'faster') keys.KeyG = 0
   })
   let surface = renderer.domElement,
@@ -166,6 +173,7 @@ if (touchMode) {
       stick.turn = abs(x) < .13 ? 0 : clamp(x, -1, 1);
       stick.drive = abs(y) < .13 ? 0 : clamp(y, -.61, 1)
     } else if (e.pointerId === stick.lookId) {
+      centering=null
       yaw = wrap(yaw + (e.clientX - px) * (zoom ? .003 : .008) * (profile.sensitivity || 1))
       pitch = clamp(pitch - (e.clientY - py) * .0017, -.17, .15);
       px = e.clientX;
