@@ -151,7 +151,7 @@ const Sound=(()=>{
   }
   // Сорванная башня упала на землю. Когда именно, знает картинка: она считает дугу
   for(let i=s.world.sites.length-1;i>=0;i--){
-   const p=s.world.sites[i];if(p.kind!=='scrap'||s.time-p.at>5)break
+   const p=s.world.sites[i];if(p.kind==='drop')continue;if(p.kind!=='scrap'||s.time-p.at>5)break
    const o=p.toss&&!heard.has(p)&&props.get(p)?.userData.toss;if(!o||s.time-p.at<o.T)continue
    heard.add(p);if(s.time-p.at<o.T+.4){const q=place(p,34);play('slam',min(1,q.g*1.15),q);if(q.d<40)dip(.25,.3)}
   }
@@ -179,11 +179,11 @@ const Sound=(()=>{
    }
    m.smokes=u.smokes;m.kits=u.kits;m.parts=u.parts;m.sabot=u.useSpecial;m.aim=u.aimHeight;m.track=u.track;m.cd=u.cd;m.era=u.era
   }
-  if(s.offer&&s.offer!==next.offer)play('offer',.42,{bus:ui});next.offer=s.offer
+  if(s.offer&&s.offer!==next.offer)play('offer',s.offer.p.kind==='drop'?.26:.42,{bus:ui});next.offer=s.offer
   // Короткий подбор деталей — один ящик, в мастерской и на складе экипаж возится всё время. Уехал раньше — звук обрывается
   const job=t.service&&t.progress>.05?t.service:null
   if(job&&/shop|repair/.test(job.kind))ring('work','work',bed,.27)
-  else if(job&&next.job!==job)next.haul=play('haul',.36,{bus:bed})
+  else if(job&&next.job!==job)next.haul=job.kind==='drop'?play('pry',.36,{bus:bed,wild:.03}):play('haul',.36,{bus:bed})
   if(!job&&next.haul){next.haul.setTargetAtTime(0,ctx.currentTime,.07);next.haul=null}
   next.job=job
  }
@@ -206,6 +206,27 @@ const Sound=(()=>{
   ring('zoneL','zone',world,loud,1,lp,clamp(to-wide,-1,1));ring('zoneR','zone',world,loud,.93,lp,clamp(to+wide,-1,1))
   if(z.closing&&next.closing===false)play('radio',.20,{bus:ui,wild:0});next.closing=!!z.closing
   if(s.count<=4&&!s.finished&&t.hp>0)ring('tense','tense',music,.24)
+ }
+ // Сброс с самолёта: моторы в небе, купол, удар ящика, шашка, лом и доски
+ const hush=v=>v?.setTargetAtTime(0,ctx.currentTime,.07)
+ function supply(s,t){
+  const up=ground(t.x,t.z)+3,far=f=>Math.hypot(f.x-t.x,f.y-up,f.z-t.z)
+  for(const d of s.drops||[]){
+   const age=s.time-d.drop,m=memo(d);if(age<-9.2)continue
+   if(!m.call){m.call=1;if(d.i&&age<-8)play('radio',.20,{bus:ui,wild:0})} // первый вызов совпадает с сигналом о сжатии
+   if(age<14){ // звук отстаёт от самолёта, а подлёт выше тоном, чем уход
+    const late=far(airlift.flight(d,s.time))/343,f=airlift.flight(d,s.time-late),r=far(f),v=(far(airlift.flight(d,s.time-late+.1))-r)/.1
+    ring('plane'+d.i,'plane',bed,1.15/(1+(r/75)**1.35)*soft(-9.2,-7,age)*soft(14,10,age),1/(1+v/343),clamp(15000*Math.exp(-r/170),340,12000),sin(bearing(t,f)-look)*min(1,dist(t,f)/45)*.8)
+   }
+   if(age<0)continue
+   const once=(name,at,where,reach,g,o)=>{const k=name+'!';if(m[k]||age<at)return;m[k]=1;if(age>at+.5)return;const p=place(where,reach);play(name,min(1,p.g*g),{...p,...o});return p}
+   once('canopy',1.3,airlift.fall(d,1.3),60,.7);const hit=once('crate',dropRules.fall,d,44,1.15,{wild:.03});if(hit?.d<45)dip(.35,.3)
+   if(!d.site)continue
+   const p=place(d,9),gone=d.site.takenAt;if(gone==null){if(p.d<75)ring('flare'+d.i,'flare',world,.30*p.g*(p.d<4?.8:1),1,max(900,p.lp),p.pan)}
+   else if(!m.split){m.split=1;if(s.time-gone<.5)play('split',d.site.by===t.id?.55:place(d,24).g*.75,d.site.by===t.id?{bus:bed}:place(d,24))}
+   // Кто-то другой вскрывает ящик: слышно за полсотни метров
+   const u=gone==null&&s.tanks.find(u=>u!==t&&u.hp>0&&u.service===d.site&&u.progress>.05);if(u!==m.thief){hush(m.noise);m.thief=u;m.noise=u&&p.d<120?play('pry',place(d,22).g*.55,{...place(d,22),bus:bed,wild:.03}):null}
+  }
  }
  const fresh=(t,start)=>({v:abs(t.v),yaw:t.yaw,gun:t.gun,acc:0,w:0,g:0,gear:1,shift:0,load:0,rpm:650,turn:0,power:0,shot:t.shot,born:clock,start,tank:t})
 
@@ -231,7 +252,7 @@ const Sound=(()=>{
   if(live){
    if(!car||car.tank!==t)car=fresh(t,!car&&s.time<1&&!s.demo?(play('start',.21,{bus:bed,wild:.02}),1):0)
    const age=clock-car.born,on=t.hp<=0?0:car.start?max(soft(1.7,3.0,age),soft(1.5,5,abs(t.v))):soft(0,.4,age)
-   events(s,t);engine(s,t,dt,on);others(s,t);around(s,t)
+   events(s,t);engine(s,t,dt,on);others(s,t);supply(s,t);around(s,t)
   }
   origin=page;sweep()
  }

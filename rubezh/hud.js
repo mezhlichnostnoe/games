@@ -39,8 +39,10 @@ function arrow(x,y,r,a,c){ctx.save();ctx.translate(x,y);ctx.rotate(a);path([[0,-
 function stamp(sec){return floor(sec/60)+':'+String(floor(sec%60)).padStart(2,'0')}
 
 // ---------- Точки снабжения ----------
-function siteColor(p){return p.kind==='shop'?ice:p.kind==='repair'?mint:gold}
-const glyphs={ // шестерня, ключ, ящик, гайка — на поле 20×20
+function siteColor(p){return p.kind==='shop'?ice:p.kind==='repair'?mint:p.kind==='drop'?flare:gold}
+const flare='#ff8450' // ящик с самолёта: цвет дымовой шашки
+const glyphs={ // шестерня, ключ, ящик, гайка, парашют — на поле 20×20
+ drop:g=>{g.beginPath();g.arc(0,-.6,7,PI,TAU);for(let i=2;i>=0;i--)g.quadraticCurveTo(-7+(i+.5)*14/3,-2.9,-7+i*14/3,-.6);g.fill();g.lineWidth=1.1;g.beginPath();for(let x of [-6.4,0,6.4]){g.moveTo(x,-.8);g.lineTo(x*.25,4.4)}g.stroke();g.fillRect(-2.7,3.6,5.4,4)},
  shop:g=>{g.beginPath();for(let i=0;i<8;i++)for(let [k,r] of [[-.30,5.1],[-.20,7.6],[.20,7.6],[.30,5.1]]){let a=(i+k)*TAU/8;g.lineTo(cos(a)*r,sin(a)*r)}g.closePath();g.moveTo(2.5,0);g.arc(0,0,2.5,0,TAU,true);g.fill('evenodd')},
  repair:g=>{g.rotate(PI/4);g.beginPath();g.rect(-1.5,-2.8,3,10.2);g.fill();g.beginPath();g.arc(0,-5,3.9,-PI*.30,-PI*.70);g.lineTo(-1.4,-5);g.lineTo(-1.4,-3.8);g.lineTo(1.4,-3.8);g.lineTo(1.4,-5);g.closePath();g.fill()},
  depot:g=>{g.lineWidth=1.7;g.strokeRect(-6,-5,12,10);g.beginPath();g.moveTo(-6,-5);g.lineTo(6,5);g.moveTo(6,-5);g.lineTo(-6,5);g.stroke()},
@@ -88,8 +90,12 @@ function mapView(s,t,yaw,contacts,big){
  for(let p of s.world.sites){
   if(p.ready>s.time&&p.kind!=='shop'||p.kind==='scrap'&&dist(t,p)>t.spot)continue
   if(p.ready<=s.time&&(big||dist(t,p)<65))circle(X(p.x),Y(p.z),p.r*k,siteColor(p),1.2)
-  siteIcon(p,X(p.x),Y(p.z),(big?.92:p.kind==='shop'?.72:.52)*(big?1:scale),p.ready<=s.time)
+  siteIcon(p,X(p.x),Y(p.z),(big?.92:p.kind==='shop'||p.kind==='drop'?.72:.52)*(big?1:scale),p.ready<=s.time)
   if(big&&size>=525&&p.name)inked(p.name,X(p.x),Y(p.z)-19,16);if(big&&size<525&&p.name)textAt(String(1+villages.findIndex(v=>v.name===p.name)),X(p.x)+11,Y(p.z)-6,12,white)
+ }
+ for(let d of liveDrops(s)){ // ящик ещё спускается или ждёт: пульсирует, а за краем планшета прижат к рамке
+  let m=big?0:14*U,x=clamp(X(d.x),ox+m,ox+size-m),y=clamp(Y(d.z),oy+m,oy+size-m),k=s.time*.8%1;circle(x,y,(9+13*k)*U,'rgba(205,58,20,'+(1-k).toFixed(2)+')',2.4*U)
+  if(!d.site||x!==X(d.x)||y!==Y(d.z))siteIcon({kind:'drop'},x,y,(big?.92:.66)*(big?1:scale))
  }
  if(!waypoint&&autoPath&&s.human&&t.id===0&&!s.offer&&t.hp>0){let points=[t,...autoPath.line].map(q=>[X(q.x),Y(q.z)]);ctx.setLineDash([5,4]);path(points,'#8e2c1c',2.2*U);ctx.setLineDash([]);pencil(X(autoPath.p.x),Y(autoPath.p.z),12*U,'#8e2c1c',1.7)}
  if(waypoint){let points=[t,...routeLine,waypoint].map(q=>[X(q.x),Y(q.z)]);path(points,'#8e2c1c',2.6*U);pencil(X(waypoint.x),Y(waypoint.z),11*U,'#8e2c1c',2.2)}
@@ -109,18 +115,18 @@ function mapView(s,t,yaw,contacts,big){
 
 // Поля вокруг большой карты: слева своя машина и круг, справа условные знаки
 function mapNotes(s,t){
- const b=mapBounds,rim=17,z=s.zone,bad=t.hp<t.cap*.35,out=dist(t,z)>z.r,room=b.ox-rim,y=b.oy-rim,signs4=[['wreck',L.partsLoot],['depot',L.depot],['repair',L.repairPost],['shop',L.workshop]]
+ const b=mapBounds,rim=17,z=s.zone,bad=t.hp<t.cap*.35,out=dist(t,z)>z.r,room=b.ox-rim,y=b.oy-rim,signs4=[['wreck',L.partsLoot],['depot',L.depot],['repair',L.repairPost],['shop',L.workshop],['drop',L.airdrop]]
  if(!touchMode&&room>=214){
   const w=min(262,room-26),x=room-w-12,X=W-room+12
   Look.plate(x,y,w,146);textAt(frames[t.era].name,x+20,y+35,21,white,'left',true,true);textAt(ceil(t.hp)+' / '+t.cap,x+w-20,y+34,15,bad?red:white,'right');Look.bar(x+20,y+45,w-40,14,t.hp/t.cap,bad?'#c4482f':t.hp/t.cap<.62?'#c08a3a':'#8d9d62',12);textAt(upgradeLabel(t),x+20,y+81,13,gold)
   Look.lamp(x+31,y+112,26,z.closing?'#ff5a34':'#ffa63d',z.closing||z.until<12?.55+.45*sin(s.time*6):.12);textAt((z.closing?L.closing:L.nextClose)+'  '+stamp(ceil(z.until)),x+50,y+118,15,z.closing?red:white);if(out)tag(L.outsideCaps,x+w/2,y+176,red,15)
   Look.plate(X,y,w,262);textAt(L.route,X+20,y+34,17,gold,'left',true,true)
-  signs4.forEach(([kind,name],i)=>{siteIcon({kind},X+33,y+62+i*31,1.05);textAt(name,X+54,y+67+i*31,14)})
+  signs4.forEach(([kind,name],i)=>{siteIcon({kind},X+33,y+60+i*26,1);textAt(name,X+54,y+65+i*26,14)})
   ctx.setLineDash([6,5]);path([[X+21,y+190],[X+45,y+190]],'#6f9fbd',2.6);ctx.setLineDash([]);textAt(L.nextCircle,X+54,y+195,14);textAt(L.removePin,X+20,y+224,13,dim);textAt(L.returnMap,X+20,y+244,13,dim);return
  }
  const left=max(66,b.ox/2),top=touchMode?31:46,x=b.ox+b.size+rim+12
  tag(ceil(t.hp)+' / '+t.cap,left,top,bad?red:mint,14);tag((z.closing?L.shrinking:L.circle)+stamp(ceil(z.until)),left,top+29,z.closing?red:white,13);if(out)tag(L.outsideCaps,left,top+58,red,13)
- if(!mapHover){ctx.font=font(12);let all=signs4.map(([k,n])=>[k,n,ctx.measureText(n).width+38]),q=W/2-all.reduce((a,v)=>a+v[2],0)/2;for(let [kind,n,w] of all){siteIcon({kind},q+9,H-13,.78);textAt(n,q+22,H-9,12);q+=w}}
+ if(!mapHover){ctx.font=font(12);let all=signs4.map(([k,n])=>[k,n,ctx.measureText(n).width+38]),wide=()=>all.reduce((a,v)=>a+v[2],0);if(wide()/2>W/2-88)all.pop();let q=W/2-wide()/2;for(let [kind,n,w] of all){siteIcon({kind},q+9,H-13,.78);textAt(n,q+22,H-9,12);q+=w}}
  if(b.size<525&&W-x>110)villages.forEach((v,i)=>textAt((i+1)+'  '+v.name,x,b.oy+70+23*i,12,ice))
 }
 
@@ -150,6 +156,7 @@ function suggestion(s, t) {
     if (p.kind === 'shop') n-= t.hp<t.cap*.33 ? 150 : 340
     if (p.kind === 'repair') n += t.hp < t.cap * .6 ? -90 : 190
     if (p.kind === 'scrap') n -= 45
+    if (p.kind === 'drop') n -= t.hp < t.cap * .4 ? 0 : 230
     if (d < p.r) n -= 800
     if (n < score) {
       score = n;
@@ -227,6 +234,7 @@ function compass(X,yaw,goal,t){ // барабан курсоуказателя �
  ctx.save();ctx.beginPath();ctx.rect(x+11,y+6,w-22,h-12);ctx.clip();const dirs=[L.n,L.ne,L.e,L.se,L.s,L.sw,L.w,L.nw]
  for(let n=0;n<72;n++){let a=wrap(n*PI/36-yaw);if(abs(a)>1.22)continue;let q=X+sin(a)*182,k=cos(a);ctx.globalAlpha=k;if(n%9===0)textAt(dirs[n/9],q,y+26,17,n%18?dim:white,'center',true,true);else if(n%3===0)textAt(String(n*5),q,y+24.5,11,dim,'center',false);else rect(q-.6,y+7,1.2,5,dim)}
  ctx.globalAlpha=1
+ for(let d of liveDrops(state)){let a=wrap(bearing(t,d)-yaw),q=X+sin(clamp(a,-1.2,1.2))*182;path([[q,y+7],[q+5,y+12],[q,y+17],[q-5,y+12]],flare,1,true)}
  if(goal){let a=wrap(bearing(t,goal.next||goal.p)-yaw),q=X+sin(clamp(a,-1.2,1.2))*182;path([[q-5,y+31],[q+5,y+31],[q,y+23]],goal.c||gold,1,true)}
  ctx.restore();ctx.drawImage(Look.sprite('lens',w-22,h-12,(g,w,h)=>{let q=g.createLinearGradient(0,0,0,h);q.addColorStop(0,'rgba(0,0,0,.6)');q.addColorStop(.2,'rgba(236,244,246,.15)');q.addColorStop(.42,'rgba(236,244,246,.02)');q.addColorStop(1,'rgba(0,0,0,.45)');g.fillStyle=q;g.fillRect(0,0,w,h)}),x+11,y+6,w-22,h-12)
  Look.frame(x,y,w,h,14);path([[X-6,y+3],[X+6,y+3],[X,y+12]],'#e2654c',1,true)
@@ -245,10 +253,25 @@ function cell(x,y,w,h,k,key,count,name,on,wait){ // гнездо боеукла�
  textAt(count,x+w-11,y+h-23,19,count===0?red:white,'right',true,true);textAt(name,x+w/2,y+h-10,11,on?gold:dim,'center');if(on)Look.lamp(x+w-16,y+17,20,'#ffa63d',1)
  if(wait)textAt(ceil(wait),x+w/2,y+50,26,gold,'center',true,true)
 }
+// Ящик с самолёта. Пока висит на куполе и полминуты после посадки, метка видна с любого расстояния, потом только вблизи
+const liveDrops=s=>(s.drops||[]).filter(d=>s.time>d.drop+.5&&d.site?.takenAt==null)
+function dropMarks(s,t,view){
+ for(let d of liveDrops(s)){
+  let far=dist(t,d),age=s.time-d.drop,down=s.time-d.land;if(down>30&&far>270||far<d.site?.r)continue
+  let p=airlift.fall(d,min(age,dropRules.fall)),q=project(p.x,p.y+(down>0?4:11.5),p.z);if(!q)continue
+  // Знак висит над куполом и показывает на него уголком: сам груз и дым остаются видны
+  let x=q[0],y=q[1]-27,aim=abs(x-W/2)<60&&abs(y-H/2)<60;ctx.globalAlpha=aim?.35:1
+  if(!aim&&down<30)circle(x,y,15+9*(s.time*.8%1),'rgba(255,132,80,'+(.75*(1-s.time*.8%1)).toFixed(2)+')',2)
+  ctx.fillStyle=flare;ctx.beginPath();ctx.moveTo(x-5,y+17);ctx.lineTo(x+5,y+17);ctx.lineTo(x,y+23);ctx.fill()
+  siteIcon({kind:'drop'},x,y,1.25);if(!aim)tag(round(max(0,far-(d.site?.r||0)))+L.meters,x,y-23,flare,12);ctx.globalAlpha=1
+ }
+}
 function drawHUD(s,t,yaw,view,zoom,map,spectate){
  unit=1;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H)
  let goal=spectate?null:suggestion(s,t),z=s.zone,x=W/2
+ dropMarks(s,t,view)
  for(let p of s.world.sites){
+  if(p.kind==='drop')continue
   let d=dist(t,p);if((d>116&&goal?.p!==p)||d>270||p.ready>s.time||d<8)continue
   let q=project(p.x,ground(p.x,p.z)+4.75,p.z);if(!q||!clearRay(s.world,t,p,3,5))continue
   if(view.contacts.some(u=>abs(wrap(bearing(t,u)-bearing(t,p)))<.115)||abs(q[0]-x)<37&&abs(q[1]-H/2)<45)continue

@@ -46,7 +46,8 @@ const siteName = localized(()=>({
   depot: L.depot,
   repair: L.repairPost,
   shop: L.workshop,
-  scrap: L.salvage
+  scrap: L.salvage,
+  drop: L.airdrop
 }))
 const callsigns = localized(()=>L.callsigns.split(' '))
 const styles = localized(()=>[{
@@ -207,7 +208,8 @@ function battle(seed = 1, human = true, southStart = false, level = 1) {
       ricochet: 0,
       stops: 0,
       smoke: 0,
-      kits: 0
+      kits: 0,
+      drops: 0
     }
   }
   // Future discs are contained in the previous disc. Last centre stays in open terrain.
@@ -242,7 +244,69 @@ function battle(seed = 1, human = true, southStart = false, level = 1) {
   }
   skillMode(s, level)
   updateZone(s)
+  s.drops = planDrops(s)
   return s
+}
+
+// ---------- Сброс с самолёта ----------
+// Дважды за бой транспортник проходит над картой и бросает ящик на парашюте. Видят все, забирает один.
+// Место лежит внутри одного из следующих кругов. Случайность своя, от зерна: остальной бой от неё не сдвигается.
+const dropRules = {
+  calls: [[78, 4, .80], [156, 6, .95]], // секунда вызова, номер круга, какая доля его радиуса
+  lead: 9, // столько самолёт летит до точки
+  fall: 12, // столько спускается ящик
+  work: 4,
+  heal: 60
+}
+
+function planDrops(s) {
+  let R = rng(s.seed * 31 + 9137), w = s.world
+  return dropRules.calls.map(([at, phase, share], i) => {
+    let c = s.centers[phase], r = rules.phases[phase][1] * share, best = null, score = -Infinity
+    for (let n = 0; n < 90; n++) {
+      let p = point(c, R() * TAU, r * Math.sqrt(R()))
+      if (obstruct(w, p.x, p.z, 8) || w.sites.some(q => d2(p, q) < sq(q.r + 16))) continue
+      let slope = abs(ground(p.x + 4, p.z) - ground(p.x - 4, p.z)) + abs(ground(p.x, p.z + 4) - ground(p.x, p.z - 4))
+      // Открытая ровная площадка, а поодаль стены: есть откуда стеречь и за чем подъехать
+      let cover = 0
+      nearBlocks(w, p.x, p.z, 55, b => { if (dist(b, p) < 60) cover++; return false })
+      let v = min(cover, 5) * 2 - slope * 4 + R()
+      if (v > score) {
+        score = v
+        best = p
+      }
+    }
+    best ??= c
+    return { i, at, drop: at + dropRules.lead, land: at + dropRules.lead + dropRules.fall, x: best.x, z: best.z, a: R() * TAU, yaw: R() * TAU, called: false, site: null, solid: false }
+  })
+}
+
+function airdrop(s) {
+  for (let d of s.drops) {
+    if (!d.called && s.time >= d.at) {
+      d.called = true
+      // Самолёт проходит над игроком и сам показывает, куда ехать
+      let me = s.tanks[0]
+      if (s.human && me.hp > 0 && dist(me, d) > 50) d.a = bearing(me, d) + (d.i ? .05 : -.05)
+      tell(s, s.tanks[0], L.dropCall, 'info', 5)
+    }
+    if (!d.site && s.time >= d.land) {
+      d.site = { kind: 'drop', id: s.world.sites.length, r: 11, x: d.x, z: d.z, name: '', slot: 0, ready: 0, at: s.time, yaw: d.yaw, drop: d }
+      s.world.sites.push(d.site)
+      tell(s, s.tanks[0], L.dropLanded, 'good', 4)
+    }
+    // Ящик становится преградой, как только под ним никто не стоит
+    if (d.site && !d.solid && !s.tanks.some(t => t.hp > 0 && d2(t, d) < sq(4.2))) {
+      d.solid = true
+      crateCover(s.world, d)
+    }
+  }
+}
+
+// Три детали, которым ещё есть куда расти, сначала самые отстающие
+function dropParts(t, p) {
+  let l = [0, 1, 2, 3, 4, 5].filter(k => t.m[k] < 3).sort((a, b) => t.m[a] - t.m[b] || (a * 5 + p.id) % 6 - (b * 5 + p.id) % 6)
+  return l.length ? l.slice(0, 3) : [6]
 }
 
 function updateZone(s) {
@@ -317,13 +381,14 @@ function smoke(s, t) {
 function siteAvailable(t, p, now) {
   if (p.ready > now) return false
   if (p.kind === 'shop') return t.lastShop !== p.id && t.era < 2 && t.parts >= (t.era ? 5 : 2)
+  if (p.kind === 'drop') return true
   if (p.kind === 'repair') return t.hp < t.cap - 1 || t.kits < 2 || t.smokes < 2 || t.special < 4 || t.track + t
     .breech + t.engine > 0
   return true
 }
 
 function siteDuration(p) {
-  return p.kind === 'shop' ? 5 : p.kind === 'repair' ? 3 : 1.6
+  return p.kind === 'shop' ? 5 : p.kind === 'drop' ? dropRules.work : p.kind === 'repair' ? 3 : 1.6
 }
 
 function siteHint(t, p, now) {
@@ -331,6 +396,7 @@ function siteHint(t, p, now) {
   if (p.kind === 'shop') return t.lastShop === p.id ? L.needOther : t.era === 2 ? L.maxEra :
     frames[t.era + 1].name + '  •  ' + t.parts + '/' + (t.era ? 5 : 2) + L.partsLower
   if (p.kind === 'repair') return siteAvailable(t,p,now) ? L.supplies : L.fullyStocked
+  if (p.kind === 'drop') return L.dropHint
   return stock(p).map(slotName).join(' / ') || L.spares
 }
 
@@ -373,24 +439,26 @@ function stock(p) {
 }
 
 function options(t, p) {
+  if (p.kind === 'drop') return dropParts(t, p)
   let result = stock(p).filter(n => t.m[n] < 3)
   result.push(6);
   return result
 }
 
-function fit(s, t, k) {
+// n: сколько уровней даёт деталь, из ящика с самолёта сразу два
+function fit(s, t, k, n = 1) {
   if (k === 6) {
     t.hp = min(t.cap, t.hp + 38);
     t.kits = min(3, t.kits + 1);
     t.special = min(4, t.special + 1)
   } else {
     let hp = t.cap;
-    t.m[k]++;
+    t.m[k] = min(3, t.m[k] + n);
     stats(t);
     t.hp = min(t.cap, t.hp + t.cap - hp + 12)
   }
-  t.parts++;
-  s.metrics.parts++
+  t.parts += n;
+  s.metrics.parts += n
   tell(s, t, k === 6 ? L.restocked : modulesList[k][0] + L.lvl + t.m[k], 'good')
   if (t.id === 0 && s.human) s.offer = null
 }
@@ -399,7 +467,7 @@ function choosePart(s, index, automatic = false) {
   if (!s.offer || !s.human || s.finished || s.tanks[0].hp <= 0) return
   let k = s.offer.choices[index]
   if (k === undefined) return
-  fit(s, s.tanks[0], k)
+  fit(s, s.tanks[0], k, s.offer.p.kind === 'drop' ? 2 : 1)
   s.selection = { k, automatic }
 }
 
@@ -474,6 +542,19 @@ function service(s,t,dt) {
     tell(s, t, L.repaired, 'good')
   } else {
     p.ready = p.kind === 'depot' ? s.time + 65 : Infinity
+    if (p.kind === 'drop') {
+      // Сначала полное снабжение, потом деталь на выбор
+      p.by = t.id
+      p.takenAt = s.time
+      t.hp = min(t.cap, t.hp + dropRules.heal);
+      t.kits = 3;
+      t.smokes = 2;
+      t.special = 4;
+      t.breech = t.track = t.engine = 0
+      s.metrics.drops++
+      if (s.human) s.feed.unshift({ type: 'drop', at: s.time, by: t.name, name: t.name, who: L.airdrop, killer: t.id })
+      if (t.id) tell(s, s.tanks[0], t.name + L.dropTaken)
+    }
     if (p.kind === 'scrap' && t.ai.raid === p.id && p.killer !== t.id) {
       s.metrics.steals++
       if (p.killer===0 && visible(s,s.tanks[0],t)) tell(s,s.tanks[0],t.name+L.stole)
@@ -493,7 +574,7 @@ function service(s,t,dt) {
       if (t.m[0] && t.m[1] && !t.m[3]) wants.unshift(3)
     }
     let pick = t.hp < t.cap * .38 && t.kits === 0 ? 6 : wants.find(k => choices.includes(k)) ?? choices[0]
-    fit(s, t, pick)
+    fit(s, t, pick, p.kind === 'drop' ? 2 : 1)
   }
   t.ai.plan = 0
 }
@@ -672,5 +753,6 @@ function step(s, input = {}) {
     service(s, t, dt)
   }
   fly(s, dt)
+  airdrop(s)
   if (s.offer && s.time + 1e-8 >= s.offer.expires) choosePart(s, 0, true)
 }

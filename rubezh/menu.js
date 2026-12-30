@@ -67,5 +67,5 @@ function rewardHTML(reward){
 // Карточки деталей: стальные бирки со снимком детали
 function offerHTML(offer){
  let {p,choices}=offer,t=state.tanks[0],title=p.kind==='scrap'?p.model+' · '+p.owner:siteName[p.kind],damage=p.lost?.length&&!touchMode?'<small>'+L.destroyed+p.lost.map(slotName).join(', ')+'</small>':''
- return '<header>'+title+' <b></b>'+damage+'</header><div><i></i></div>'+choices.map((k,i)=>'<button data-choice="'+i+'">'+partIcon(k)+'<strong>'+(i+1)+'</strong><span>'+slotName(k)+(i?'':'<em>'+L.auto+'</em>')+(k===6?'':marks(t.m[k]+1))+'</span><small>'+(k===6?L.kitDesc:modulesList[k][1])+'</small><small class="brief">'+[L.gunShort,L.armorShort,L.engineShort,L.reloadShort,L.opticsShort,L.trackShort,L.supplyShort][k]+'</small></button>').join('')+(touchMode?'':'<footer>'+L.chooseKeys+'</footer>')
+ return '<header>'+title+' <b></b>'+damage+'</header><div><i></i></div>'+choices.map((k,i)=>'<button data-choice="'+i+'">'+partIcon(k)+'<strong>'+(i+1)+'</strong><span>'+slotName(k)+(i?'':'<em>'+L.auto+'</em>')+(k===6?'':marks(min(3,t.m[k]+(p.kind==='drop'?2:1))))+'</span><small>'+(k===6?L.kitDesc:modulesList[k][1])+'</small><small class="brief">'+[L.gunShort,L.armorShort,L.engineShort,L.reloadShort,L.opticsShort,L.trackShort,L.supplyShort][k]+'</small></button>').join('')+(touchMode?'':'<footer>'+L.chooseKeys+'</footer>')
 }

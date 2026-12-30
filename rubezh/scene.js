@@ -260,11 +260,12 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  }
  blobs.end()
  for(let p of w.sites){
+  if(p.kind==='drop')continue // ящик с самолёта рисует drop.js: он виден ещё в воздухе
   if(d2(p,t)>420**2){let m=props.get(p);if(m)m.visible=false;continue}
   if(!props.has(p)){let u=p.kind==='scrap'&&s.tanks.find(u=>u.name===p.owner);if(u&&!scars.has(p))scars.set(p,Object.assign(scarsOf(u),{gun:u.m[0],plates:u.m[1]>0}));let g=siteModel(p);g.userData.born=s.time;scene.add(g);props.set(p,g)}
   let m=props.get(p);m.visible=true;m.userData.toss?.update(s.time-p.at);m.userData.detail?.(farness(d2(p,t),zoom,34,95))
  }
- serviceRing.update(s,t,yaw,menu,delta)
+ airlift.update(s,t,menu,delta);serviceRing.update(s,t,yaw,menu,delta)
  effects(s,t,contacts);updateGrass(camera,t,contacts)
  let hurt=menu?0:clamp(1-(s.time-t.hurt)*1.6,0,.75)
  renderer.info.reset();let undo=cold&&warmUp()
@@ -393,7 +394,7 @@ function effects(s,t,contacts){
   }else if(f.type==='hit'||f.type==='spark'||f.type==='dust'||f.type==='upgrade')strikes.take(s,f,t) // рисует strikes, дольше самого события
   else for(let i=0;i<6;i++){let r=wob(id+i),a=r*TAU;P.add(f.x+cos(a)*k*1.7,f.y+k*(1.5+r*2),f.z+sin(a)*k*1.7,.9+k*3.2,.40,.31,.20,(1-k)*.62,r*6+k)}
  }
- crash.draw(s,t,P)
+ crash.draw(s,t,P);airlift.draw(P,s)
  {let e=strikes.draw(s,t,P);if(e&&(!lp||e[0]*e[1][3]>light*lp[3])){light=e[0];lp=e[1]}}
  // Щепки, солома и пыль от того, что смяли гусеницы или снесло взрывом
  for(let o of s.world.crunch){

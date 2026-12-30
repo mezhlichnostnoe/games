@@ -214,6 +214,19 @@ function settleWreck(s,t) {
   return t
 }
 
+// Ящик с самолёта: низкое укрытие, мимо которого можно протиснуться
+function crateCover(w, p) {
+  putBlock(w, { kind: 'crate', roundHull: true, x: p.x, z: p.z, w: 1.25, l: 1.25, h: 1.7, y: ground(p.x, p.z) })
+  let i = indexAt(p.x, p.z)
+  for (let row = -1; row <= 1; row++)
+    for (let col = -1; col <= 1; col++) {
+      let k = i + N * row + col
+      if (k < 0 || k >= N * N) continue
+      let q = cellPos(k)
+      if (abs(q.x - p.x) < 5.6 && abs(q.z - p.z) < 5.6) w.blocked[k] = 1
+    }
+}
+
 function wreckCover(w, t) {
   // A destroyed hull becomes low cover even after it has been looted.
   let b = {

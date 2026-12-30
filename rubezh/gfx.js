@@ -336,7 +336,8 @@ const Gfx=(()=>{
     // Закат: под тучами у горизонта тлеет рыжая полоса, край туч подсвечен снизу
     if(uEmber>0.){float side=smoothstep(-.35,.95,dot(normalize(d.xz+vec2(1e-4)),normalize(S.xz)));c+=uDisc*uEmber*side*side*(exp(-h*17.)*.62*(.35+.9*(1.-t))+edge*edge*(1.-t*.7)*exp(-h*4.2)*.30);}
     vec3 fogc=uHaze*mix(vec3(1.),mix(vec3(2.03,1.71,1.40),vec3(3.4,1.45,.80),uEmber),pow(sd,5.)*.45);
-    c=mix(fogc,c,smoothstep(-.01,uVeil,d.y));
+    // Полоса дымки у горизонта выше дальних крыш и крон: иначе они, растворяясь, выходят светлее неба и светятся призраками
+    float rise=.045*(1.-uEmber);c=mix(fogc,c,smoothstep(rise-.01,uVeil+rise,d.y));
     // Зарница далёкого боя у горизонта
     vec2 dh=normalize(d.xz+vec2(1e-4));if(uFar.z>0.)c+=vec3(1.3,.55,.17)*uFar.z*exp(-h*17.)*pow(max(dot(dh,uFar.xy),0.),70.);
     // Молния: тучи вспыхивают изнутри, иногда виден сам разряд (w — его номер)

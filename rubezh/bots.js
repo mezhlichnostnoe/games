@@ -39,7 +39,7 @@ function bestSite(s, t, style) {
     let d = dist(t, p),
       edge = dist(z, p) - z.r
     if (edge > 0 && d > p.r) continue
-    let value = p.kind === 'shop' ? 442 : p.kind === 'repair' ?
+    let value = p.kind === 'shop' ? 442 : p.kind === 'drop' ? 316 + (t.parts < 5 ? 40 : 0) - (t.hp < t.cap * .4 ? 130 : 0) : p.kind === 'repair' ?
       (1 - t.hp / t.cap) * 340 + (!t.kits ? 95 : 0) + (!t.smokes ? 60 : 0) - 120 :
       112 + (t.parts < 2 ? 135 : 0) + (stock(p).some(k => style.wants.includes(k) && t.m[k] < 3) ? 42 : 0) - min(t
         .parts * 8, 75)
@@ -65,7 +65,8 @@ function bestSite(s, t, style) {
     if (p.kind === 'shop' && s.level === 2) v += 80
     if (p.kind==='shop' && t.ai.type===1 && d<185) v+=75
     if (p.kind === 'shop' && d > 180 && t.hp < t.cap * .46) v -= 170
-    if (p.kind !== 'shop' && p.kind !== 'repair' && stock(p).includes(t.ai.preference)) v += 29
+    if (p.kind === 'drop') v += 110 * (t.ai.risk - 1)
+    else if (p.kind !== 'shop' && p.kind !== 'repair' && stock(p).includes(t.ai.preference)) v += 29
     if (d < p.r) v += 78
     if (v > score) {
       score = v;
@@ -193,6 +194,8 @@ function sense(s, t) {
     pathTo(s, t, p, L.install)
   } else if (p && p.kind==='repair' && t.hp < t.cap*.56 && dist(t,p)<175 && (!target || d>45 || t.cd>1)) {
     pathTo(s,t,p,L.repairRoute)
+  } else if (p && p.kind==='drop' && dist(t,p) > p.r && dist(t,p) < 150 && (!target || d > 44) && t.hp > t.cap*.45) {
+    pathTo(s,t,p,L.dropRoute)
   } else if (p && p.kind==='shop' && dist(t,p) < 96 && (!target || d > 32) && t.hp > t.cap*.38) {
     pathTo(s,t,p,L.breakthrough)
   } else if (target && (d < 88 * style.risk * a.risk || s.time - t.hurt < 4 || !p || dist(t, p) > 110 * style.greed)) {
