@@ -109,8 +109,9 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
    back=max(1.7,back*(i-1)/12);eye=point(t,yaw,-back);eyeY=base+min(height,3.9+back*.38);break
   }
  }
+ let near=0;if(!menu)for(let f of s.fx)if(f.type==='blast'){let g=s.time-f.at,d=dist(f,t);if(d<90)near=max(near,max(0,1-g*1.9)*(1-d/90)**1.6)}
  let jolt=menu?0:max(0,1-(s.time-t.hurt)*4) // толчок при пробитии: в лёгком режиме красной виньетки нет
- camera.position.set(eye.x,eyeY+shake*.2+jolt*jolt*.28*sin((s.time-t.hurt)*48+1),eye.z)
+ camera.position.set(eye.x+near*near*.30*sin(visualTime*53),eyeY+shake*.2+jolt*jolt*.28*sin((s.time-t.hurt)*48+1)+near*near*.42*sin(visualTime*41+1),eye.z)
  clearSightline(w,t,eye);animateNature(s,[t,...contacts]);updateFlocks(camera,yaw,!!zoom)
  camera.fov=menu?44:zoom?23+shake:53+shake
  camera.setViewOffset(innerWidth,innerHeight,menu?-innerWidth*.188:0,0,innerWidth,innerHeight);camera.lookAt(t.x+x*focusDist,targetY,t.z+z*focusDist);camera.updateProjectionMatrix();camera.updateMatrixWorld()
@@ -184,25 +185,77 @@ function flame(P,x,y,z,s,e,id){
  for(let k=0;k<3;k++){let r=wob(id+k*3),v=(visualTime*(1.2+r*.6)+k/3)%1;P.add(x+(r-.5)*s*.8+v*v*.4,y+s*(1.0+v*1.0),z+(wob(id+k*7)-.5)*s*.8,s*(.52-v*.22),9,2.8,.5,(1-v)*(1-v)*min(1,v*6)*.7*e,sin(k*5+v*5)*.6,1,2.1,2)}
  for(let k=0;k<7;k++){let r=wob(id+k*5),v=(visualTime*(.35+r*.35)+k/7)%1;P.add(x+(r-.5)*s+sin(v*7+k*3)*.35+v*v*2.2,y+s*1.1+v*(3.2+r*3),z+(wob(id+k*11)-.5)*s-v*v*1.0,.085,14,5.5,1.2,(1-v)*e,0,1,1,1)}
 }
+// Искра-штрих: мягкая точка, вытянутая вдоль скорости так, как её видит камера
+const viewRight=new T.Vector3(),viewUp=new T.Vector3()
+const core=(soft=.22)=>quality?1:soft // в лёгком режиме нет свечения вокруг яркого, сверхбелое ядро даёт диск с резким краем
+function streak(P,x,y,z,vx,vy,vz,len,w,r,g,b,a){
+ let sx=vx*viewRight.x+vy*viewRight.y+vz*viewRight.z,sy=vx*viewUp.x+vy*viewUp.y+vz*viewUp.z,l=hypot(sx,sy)
+ P.add(x,y,z,w,r,g,b,a,atan2(-sx,sy),1,max(1,len*l/max(.01,hypot(vx,vy,vz))/w),1)
+}
+// Выстрел: газы рвутся вперёд по стволу и в стороны, под стволом вздрагивает грязь. Возвращает силу света
+function muzzleBlast(P,f,age,id,dx,dz,own,era){
+ let {x,y,z}=f,v=age/f.span,e=1-v,aim=own&&camera.fov<30,size=([1,1.18,1.42][era]||1)*(aim?.42:1),few=quality?1:.6,go=1-Math.exp(-age*26)
+ if(aim)y-=.75 // в прицеле вспышка маленькая и ниже перекрестия, иначе она закрывает цель
+ if(age<.09){let q=1-age/.09;P.add(x+dx*.7,y,z+dz*.7,(3.2+age*26)*size,40*core(),25*core(),11*core(),q*q,0,1,1,1);for(let i=0;i<7;i++){let r=wob(id+i*3),k=wob(id+i*5);P.add(x+dx*(.4+r),y+(k-.5)*.4,z+dz*(.4+r),(.42+r*.35)*size,32*core(.3),15*core(.3),4.5*core(.3),q,(i/7+r*.09)*TAU,1,4+k*5,1)}}
+ for(let i=0,n=round(11*few);i<n;i++){ // язык раскалённых газов
+  let r=wob(id+i),q=wob(id*3+i),d=(.3+i/n*5.2)*go*size,side=(r-.5)*(1.1+i/n*1.7)*go*size
+  P.add(x+dx*d-dz*side,y+(q-.42)*(.7+i/n*.9)*go*size,z+dz*d+dx*side,(.75+go*(.9+r*.8)+v*.7)*size,clamp(1.12-v*(.75+q*.7)-i/n*.18,0,1),.20,0,.95*min(1,e*2.4),r*6+age*4,0,1,3)
+ }
+ for(let i=0;i<12;i++){let r=wob(id+i*7),q=wob(id+i*11),w=26+q*30,vx=dx*w-dz*(r-.5)*22,vy=(q-.4)*13,vz=dz*w+dx*(r-.5)*22;streak(P,x+vx*age,y+vy*age,z+vz*age,vx,vy,vz,.9+q,.09,18,9,2.6,e)}
+ return e*(era===2?1.9:1.5)
+}
+// Пороховой дым и сбитая со скоса грязь живут дольше самой вспышки. Свой дым бледнее и быстрее уходит вбок, чтобы не закрывать прицел
+function muzzleSmoke(P,u,y,since,own){
+ let m=point(u,u.shotGun??u.gun,5.4+u.era),a=u.shotGun??u.gun,dx=sin(a),dz=-cos(a),id=u.shot*7+u.id*3,span=own?1.35:2.5,k=since/span,size=[1,1.18,1.4][u.era],n=quality?9:6
+ if(k<1&&since>.05)for(let i=0;i<n;i++){
+  let r=wob(id+i),q=wob(id+i*5),h=wob(id+i*11),go=1-Math.exp(-since*(2.4+h*2.2)),d=(i/n*5.4+.3)*go*size*(own?.8:1),side=(r-.5)*(2.2+i/n*3.4+since*1.1)*go*size,c=.165+q*.065
+  P.add(m.x+dx*d-dz*side+since*since*.45+since*(.3+h*.7),y+2.3+(q-.4)*(1.5+since*.9)*go+since*(.25+h*.5),m.z+dz*d+dx*side-since*(.2+q*.5),(.8+go*(1.3+r*1.9)+since*(.5+h*.6))*size,c,c*.985,c*.96,(own?.26:.54)*(.55+h*.45)*(1-k)*(1-k)*min(1,since*14),r*6+since*(q-.5)*1.1,0,.72+h*.6)
+ }
+ if(since<1.1)for(let i=0,l=quality?10:5;i<l;i++){ // воздух бьёт в землю под дульным срезом
+  let r=wob(id+i*7),go=1-Math.exp(-since*6),b=(i/l-.5)*3.6,w=(1.2+r*3.4)*go*size,px=m.x+sin(a+b)*w,pz=m.z-cos(a+b)*w,v=since/1.1
+  P.add(px,ground(px,pz)+.35+since*.7*r,pz,.8+go*2.1+r*.7,.150,.130,.106,(own?.42:.60)*(1-v)*(1-v)*min(1,since*20),r*6+since*.6)
+ }
+}
+// Гибель машины: вспышка, рваный огненный клуб остывает в чёрный дым, по земле бежит пыль, обломки тянут за собой хвосты. Возвращает силу света
+function boom(P,f,age,id,far){
+ let {x,y,z}=f,few=quality?1:.6,big=1+clamp((far-70)/180,0,1)*.5,go=1-Math.exp(-age*5.5)
+ if(age<.13){ // вспышка: белое ядро и лучи
+  let e=1-age/.13;P.add(x,y+1.4,z,(7+age*60)*big,44*core(),30*core(),15*core(),e*e,0,1,1,1)
+  for(let i=0;i<9;i++){let r=wob(id+i*3),q=wob(id+i*5);P.add(x+(r-.5)*2,y+1.5+q*1.2,z+(q-.5)*2,(1.0+r*.9)*big,34*core(.3),17*core(.3),5*core(.3),e,(i/9+r*.05)*TAU,1,4.5+q*4+age*30,1)}
+ }
+ // Пыль, сорванная ударом с земли
+ for(let i=0,n=round(20*few);i<n;i++){
+  let r=wob(id+i*7),a=(i+r*.7)/n*TAU,w=1.6+(1-Math.exp(-age*4.2))*(7.5+r*4),v=clamp(age/(1.25+r*.6),0,1),px=x+cos(a)*w,pz=z+sin(a)*w
+  P.add(px,ground(px,pz)+.7+age*.8*(.5+r),pz,2.0+go*3.4+r,.155,.133,.107,.86*(1-v)*(1-v)*min(1,age*22),r*6+age*.7)
+ }
+ // Клубы: каждый со своим жаром. Верхние горячее и живут дольше, нижние сразу уходят в копоть
+ for(let i=0,n=round(30*few);i<n;i++){
+  let r=wob(id+i),q=wob(id*3+i),a=i*2.4+r,top=i/n,w=go*(1.1+q*3.4)*(1-top*.42),up=(.5+top*5.2*go)+age*(1.9+top*3.8)*(1-age*.17),heat=clamp(1.02-age*(.62+q*1.25-top*.22),0,1),v=clamp((age-.85)/1.15,0,1)
+  P.add(x+cos(a)*w+age*age*.55,y+up-.4,z+sin(a)*w-age*age*.28,(1.6+go*(2.3+r*2.2)+age*1.6)*big,heat,.040+q*.022,0,.97*(1-v)*min(1,age*40+.3),r*6+age*(q-.5)*1.6,0,1,3)
+ }
+ // Огненные струи из люков
+ if(age<.95)for(let i=0;i<5;i++){let r=wob(id+i*13),e=clamp(1.15-age*1.3,0,1);P.add(x+(r-.5)*2.6,y+1.6+e*2.6,z+(wob(id+i*17)-.5)*2.2,(1.5+r)*(.5+e*.7),12,4.2,.8,e,(r-.5)*.7,1,2.6+r,2)}
+ // Куски железа с дымными хвостами и искры
+ for(let i=0,n=round(13*few);i<n;i++){
+  let r=wob(id+i*5),q=wob(id+i*9),a=r*TAU,w=4+q*9,at=b=>[x+cos(a)*w*b,y+1+(7.5+q*8)*b-9.8*b*b*.5,z+sin(a)*w*b],[px,py,pz]=at(age);if(py<ground(px,pz)-.1)continue
+  P.add(px,py,pz,(.30+r*.36)*big,.03,.028,.026,1,age*(6+q*9),0,1.5,1)
+  if(i%2)for(let k=1;k<6;k++){let b=age-k*.055;if(b<0)break;let [u,h,g]=at(b);P.add(u,h+k*.05,g,.38+k*.17,clamp(.75-age*.8-k*.06,0,1),.07,0,.62-k*.10,k+r*6,0,1,3)}
+ }
+ for(let i=0;i<24;i++){let r=wob(id+i*5+2),q=wob(id+i*9+4),a=r*TAU,v=5+q*13,e=clamp(1.15-age*.85,0,1),b=y+1+(5+q*10)*age-9.8*age*age*.5;if(b>y-1.2)streak(P,x+cos(a)*v*age,b,z+sin(a)*v*age,cos(a)*v,5+q*10-9.8*age,sin(a)*v,.35+q*.55,(.09+q*.08)*big,18,8,2,e)}
+ return age<.13?2.2-age*6:max(0,1.45-age*1.35)*(1+.12*sin(age*61))
+}
 function effects(s,t,contacts){
- let P=puffs,light=0,lp=null;P.begin()
+ let P=puffs,light=0,lp=null;P.begin();viewRight.setFromMatrixColumn(camera.matrixWorld,0);viewUp.setFromMatrixColumn(camera.matrixWorld,1)
  let see=u=>u===t||contacts.includes(u)
  for(let f of s.fx){
   let age=f.span-f.life,k=1-f.life/f.span,id=(f.x*7.3+f.z*3.1+f.at*11)
   if(f.type==='muzzle'){
    // Направление в событии не хранится, берём у выстрелившего танка
-   let a=f.a??s.tanks.find(u=>u.shot===f.at&&d2(u,f)<81)?.gun,dx=a===undefined?0:sin(a),dz=a===undefined?0:-cos(a)
-   let e=1-k;P.add(f.x,f.y,f.z,3.4*(.6+k),15,8,2.6,e,0,1,1,1);P.add(f.x+dx,f.y,f.z+dz,1.7,30,20,9,e,0,1,1,1)
-   for(let i=0;i<5;i++){let r=wob(id+i),d=1+i*.7+k*1.5;P.add(f.x+dx*d,f.y+(r-.5)*.3,f.z+dz*d,1.1+r*.6,9,4,1.1,e*.9,r*6,.95)}
-   if(e>light){light=e;lp=[f.x,f.y+.6,f.z,260]}
+   let u=s.tanks.find(u=>u.shot===f.at&&d2(u,f)<100),a=f.a??=u?.gun??0;if(u)u.shotGun=a
+   let e=muzzleBlast(P,f,age,id,sin(a),-cos(a),u===t,u?.era??0);if(e>light){light=e;lp=[f.x+sin(a),f.y+.7,f.z-cos(a),300]}
   }else if(f.type==='blast'){
    if(age<.3)shatter(s,f.x,f.z,6.5,t)
-   let e=max(0,1-age*2.6);if(e){P.add(f.x,f.y+1.2,f.z,14*(.5+age*2),20,10,3,e,0,1,1,1);if(e*1.4>light){light=e*1.4;lp=[f.x,f.y+3,f.z,900]}}
-   for(let i=0;i<14;i++){
-    let r=wob(id+i),q=wob(id*3+i),a=r*TAU,d=(1-Math.exp(-age*4))*(1.2+q*2.8),hot=max(0,1-age*(1.2+q)),up=age*(1.5+q*2.4)
-    P.add(f.x+cos(a)*d,f.y+up+q*1.2,f.z+sin(a)*d,2.2+age*2.4+q*1.6,.10+hot*7,.09+hot*2.7,.08+hot*.6,(1-k)*.9,r*6+age*.5,hot*.7)
-   }
-   for(let i=0;i<22;i++){let r=wob(id+i*5),q=wob(id+i*9),a=r*TAU,v=5+q*13,e=clamp(1.1-age*.9,0,1),yy=f.y+(5+q*9)*age-9.8*age*age*.5;if(yy>f.y-1.2)P.add(f.x+cos(a)*v*age,yy,f.z+sin(a)*v*age,.26,13,6,1.8,e,0,1,1,1)}
+   let e=boom(P,f,age,id,dist(f,t));if(e>light){light=e;lp=[f.x,f.y+2.6+age*4,f.z,900]}
   }else if(f.type==='hit'||f.type==='spark'||f.type==='dust'||f.type==='upgrade')strikes.take(s,f,t) // рисует strikes, дольше самого события
   else for(let i=0;i<6;i++){let r=wob(id+i),a=r*TAU;P.add(f.x+cos(a)*k*1.7,f.y+k*(1.5+r*2),f.z+sin(a)*k*1.7,.9+k*3.2,.40,.31,.20,(1-k)*.62,r*6+k)}
  }
@@ -221,7 +274,7 @@ function effects(s,t,contacts){
  while(n<tracers.length)tracers[n++].visible=false
  for(let u of s.tanks)if(u.hp>0&&see(u)){
   let y=ground(u.x,u.z),since=s.time-u.shot
-  if(since<1.8){let m=point(u,u.gun,7);for(let i=0;i<5;i++){let r=wob(u.shot*7+i),k=since/1.8,p=point(m,u.gun+(r-.5)*.5,i*.6+k*2.6);P.add(p.x,y+2.4+k*(.5+r),p.z,.9+k*3,.62,.60,.56,(1-k)*(1-k)*.5,r*6+k*.6)}}
+  if(since<2.5)muzzleSmoke(P,u,y,since,u===t)
   // Земля мокрая: из-под гусениц низкая грязная взвесь и комья, сухой пыли нет
   if(quality&&abs(u.v)>3){let f=min(1,abs(u.v)/16),dir=-Math.sign(u.v),near=d2(u,t)<8100;for(let side of [-1,1]){
    let rear=point(point(u,u.yaw+PI/2,side*1.9),u.yaw,dir*3)
@@ -428,8 +481,17 @@ const strikes=(()=>{
    }
    let armor=kind==='hit'||kind==='spark'||kind==='metal',few=quality?1:.5
    if(armor&&e>0){
-    let n=round((kind==='hit'?14:10)*few);P.add(x,y,z,(kind==='hit'?2.8:1.6)*(.6+k)*far,12,6.4,2.2,e*e,0,1,1,1)
-    for(let i=0;i<n;i++){let r=wob(id+i*3),q=wob(id+i*7),a=r*TAU,w=5+q*9,b=(wob(id+i)-.25)*8;P.add(x+(cos(a)*w-o.dx*4)*age,y+b*age-7*age*age,z+(sin(a)*w-o.dz*4)*age,(.17+q*.1)*far,16,8.5,2.6,e,0,1,1,1)}
+    let hit=kind==='hit',n=round((hit?26:20)*few),w0=hit?1:.72
+    if(age<.12){let q=1-age/.12;P.add(x,y,z,(2.1+age*22)*w0*far,36*core(),22*core(),9*core(),q*q,0,1,1,1);for(let i=0;i<8;i++){let r=wob(id+i*3),p=wob(id+i*5);P.add(x,y,z,(.26+r*.2)*w0*far,34*core(.3),17*core(.3),6*core(.3),q,(i/8+r*.1)*TAU,1,5+p*7,1)}}
+    if(hit)for(let i=0;i<8;i++){let r=wob(id+i*3+1),q=wob(id+i*7+1),a=r*TAU,go=1-Math.exp(-age*9),b=go*(.5+q*1.1);P.add(x+cos(a)*b-o.dx*go*1.2,y+(q-.3)*1.5*go+age,z+sin(a)*b-o.dz*go*1.2,(.7+go*(1.1+r*.8))*far,clamp(1.05-age*(2.6+q*1.6),0,1),.075,0,.92*min(1,e*2),r*6+age*2,0,1,3)}
+    for(let i=0;i<n;i++){ // сноп раскалённой стружки назад, навстречу снаряду, и в стороны
+     let r=wob(id+i*3),q=wob(id+i*7),p=wob(id+i),a=r*TAU,w=6+q*q*22,vx=cos(a)*w*.75-o.dx*(6+p*9),vy=(p-.22)*13-13*age,vz=sin(a)*w*.75-o.dz*(6+p*9),h=y+((p-.22)*13-6.5*age)*age
+     if(h>ground(x,z)-.4&&age<.16+q*.30)streak(P,x+vx*age,h,z+vz*age,vx,vy,vz,.35+q*.75,(.055+q*.05)*far,20,10.5,3.2,e)
+    }
+    if(kind==='spark'&&age<.5){ // рикошет: болванка уходит в небо раскалённой чертой
+     let a=(wob(id*1.7)-.5)*1.5,c=cos(a),b=sin(a),vx=(o.dx*c-o.dz*b)*95,vz=(o.dz*c+o.dx*b)*95,vy=16+wob(id*2.3)*34,k=1-age/.5
+     streak(P,x+vx*age,y+vy*age,z+vz*age,vx,vy,vz,4.2,.17*far,22,9,2.4,k);for(let i=1;i<5;i++){let g=age-i*.035;if(g>0)P.add(x+vx*g,y+vy*g,z+vz*g,.35+i*.12,.5,.48,.46,.16*k,i)}
+    }
    }
    if(!armor&&age<.8)for(let i=0,n=round((kind==='soil'?13:7)*few);i<n;i++){ // комья земли или осколки камня
     let r=wob(id+i*3),q=wob(id+i*7),a=r*TAU,w=1.5+q*3.5,h=y+(kind==='soil'?6+q*6:4+q*5)*age-9.8*age*age;if(h<y-.3)continue

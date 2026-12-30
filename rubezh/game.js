@@ -17,9 +17,15 @@ let actions = {},
   seed = 0,
   frameHandle = 0
 
+// Успехи могут переезжать между устройствами игрока, поэтому графика, звук и мышь лежат отдельно и остаются на месте
+const deviceKeys = ['quality', 'muted', 'quiet', 'sensitivity']
+
 function loadProfile() {
   try {
-    return JSON.parse(localStorage.getItem('rubezh.v2') || '{}') || {}
+    let saved = JSON.parse(localStorage.getItem('rubezh.v2') || '{}') || {},
+      device = JSON.parse(localStorage.getItem('rubezh.device') || 'null')
+    if (device) for (let key of deviceKeys) delete saved[key]
+    return {...saved, ...device}
   } catch {
     return {}
   }
@@ -32,11 +38,18 @@ if (![0, 1, 2].includes(profile.level)) profile.level = 1
 if (![.5, .75, 1, 1.25, 1.5].includes(profile.sensitivity)) profile.sensitivity = 1
 normalizeCrew(profile)
 muted = !!profile.muted;
+quiet = !!profile.quiet;
 quality = profile.quality === 0 || touchMode && profile.quality !== 1 ? 0 : 1
 
 function save() {
   try {
-    localStorage.setItem('rubezh.v2', JSON.stringify(profile))
+    let saved = {...profile}, device = {}
+    for (let key of deviceKeys) {
+      device[key] = saved[key];
+      delete saved[key]
+    }
+    localStorage.setItem('rubezh.v2', JSON.stringify(saved))
+    localStorage.setItem('rubezh.device', JSON.stringify(device))
   } catch {}
 }
 
@@ -202,8 +215,8 @@ function panel(next) {
         .time) + '</h2>' +
       '<p>Урон ' + t.damage + '   ·   Пробитие ' + t.pen + '   ·   Зарядка ' + t.reload.toFixed(1) + ' с   ·   Обзор ' +
       t.spot + ' м<br>Броня ' + t.armor.join(' / ') + '   ·   Детали ' + t.parts + '   ·   Карта № ' + seed + '</p>' +
-      button('Продолжить', 'resume') + button('Управление', 'help', true) + button(muted ? 'Включить звук' :
-        'Выключить звук', 'sound', true) +
+      button('Продолжить', 'resume') + button('Управление', 'help', true) + button('Звук • ' + (muted ? 'выключен' : quiet ?
+        'тихий' : 'громкий'), 'sound', true) +
       button('Мышь ×' + (profile.sensitivity || 1), 'sens', true) + button(quality ? 'Графика • высокая' :
         'Графика • лёгкая', 'quality', true) + button('Выйти из боя', 'quit', true)
   } else if (mode === 'help') {
@@ -317,7 +330,10 @@ function act(action) {
     panel('pause')
   }
   if (action === 'sound') {
-    profile.muted = muted = !muted;
+    // Громкий, тихий, выключен
+    let step = muted ? 0 : quiet ? 2 : 1
+    profile.muted = muted = step === 2
+    profile.quiet = quiet = step === 1
     save();
     panel('pause')
   }

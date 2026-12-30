@@ -1,111 +1,223 @@
 'use strict'
-// Local Web Audio effects only. Master gain follows pause and mute.
-let sound = null,
-  muted = false
+// Звук «Рубежа». Записи собирает мастерская art/sound в файл bank.js, здесь они сводятся вместе.
+// Слушатель сидит в машине t и смотрит по yaw. Дальнее тише, глуше и приходит позже вспышки, за домом глуше вдвойне.
+// Без bank.js или без WebAudio игра просто молчит, всё остальное работает.
+let muted=false,quiet=false
+const Sound=(()=>{
+ const bank={},rings=new Map(),heard=new WeakSet(),was=new WeakMap(),shells=new WeakMap(),last={}
+ let ctx=null,vol,lim,ear,world,bed,air,ui,music,begun=false,ready=false,voices=0,tick=0,clock=0
+ let S=null,me=null,look=0,screen='',car=null,next={},origin=''
+ const soft=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)},any=(a=0,b=1)=>a+Math.random()*(b-a)
 
-function unlockAudio() {
-  if (sound) {
-    if (sound.ctx.state === 'suspended') sound.ctx.resume();
-    return
-  }
-  if (!window.AudioContext) return
-  const ctx = new AudioContext(),
-    master = ctx.createGain(),
-    limiter = ctx.createDynamicsCompressor()
-  master.gain.value = 0;
-  master.connect(limiter);
-  limiter.connect(ctx.destination)
-  let noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
-  let data = noise.getChannelData(0),
-    r = rng(400)
-  for (let i = 0; i < data.length; i++) data[i] = 2 * r() - 1
-  let engine = ctx.createOscillator(),
-    gain = ctx.createGain(),
-    filter = ctx.createBiquadFilter()
-  engine.type = 'sawtooth';
-  engine.frequency.value = 34;
-  filter.frequency.value = 125
-  gain.gain.value = .04;
-  engine.connect(filter);
-  filter.connect(gain);
-  gain.connect(master);
-  engine.start()
-  sound = {
-    ctx,
-    master,
-    engine,
-    gain,
-    noise,
-    lastSeen: new WeakSet()
-  }
-}
+ // ---------- Банк ----------
+ async function decode(){
+  begun=true
+  const Off=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!Off)return
+  try{
+   for(const set of BANK.set){
+    const raw=atob(set.mp3),n=raw.length,bytes=new Uint8Array(n);set.mp3=''
+    for(let i=0;i<n;){const e=min(n,i+60000);for(;i<e;i++)bytes[i]=raw.charCodeAt(i);await new Promise(r=>setTimeout(r,4))} // по кускам, чтобы меню не дёрнулось
+    const off=new Off(1,1,BANK.rate),all=await new Promise((ok,no)=>off.decodeAudioData(bytes.buffer,ok,no)?.catch?.(no)) // старый Safari знает только обратные вызовы
+    // Каждый браузер сдвигает mp3 по-своему. В начале стоит щелчок на известном месте, по нему и ровняемся
+    const d=all.getChannelData(0),r=all.sampleRate;let top=0,at=0
+    for(let i=0;i<r*.25;i++){const v=abs(d[i]);if(v>top){top=v;at=i}}
+    const shift=at/r-BANK.mark
+    for(const k in set.at)bank[k]=set.at[k].map(([from,len])=>{const i=round((from+shift)*r),m=round(len*r),b=off.createBuffer(1,m,r);b.getChannelData(0).set(d.subarray(i,i+m));return b})
+   }
+   ready=true
+  }catch(e){console.warn('Звук не раскрылся:',e&&e.message)}
+ }
 
-function burst(hz, length, volume, pan = 0, noise = true) {
-  if (!sound || muted) return
-  let {
-    ctx,
-    master
-  } = sound, n = ctx.currentTime
-  let src = noise ? ctx.createBufferSource() : ctx.createOscillator()
-  if (noise) src.buffer = sound.noise
-  else {
-    src.type = 'sine';
-    src.frequency.setValueAtTime(hz, n);
-    src.frequency.exponentialRampToValueAtTime(hz * .39, n + length)
-  }
-  let g = ctx.createGain(),
-    f = ctx.createBiquadFilter(),
-    p = ctx.createStereoPanner()
-  p.pan.value = pan;
-  f.frequency.setValueAtTime(hz * 2, n);
-  f.frequency.exponentialRampToValueAtTime(hz * .45, n + length)
-  g.gain.setValueAtTime(.001, n);
-  g.gain.linearRampToValueAtTime(volume, n + .008);
-  g.gain.exponentialRampToValueAtTime(.001, n + length)
-  src.connect(f);
-  f.connect(g);
-  g.connect(p);
-  p.connect(master);
-  src.start(n);
-  src.stop(n + length)
-}
+ // ---------- Пульт ----------
+ class Knob{ // ручка, которую трогают, только когда значение правда изменилось
+  constructor(p){this.p=p;this.v=p.value}
+  to(v,tc=.05){if(abs(v-this.v)>abs(this.v)*.012+2e-4||(!v&&this.v)){this.v=v;this.p.setTargetAtTime(v,ctx.currentTime,tc)}}
+ }
+ function build(){
+  const A=window.AudioContext||window.webkitAudioContext;if(!A)return
+  try{ctx=new A({latencyHint:'interactive'})}catch{return}
+  const gain=(to,v=1)=>{const g=ctx.createGain();g.gain.value=v;g.connect(to);return g},knob=n=>Object.assign(n,{knob:new Knob(n.gain)})
+  lim=ctx.createDynamicsCompressor();lim.threshold.value=-11;lim.knee.value=8;lim.ratio.value=14;lim.attack.value=.002;lim.release.value=.17;lim.connect(ctx.destination)
+  vol=knob(gain(lim,0));ear=ctx.createBiquadFilter();ear.type='lowpass';ear.frequency.value=20000;ear.Q.value=.3;ear.connect(vol) // «ухо»: глохнет от близкого разрыва
+  world=knob(gain(ear,0));bed=gain(world);air=knob(gain(ear,0));ui=gain(vol);music=knob(gain(vol,0))
+ }
+ function unlock(){if(!ctx)build();if(ctx&&ctx.state!=='running'&&!document.hidden)ctx.resume()?.catch(()=>{})}
+ for(const e of ['pointerdown','pointerup','touchend','click','keydown'])window.addEventListener(e,unlock,{capture:true,passive:true}) // звук разрешён только после касания
+ document.addEventListener('visibilitychange',()=>{if(ctx)(document.hidden?ctx.suspend():ctx.resume())?.catch(()=>{})})
 
-function soundFrame(s, t, yaw, playing) {
-  if (!sound) return
-  let {
-    ctx,
-    master,
-    engine,
-    gain,
-    lastSeen
-  } = sound
-  master.gain.setTargetAtTime(playing && !muted ? .49 : 0, ctx.currentTime, .035)
-  if (!playing || muted) return
-  if (sound.tank === t && sound.cd > 0 && t.cd <= 0) {
-    burst(1600, .085, .09);
-    burst(505, .08, .064, .16, false)
+ // Один раз. o: pan, lp (срез, Гц), rate, wild (разброс высоты), wait и skip (секунды), bus
+ function play(name,g=1,o={}){
+  const list=bank[name];if(!list||!ctx||g<.006||voices>40)return
+  let k=floor(any(0,list.length));if(list.length>1&&k===last[name])k=(k+1)%list.length;last[name]=k
+  const s=ctx.createBufferSource(),v=ctx.createGain(),t=ctx.currentTime+(o.wait||0);s.buffer=list[k];s.playbackRate.value=(o.rate||1)*(1+(any()-.5)*(o.wild??.06));v.gain.value=g
+  let n=s;const chain=[s,v],put=x=>{n.connect(x);n=x;chain.push(x)}
+  if(o.lp&&o.lp<15000){const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=o.lp;f.Q.value=.2;put(f)}
+  put(v);if(o.pan&&ctx.createStereoPanner){const p=ctx.createStereoPanner();p.pan.value=clamp(o.pan,-1,1);put(p)}
+  n.connect(o.bus||world);voices++;s.onended=()=>{voices--;for(const x of chain)x.disconnect()};s.start(t,o.skip||0)
+ }
+ // Кольцо под ключом key: включается, когда нужно, и само засыпает, если в кадре о нём не вспомнили
+ function ring(key,name,bus,g,rate=1,lp=20000,pan=0){
+  let r=rings.get(key);if(g<.0012)return
+  if(r&&r.name!==name){r.gain.to(0,.06);rings.delete(key);rings.set(key+'~'+tick,Object.assign(r,{till:ctx.currentTime+.5}));r=null}
+  if(!r){
+   if(!bank[name]||rings.size>30)return
+   const s=ctx.createBufferSource(),f=ctx.createBiquadFilter(),v=ctx.createGain(),p=ctx.createStereoPanner?.();s.buffer=bank[name][0];s.loop=true;s.playbackRate.value=rate;f.type='lowpass';f.frequency.value=min(lp,20000);f.Q.value=.2;v.gain.value=0
+   s.connect(f);f.connect(v);if(p){p.pan.value=pan;v.connect(p);p.connect(bus)}else v.connect(bus);s.start(0,any(0,s.buffer.duration))
+   r={name,s,all:[s,f,v,p],gain:new Knob(v.gain),rate:new Knob(s.playbackRate),lp:new Knob(f.frequency),pan:p&&new Knob(p.pan)};rings.set(key,r)
   }
-  sound.tank = t;
-  sound.cd = t.cd
-  engine.frequency.setTargetAtTime(30 + abs(t.v) * 2.32, ctx.currentTime, .08)
-  gain.gain.setTargetAtTime(.045 + abs(t.v) * .003, ctx.currentTime, .12)
-  for (let f of s.fx) {
-    if (lastSeen.has(f)) continue
-    lastSeen.add(f)
-    let d = dist(f, t),
-      v = 1 / (1 + d / 42),
-      a = sin(bearing(t, f) - yaw)
-    if (d > 340) continue
-    if (f.type === 'muzzle' || f.type === 'blast') {
-      burst(112, .62, .85 * v, a, false);
-      burst(560, .5, 1.3 * v, a);
-      burst(120, 1.15, 1.55 * v, a)
-    } else if (f.type === 'hit' || f.type === 'spark') {
-      burst(2400, .21, .5 * v, a);
-      burst(305, .29, .3 * v, a, false)
-    } else if (f.type === 'dust' && d<70) {
-      burst(420,.22,.45*v,a)
-      burst(135,.16,.21*v,a,false)
-    } else if (f.type === 'upgrade') burst(900, .32, .36)
+  r.tick=tick;r.till=0;r.gain.to(g,.07);r.rate.to(rate,.05);r.lp.to(min(lp,20000),.08);r.pan?.to(pan,.06)
+ }
+ function sweep(){
+  for(const [k,r] of rings)if(r.tick!==tick){
+   if(!r.till){r.gain.to(0,.10);r.till=ctx.currentTime+.8}
+   else if(ctx.currentTime>r.till){r.s.stop();for(const x of r.all)x?.disconnect();rings.delete(k)}
   }
-}
+ }
+ const hold=(p,v)=>{p.cancelScheduledValues(ctx.currentTime);p.setValueAtTime(v,ctx.currentTime)}
+ function dip(to,time=.25){const p=bed.gain,t=ctx.currentTime;hold(p,p.value);p.setTargetAtTime(to,t,.008);p.setTargetAtTime(1,t+.12,time)} // грохот рядом прижимает мотор и фон
+ function stun(k){const p=ear.frequency,t=ctx.currentTime;hold(p,max(200,p.value));p.exponentialRampToValueAtTime(mix(5200,520,k),t+.03);p.setValueAtTime(mix(5200,520,k),t+.10+.35*k);p.exponentialRampToValueAtTime(20000,t+.7+1.5*k)}
+ // Каким слышен звук из точки p. reach — на скольких метрах он вдвое слабее
+ function place(p,reach){
+  const d=dist(p,me),a=bearing(me,p)-look,back=d>4&&cos(a)<-.2,hid=d>16&&!clearRay(S.world,me,p)
+  return {d,g:(hid?.7:1)/(1+(d/reach)**1.35),pan:d<3?0:sin(a)*min(1,d/12)*.82,lp:max(380,17000/(1+(d/80)**1.25)*(back?.75:1)*(hid?.5:1)),wait:d/340}
+ }
+
+ // ---------- Своя машина ----------
+ const GEAR=[0,4.4,8.2,12.4,17,30]
+ function engine(s,t,dt,on){
+  const c=car,k=1-Math.exp(-dt/.12),v=abs(t.v),era=t.era
+  c.acc+=((v-c.v)/dt-c.acc)*k;c.w+=(clamp(wrap(t.yaw-c.yaw)/dt,-4,4)-c.w)*k;c.g+=(clamp(wrap(wrap(t.gun-c.gun)-wrap(t.yaw-c.yaw))/dt,-4,4)-c.g)*k;c.v=v;c.yaw=t.yaw;c.gun=t.gun
+  // Коробка: обороты растут внутри передачи и проваливаются на переключении
+  while(c.gear<5&&v>GEAR[c.gear]){c.gear++;c.shift=.26} while(c.gear>1&&v<GEAR[c.gear-1]*.84)c.gear--
+  c.shift=max(0,c.shift-dt);const lo=GEAR[c.gear-1]*.7,hi=min(GEAR[c.gear],24),spin=min(1,abs(c.w)*1.1)
+  c.load+=((c.shift?0:clamp(c.acc/6,0,1)*.75+clamp(v/t.top,0,1)*.35+spin*.4)-c.load)*(1-Math.exp(-dt/.09))
+  let goal=v<.5?650+spin*750:mix(1080,2060,clamp((v-lo)/(hi-lo),0,1));if(c.shift)goal*=.72;if(t.engine>0)goal*=.80+.16*sin(clock*21)*sin(clock*7.3)
+  c.rpm+=(goal-c.rpm)*(1-Math.exp(-dt/(goal>c.rpm?.20:.14)));const r=c.rpm,g=on*(.125+.115*min(1,c.load))*(t.engine>0?.72+.3*sin(clock*17):1),lp=(t.engine>0?1100:1500+5200*min(1,c.load))*(zoom?.8:1)
+  ring('idle','idle'+era,bed,g*Math.sqrt(1-soft(760,1120,r)),clamp(r/650,.8,1.7),lp)
+  ring('run','run'+era,bed,g*Math.sqrt(soft(740,1100,r)*(1-soft(1380,1820,r))),clamp(r/1250,.6,1.45),lp)
+  ring('rev','rev'+era,bed,g*1.06*Math.sqrt(soft(1360,1800,r)),clamp(r/1950,.7,1.2),lp*1.15)
+  // Ленты идут каждая со своей скоростью, поэтому в повороте звук расходится по сторонам
+  const hard=roadDist(t.x,t.z)<6?1:.72
+  for(const side of [-1,1]){
+   const x=abs(t.v-side*c.w*1.5),q=t.track>0&&side<0?.25:1,a=on*q*hard*.115*soft(.2,3.2,x)*(.7+.3*min(1,x/18)),b=soft(7,12.5,x)
+   ring('tr0'+side,'track0',bed,a*Math.sqrt(1-b),clamp(x/5.6,.32,2.1),2400+hard*3600,side*.34);ring('tr1'+side,'track1',bed,a*Math.sqrt(b),clamp(x/14,.55,1.7),2600+hard*4600,side*.34)
+  }
+  ring('squeal','squeal',bed,on*(.052*soft(.35,1.1,abs(c.w))*(.35+.65*min(1,v/8))+(t.track>0&&v>.5?.05:0)),.86+.2*min(1,v/14),5200)
+  const q=abs(c.g);ring('turret','turret',bed,on*.050*soft(.05,.35,q),.72+.36*min(1,q/1.6),4200)
+  if(q>.25)c.turn=min(1,c.turn+dt);else if(q<.04&&c.turn){if(c.turn>.35)play('stop',.10);c.turn=0}
+  if(t.hp>0&&t.hp/t.cap<.33)ring('burn','fire',bed,.075,1.05,3000)
+ }
+ // Чужие моторы: трое ближайших. Спрятанный враг слышен глухо, но направление честное
+ function others(s,t){
+  const near=[];for(const u of s.tanks)if(u!==t&&u.hp>0){const d=dist(u,t);if(d<105)near.push([d,u])}
+  near.sort((a,b)=>a[0]-b[0]);near.length=min(near.length,3)
+  for(const [d,u] of near){
+   const m=memo(u);if(!(tick%12)||m.open===undefined)m.open=clearRay(s.world,t,u)
+   const a=bearing(t,u)-look,v=abs(u.v),g=(m.open?1:.55)*soft(105,60,d)/(1+(d/17)**1.4),lp=max(420,(m.open?6500:1500)/(1+d/55)),pan=sin(a)*min(1,d/12)*.85
+   ring('e'+u.id,(v<.6?'idle':'run')+u.era,bed,g*.22,v<.6?1:.82+.5*min(1,v/20),lp,pan);ring('t'+u.id,'track0',bed,g*.20*soft(.3,4,v),clamp(v/5.6,.4,2.4),lp*1.3,pan)
+  }
+ }
+ const memo=u=>{let m=was.get(u);if(!m)was.set(u,m={});return m}
+
+ // ---------- События боя ----------
+ function events(s,t){
+  const nearest=(f,ok)=>{let b=null,q=1e9;for(const u of s.tanks)if(ok(u)){const d=d2(u,f);if(d<q){q=d;b=u}}return b}
+  for(const f of s.fx){
+   if(heard.has(f))continue;heard.add(f);if(s.time-f.at>.3)continue
+   if(f.type==='muzzle'){
+    const u=nearest(f,u=>u.shot===f.at)||t
+    if(u===t){play('gun'+t.era,1,{wild:.03});dip(.22,.30);play('eject',.26,{wait:.48,bus:bed});continue}
+    const p=place(f,58),near=soft(105,32,p.d),o={pan:p.pan,lp:p.lp,wait:p.wait};if(p.d<45)dip(.45,.2)
+    if(near>.02)play('gun'+u.era,p.g*.95*Math.sqrt(near),o);if(near<.98)play('far',p.g*1.5*Math.sqrt(1-near),{...o,rate:1.06-.07*u.era,wild:.12})
+   }else if(f.type==='blast'){
+    const p=place(f,78);play('blast',min(1.15,p.g*1.3),{...p,bus:world,wild:.10});if(p.d<60)dip(.3,.4);if(p.d<30)stun(p.d<4?1:.55)
+   }else if(f.type==='hit'||f.type==='spark'){
+    const u=nearest(f,u=>d2(u,f)<60)||t,m=memo(u),skid=f.type==='spark'&&u.bounced>(m.bounced||0);m.bounced=u.bounced
+    if(u===t){
+     const side=sin(bearing(t,f)-look)*.4;dip(.35,.35)
+     if(f.type==='hit'){play('pen',.95,{pan:side});stun(.75)}else if(skid){play('rico',.62,{pan:side});play('block',.45,{pan:side})}else play('block',.85,{pan:side})
+    }else{
+     const p=place(f,48),mine=t.feedback?.at===f.at,g=max(p.g,mine?.42:0),o={pan:p.pan,lp:mine?max(p.lp,3800):p.lp,wait:mine?min(p.wait,.3):p.wait}
+     if(f.type==='hit')play('hit',g*.85,o);else if(skid)play('rico',g*.60,o);else play('block',g*.70,o)
+    }
+   }else if(f.type==='dust'){
+    const p=place(f,26),k=f.material||'soil';if(k==='metal')play('hit',p.g*.55,{...p,rate:1.22});else play(k==='stone'?'brick':'soil',p.g*.85,p);if(p.d<12)dip(.5)
+   }else if(f.type==='tree'){const p=place(f,15);play('tree',p.g*.42,p)}
+   else if(f.type==='upgrade'){const u=nearest(f,()=>true),p=place(f,16);play('fit',u===t?.6:p.g*.4,u===t?{}:p);if(u===t){play('start',.25,{wait:.55,bus:bed});car=fresh(t,1)}}
+  }
+  // Снаряд прошёл рядом с головой
+  for(const q of s.shells)if(q.t!==t){
+   const r=(q.x-t.x)*q.dx+(q.z-t.z)*q.dz,b=shells.get(q);shells.set(q,r)
+   if(b<0&&r>=0){const d=abs((q.x-t.x)*q.dz-(q.z-t.z)*q.dx);if(d<30)play('pass',.75/(1+(d/9)**1.3),{pan:sin(bearing(t,q)-look)*.8})}
+  }
+  for(const u of s.tanks){
+   const m=memo(u),own=u===t,p=own||m.kits===undefined?null:(m.smokes>u.smokes||m.kits>u.kits)&&u.hp>0?place(u,15):null
+   if(m.smokes>u.smokes)play('smoke',own?.5:p.g*.5,p||{})
+   if(own&&m.kits!==undefined){
+    if(m.kits>u.kits&&u.repairCd>0)play('kit',.42);else if(u.parts>m.parts||u.kits>m.kits)play('fit',.5)
+    if(m.sabot!==u.useSpecial||m.aim!==u.aimHeight)play('click',.32,{bus:ui,rate:.9})
+    if(m.track===0&&u.track>0)play('stop',.7,{rate:.7})
+    // Затвор закрывается ровно к концу зарядки: удар стоит на первой секунде записи
+    if(m.cd>1&&u.cd<=1&&u.cd>.6)play('load',.36,{skip:1-u.cd,wild:0,bus:bed})
+   }
+   m.smokes=u.smokes;m.kits=u.kits;m.parts=u.parts;m.sabot=u.useSpecial;m.aim=u.aimHeight;m.track=u.track;m.cd=u.cd
+  }
+  if(s.offer&&s.offer!==next.offer)play('offer',.42,{bus:ui});next.offer=s.offer
+  if(t.service&&t.progress>.15)ring('work','work',bed,.30)
+ }
+
+ // ---------- Долина ----------
+ function valley(s,t,deep){
+  const T0=clock,blow=.75+.25*sin(T0*.31)+.2*sin(T0*.113+1)
+  ring('rainL','rain',air,.062,1,9000,-.75);ring('rainR','rain',air,.062,.93,9000,.75);ring('wind','wind',air,.085*blow,.9+.12*blow,1800,.25*sin(T0*.07))
+  if(T0>next.front){if(next.front)play('front',any(.10,.24),{bus:air,pan:any(-.8,.8),rate:any(.8,1.15),lp:900});next.front=T0+any(13,38)}
+  if(T0>next.crow){if(next.crow&&!deep)play('crow',any(.035,.08),{bus:air,pan:any(-.9,.9),rate:any(.92,1.06),lp:3200});next.crow=T0+any(28,80)}
+ }
+ function around(s,t){
+  const fires=[];for(const u of s.tanks)if(u.loss&&s.time-u.loss.at<30){const d=dist(u,t);if(d<85)fires.push([d,u])}
+  fires.sort((a,b)=>a[0]-b[0]);fires.length=min(fires.length,2)
+  for(const [d,u] of fires){const p=place(u,13);ring('f'+u.id,'fire',world,p.g*.34*(1-(s.time-u.loss.at)/30),1,p.lp,p.pan)}
+  if(clock>next.creak){next.creak=clock+any(9,24);const w=s.world.sites.find(p=>(p.kind==='scrap'||p.kind==='wreck')&&d2(p,t)<2200);if(w){const p=place(w,12);play('creak',p.g*.16,p)}}
+  // Стена зоны: слышна за семьдесят метров, снаружи давит со всех сторон
+  const z=s.zone,gap=z.r-dist(t,z);ring('zone','zone',world,gap>0?.20*soft(75,0,gap):.30,1,gap>0?600+3400*soft(60,5,gap):7000,gap>0?sin(bearing(z,t)-look)*.6:0)
+  if(z.closing&&next.closing===false)play('radio',.20,{bus:ui,wild:0});next.closing=!!z.closing
+  if(s.count<=4&&!s.finished&&t.hp>0)ring('tense','tense',music,.24)
+ }
+ const fresh=(t,start)=>({v:abs(t.v),yaw:t.yaw,gun:t.gun,acc:0,w:0,g:0,gear:1,shift:0,load:0,rpm:650,turn:0,born:clock,start,tank:t})
+
+ // Каждый кадр. live — бой идёт на экране (и под картой тоже)
+ function frame(s,t,yaw,live){
+  if(!begun&&typeof BANK!=='undefined')decode()
+  if(!ctx||!ready||ctx.state!=='running')return
+  const now=ctx.currentTime,dt=clamp(now-clock,1/240,.1);clock=now;tick++;me=t;look=yaw
+  vol.knob.to(muted?0:quiet?.30:1,.03)
+  if(S!==s){S=s;next={front:clock+any(6,16),crow:clock+any(9,30),creak:clock+8,closing:undefined,offer:null};car=null;for(const f of s.fx)heard.add(f)}
+  const page=mode
+  if(page!==screen){
+   if(page==='end'){
+    if(live===false&&origin!=='end')events(s,t) // последний взрыв ещё не прозвучал
+    world.knob.to(0,1.1);const win=s.winner===s.tanks[0];if(!s.demo)play(win?'win':'lose',win?.40:.30,{bus:music,wait:win?.5:1.1,wild:0});music.knob.to(1,.05)
+   }else if(page==='map'||screen==='map')play('page',.30,{bus:ui})
+   screen=page
+  }
+  const menu=page==='front'||page==='crew'||page==='help'&&helpPage==='front',over=page==='end'||page==='review'
+  if(live)world.knob.to(1,.05);else if(!over)world.knob.to(0,.02)
+  air.knob.to(live?1:menu?1.2:over?.8:0,live||menu?.2:.05);music.knob.to(live||menu||over?1:0,.06)
+  if(menu)ring('drone','drone',music,.32,1);if(live||menu||over)valley(s,t,live&&s.time-t.hurt<6)
+  if(live){
+   if(!car||car.tank!==t)car=fresh(t,!car&&s.time<1&&!s.demo?(play('start',.21,{bus:bed,wild:.02}),1):0)
+   const age=clock-car.born,on=t.hp<=0?0:car.start?max(soft(1.7,3.0,age),soft(1.5,5,abs(t.v))):soft(0,.4,age)
+   events(s,t);engine(s,t,dt,on);others(s,t);around(s,t)
+  }
+  origin=page;sweep()
+ }
+ // Забор, стог или столб под гусеницей. Зовёт landscape.js
+ function crunch(o,t){
+  if(!ctx||!ready||!S)return;me=t;const p=place(o,16),k=o.kind
+  if(/hay|bale|bags|bed/.test(k))play('soft',p.g*.55,p);else if(/pole/.test(k)){play('tree',p.g*.5,{...p,rate:1.25,skip:.35});if(o.wires)play('wire',p.g*.4,{...p,wait:p.wait+.12})}else if(/drum|barrel|pump|tank|trough|can|plough|harrow|sign|boiler|pipe/.test(k))play('stop',p.g*.8,{...p,rate:.8,wild:.3});else play('wood',p.g*.55,{...p,wild:.25})
+ }
+ window.addEventListener('click',e=>{if(e.target.closest?.('button,[data-entry]'))play('click',.34,{bus:ui})},true)
+ return {unlock,frame,crunch,play,bank,get ctx(){return ctx},get on(){return ready},get voices(){return voices},get rings(){return rings},get car(){return car},get last(){return lim}}
+})()
+function unlockAudio(){Sound.unlock()}
+function soundFrame(s,t,yaw,playing){Sound.frame(s,t,yaw,playing)}

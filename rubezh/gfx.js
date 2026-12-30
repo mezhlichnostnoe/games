@@ -311,7 +311,7 @@ const Gfx=(()=>{
    g.setAttribute('iPos',this.a);g.setAttribute('iCol',this.b);g.setAttribute('iVar',this.c)
    this.mesh=new T.Mesh(g,new T.ShaderMaterial({transparent:true,depthWrite:false,fog:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
     uniforms:T.UniformsUtils.merge([T.UniformsLib.fog,{map:{value:null}}]),
-    // iPos: место и размер; iCol: цвет и непрозрачность; iVar: поворот, свечение, вытянутость, форма (0 клуб, 1 мягкая точка, 2 язык пламени)
+    // iPos: место и размер; iCol: цвет и непрозрачность; iVar: поворот, свечение, вытянутость, форма (0 клуб, 1 мягкая точка, 2 язык пламени, 3 раскалённый клуб: в красном канале жар, в зелёном цвет дыма)
     vertexShader:`attribute vec4 iPos,iCol,iVar;varying vec4 vC,vV;varying vec2 vU;
      #include <fog_pars_vertex>
      void main(){vU=uv;vC=iCol;vV=iVar;vec4 mvPosition=viewMatrix*vec4(iPos.xyz,1.);
@@ -322,8 +322,12 @@ const Gfx=(()=>{
     fragmentShader:`uniform sampler2D map;uniform float uT;varying vec4 vC,vV;varying vec2 vU;
      #include <common>
      #include <fog_pars_fragment>
-     void main(){bool fire=vV.w>1.5;vec2 q=vU;if(fire)q.x+=(sin(q.y*6.-uT*11.+vV.x*40.)*.08+sin(q.y*13.-uT*17.+vV.x*70.)*.035)*q.y;vec4 t=texture2D(map,q);float a=(fire?t.b:mix(t.a,t.g,vV.w))*vC.a;
+     void main(){bool boil=vV.w>2.5,fire=vV.w>1.5&&!boil;vec2 q=vU;if(fire)q.x+=(sin(q.y*6.-uT*11.+vV.x*40.)*.08+sin(q.y*13.-uT*17.+vV.x*70.)*.035)*q.y;vec4 t=texture2D(map,q);float a=(fire?t.b:boil?t.a:mix(t.a,t.g,vV.w))*vC.a;
      vec3 c=vC.rgb*(fire?mix(vec3(1.2,1.1,1.),vec3(.8,.46,.24),vU.y):vec3(mix(.45+t.r*1.05,1.,vV.w)));
+     if(boil){ // остывает пятнами: в трещинах дыма ещё виден жар, цвет идёт от белого через рыжий к багровому
+      float n=t.r*1.35-.22+(texture2D(map,q*vec2(.47,.53)+vec2(.21,.13)).r-.5)*.9,h=max(vC.r*1.5*(n*.75+t.g*.75)-(1.-vC.r)*.42,0.);
+      c=vec3(vC.g)*(.35+t.r*1.1)+vec3(h*7.6*min(1.,h*2.6),h*h*4.0*min(1.,h*1.5),h*h*h*h*1.7);
+     }
      gl_FragColor=vec4(c,1.);
      #include <fog_fragment>
      // Дым умножаем на непрозрачность в самом конце, иначе в лёгком режиме его слои складываются в белое пятно.

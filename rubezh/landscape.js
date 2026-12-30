@@ -414,8 +414,8 @@ function knock(s,o,angle,me){
  let w=s.world;Object.assign(o,{down:1,at:s.time,angle});for(let i of o.items)i.hidden=false
  w.falling.push(o);w.crunch.push(o);if(w.crunch.length>12)w.crunch.shift();if(o.wires)dropWires(o)
  // Треск слышен рядом, но не чаще раза в 90 мс
- let d=me?dist(o,me):1e9,now=performance.now();if(d>60||now-(knock.at||0)<90)return
- knock.at=now;let v=1/(1+d/22),pan=d<5?0:sin(bearing(me,o)-me.gun);if(/hay|bale|bags|bed/.test(o.kind))burst(230,.24,.26*v,pan);else{burst(1700,.07,.17*v,pan);burst(520,.17,.24*v,pan)}
+ let now=performance.now();if(!me||d2(o,me)>4900||now-(knock.at||0)<90)return
+ knock.at=now;Sound.crunch(o,me)
 }
 // Взрыв рядом сносит заборы и прочую мелочь в сторону от себя
 function shatter(s,x,z,r,me){
