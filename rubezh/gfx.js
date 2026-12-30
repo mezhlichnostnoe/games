@@ -1,0 +1,479 @@
+'use strict'
+// Графическое ядро «Рубежа»: процедурные текстуры, материалы, туман, небо, постобработка.
+// Внешних файлов нет, поэтому игра открывается и по file://.
+const T=THREE
+const SURF={paint:0,plaster:1,planks:2,shingle:3,sheet:4,bark:5,brick:6,steel:7}
+const Gfx=(()=>{
+ const sunDir=new T.Vector3(-.70,.46,.52).normalize()
+ const share={time:{value:0},wind:{value:1},glint:{value:1e3},px:{value:.0013}}
+ // ---------- Шум с бесшовным повтором ----------
+ function tileNoise(size,cells,seed){
+  let R=rng(seed),g=new Float32Array(cells*cells),out=new Float32Array(size*size)
+  for(let i=0;i<g.length;i++)g[i]=R()
+  let s=t=>t*t*(3-2*t)
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+   let u=x/size*cells,v=y/size*cells,i=floor(u),j=floor(v),a=s(u-i),b=s(v-j),i1=(i+1)%cells,j1=(j+1)%cells
+   out[y*size+x]=(g[j*cells+i]*(1-a)+g[j*cells+i1]*a)*(1-b)+(g[j1*cells+i]*(1-a)+g[j1*cells+i1]*a)*b
+  }
+  return out
+ }
+ function fbm(size,cells,seed,oct=4){
+  let out=new Float32Array(size*size),amp=.5,sum=0
+  for(let o=0;o<oct&&cells<=size;o++,cells*=2,amp*=.5){
+   let n=tileNoise(size,cells,seed+o*17);sum+=amp
+   for(let i=0;i<out.length;i++)out[i]+=n[i]*amp
+  }
+  for(let i=0;i<out.length;i++)out[i]/=sum
+  return out
+ }
+ // R — яркость (0,5 нейтрально), G — высота для рельефа, B — шероховатость, A — потёртость
+ function surfaces(){
+  const S=256,L=9,data=new Uint8Array(S*S*4*L)
+  let soft=fbm(S,4,11),fine=fbm(S,32,23,3),grain=fbm(S,8,37,5),spots=fbm(S,12,71,3)
+  let stretched=(x,y,kx,ky,src)=>src[((y*ky)%S)*S+((x*kx)%S)]
+  let hash=n=>{let v=sin(n*127.1+31.7)*43758.5453;return v-floor(v)}
+  for(let l=0;l<L;l++)for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+   let i=y*S+x,c=.5,h=.5,r=.8,w=0,s=soft[i]-.5,f=fine[i]-.5
+   if(l===0){c+=s*.14+f*.06;h+=f*.1;r=.62+s*.2;w=spots[i]}
+   if(l===1){
+    c+=s*.24+f*.16;h=.5+f*.6;r=.95
+    if(abs(grain[i]-.5)<.006&&soft[i]>.52){c-=.16;h-=.3}
+    w=spots[i]
+   }
+   if(l===2){ // вертикальные доски
+    let b=floor(x/32),e=x%32,k=stretched(x,y,4,1,grain)-.5
+    c+=(hash(b+2)-.5)*.2+k*.36+s*.14;h=.62+k*.3
+    let end=(y+floor(hash(b)*S))%S
+    if(e<2||e>30){c*=.5;h=.05}else if(end<2){c*=.6;h=.2}
+    r=.9;w=spots[i]
+   }
+   if(l===3){ // черепица: восемь рядов
+    let row=floor(y/32),e=y%32,xx=(x+(row%2)*16)%S,k=floor(xx/32),q=xx%32
+    c+=(hash(row*19+k*7)-.5)*.3+f*.2+s*.2
+    h=.2+.65*(1-e/32)+.12*sin(q/32*PI)
+    if(q<2){c*=.62;h-=.25} if(e>28)c*=.6
+    r=.86;w=spots[i]
+   }
+   if(l===4){ // профлист и ржавчина
+    h=.5+.45*sin(x/S*TAU*8);c+=(h-.5)*.2+s*.2+f*.08
+    let rust=clamp((soft[i]+stretched(x,y,2,1,grain)*.5-.80)*5,0,1)
+    r=.45+rust*.5;w=rust
+   }
+   if(l===5){let k=stretched(x,y,4,1,grain)-.5;c+=k*.8+f*.2;h=.5+k*1.5;r=.97}
+   if(l===6){
+    let row=floor(y/32),e=y%32,xx=(x+(row%2)*32)%S,q=xx%64,k=floor(xx/64)
+    c+=(hash(row*13+k*5)-.5)*.34+f*.24;h=.75+f*.3
+    if(e<3||q<3){c=.60+f*.14;h=.15} r=.93
+   }
+   if(l===7){ // броня: литьё, сколы, подтёки
+    c+=s*.12+f*.13;h=.5+f*.42+s*.1;r=.6+f*.22+s*.16
+    w=clamp((spots[i]*.6+fine[i]*.55-.66)*9,0,1)
+    let drip=stretched(x,y,4,1,soft);if(drip>.62)c-=(drip-.62)*.5
+   }
+   if(l===8){ // камень: слои и лишайник
+    let k=stretched(x,y,1,3,grain)-.5;c+=s*.30+k*.26+f*.16;h=.5+k*1.1+f*.5+s*.5;r=.93;w=clamp((spots[i]-.60)*6,0,1);if(w>.1)c+=w*.10
+   }
+   let o=(l*S*S+i)*4
+   data[o]=clamp(c,0,1)*255;data[o+1]=clamp(h,0,1)*255;data[o+2]=clamp(r,0,1)*255;data[o+3]=clamp(w,0,1)*255
+  }
+  let tex=new T.DataArrayTexture(data,S,S,L)
+  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter
+  tex.generateMipmaps=true;tex.anisotropy=8;tex.needsUpdate=true
+  return tex
+ }
+ function noiseMap(){
+  const S=256,d=new Uint8Array(S*S*4),a=fbm(S,4,5,6),b=fbm(S,8,91,5),c=fbm(S,32,131,3),e=fbm(S,4,211,3)
+  let st=n=>clamp((n-.5)*1.7+.5,0,1)*255
+  for(let i=0;i<S*S;i++){d[i*4]=st(a[i]);d[i*4+1]=st(b[i]);d[i*4+2]=st(c[i]);d[i*4+3]=st(e[i])}
+  let t=new T.DataTexture(d,S,S);t.wrapS=t.wrapT=T.RepeatWrapping
+  t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true
+  return t
+ }
+ const surf=surfaces(),noise=noiseMap()
+
+ // ---------- Туман: расстояние, высота, подсветка у солнца ----------
+ const fogSun=new T.Color(.47,.42,.35),haze=new T.Color(.232,.246,.250)
+ const V=v=>'vec3('+[v.x??v.r,v.y??v.g,v.z??v.b].map(n=>n.toFixed(4)).join()+')'
+ T.ShaderChunk.fog_pars_vertex='#ifdef USE_FOG\n varying vec3 vFogP;\n#endif'
+ T.ShaderChunk.fog_vertex='#ifdef USE_FOG\n vFogP=transpose(mat3(viewMatrix))*mvPosition.xyz;\n#endif'
+ T.ShaderChunk.fog_pars_fragment='#ifdef USE_FOG\n uniform vec3 fogColor;uniform float fogDensity;varying vec3 vFogP;\n#endif'
+ T.ShaderChunk.fog_fragment=`#ifdef USE_FOG
+  float fogD=length(vFogP);vec3 fogV=vFogP/max(fogD,.01);
+  float fogY=cameraPosition.y+vFogP.y;
+  float fogK=1.-exp(-pow(fogD*fogDensity,1.35));
+  float low=exp(-max(fogY+3.,0.)*.16)*smoothstep(60.,360.,fogD)*.55;
+  fogK=clamp(fogK+low*(1.-fogK),0.,1.);
+  float fogS=pow(max(dot(fogV,${V(sunDir)}),0.),5.);
+  gl_FragColor.rgb=mix(gl_FragColor.rgb,mix(fogColor,${V(fogSun)},fogS*.45),fogK);
+ #endif`
+
+ // ---------- Единый материал поверхностей ----------
+ // aSurf: целая часть — слой текстуры, дробная — глянец.
+ function surfaceMaterial({armor=false,art=false,lift=0,tile=2,metal=0}={}){
+  let m=new T.MeshStandardMaterial({roughness:1,metalness:0,envMapIntensity:.75,vertexColors:armor||art})
+  m.userData.camo={value:new T.Color(0x3c452e)};m.userData.burn={value:0};m.userData.base={value:new T.Color(0x5d6b3e)};m.userData.mark={value:new T.Color(0xf2b23c)}
+  m.onBeforeCompile=s=>{
+   Object.assign(s.uniforms,{uSurf:{value:surf},uNoise:{value:noise},uCamo:m.userData.camo,uBurn:m.userData.burn,uBase:m.userData.base,uMark:m.userData.mark})
+   s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
+    #ifdef USE_COLOR
+    attribute float aSurf;attribute vec4 aData;uniform vec3 uBase,uMark;varying vec3 vArt;${art?'attribute vec4 iWall,iRoof,iTrim;':''}
+    #endif
+    varying float vSurf;varying vec3 vLP,vLN,vWP;`)
+   .replace('#include <begin_vertex>',`#include <begin_vertex>
+    vSurf=0.;
+    #ifdef USE_COLOR
+     // aData: роль цвета, поверхность×10+глянец, кромка, затенение. У деталей из кода его нет, приходит (0,0,0,1)
+     // Волокна дерева: +90 вдоль X, +180 вдоль Z, без прибавки вверх (art/kit.py, grain_of)
+     vSurf=aSurf;vArt=vec3(aData.z/255.,1.,0.);
+     if(aData.w>1.5){vArt.y=aData.w/255.;vArt.z=floor((aData.y+.5)/90.);float sk=aData.y-vArt.z*90.;vSurf=floor(sk*.1+.01)+mod(sk,10.)*.1;
+      vColor.rgb=aData.x<.5?pow(color.rgb,vec3(2.2)):aData.x<1.5?uBase:aData.x<2.5?uBase*.58:uMark;
+      ${art?'if(aData.x>3.5){vec4 q=aData.x<4.5?iWall:aData.x<5.5?iRoof:iTrim;vColor.rgb=q.rgb*pow(color.rgb,vec3(2.2));vSurf=q.w;}':''}}
+    #endif
+    vLP=position;vLN=normal;
+    #ifdef USE_INSTANCING
+     mat3 sim=mat3(instanceMatrix);vec3 sc=vec3(length(sim[0]),length(sim[1]),length(sim[2]));
+     vLP=position*sc+fract(instanceMatrix[3].xyz*.137)*2.;vLN=normal/max(sc,vec3(.001));
+    #endif
+    vec4 swp=vec4(position,1.);
+    #ifdef USE_INSTANCING
+     swp=instanceMatrix*swp;
+    #endif
+    vWP=(modelMatrix*swp).xyz;
+    #ifdef USE_INSTANCING_COLOR
+     ${art?'vColor.rgb*=instanceColor.rgb;':`float pk=floor(instanceColor.r*.5);vSurf=pk*.1;vColor.xyz=vec3(instanceColor.r-2.*pk,instanceColor.gb);`}
+    #endif`)
+   s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
+    precision highp sampler2DArray;
+    uniform sampler2DArray uSurf;uniform sampler2D uNoise;uniform vec3 uCamo;uniform float uBurn;
+    varying float vSurf;varying vec3 vLP,vLN,vWP;float sGloss,sMetal,sRough,sAO=1.;
+    #ifdef USE_COLOR
+    varying vec3 vArt;
+    #endif`)
+   .replace('#include <color_fragment>',`#include <color_fragment>
+    float layer=floor(vSurf+.02);sGloss=fract(vSurf+.02);
+    vec3 an=abs(vLN);
+    vec2 suv=an.x>an.y&&an.x>an.z?vLP.zy:an.y>an.z?vLP.xz:vLP.xy;
+    ${armor||art?'if(vArt.z>.5&&(vArt.z<1.5?an.x<max(an.y,an.z):an.x>max(an.y,an.z)))suv=suv.yx;':''}
+    vec4 st=texture(uSurf,vec3(suv/${tile.toFixed(2)},layer));
+    diffuseColor.rgb*=st.r*2.;
+    sRough=mix(st.b,.16,sGloss);sMetal=${metal.toFixed(2)};
+    vec4 wn=texture2D(uNoise,vWP.xz*.031+vWP.y*.043);
+    `+(armor?`
+    vec3 lp=vLP+vec3(0.,${lift.toFixed(2)},0.);
+    if(layer>6.5){
+     float cn=texture2D(uNoise,lp.xz*.085+lp.yx*vec2(.11,.07)).r;
+     diffuseColor.rgb=mix(diffuseColor.rgb,uCamo*st.r*2.,smoothstep(.52,.56,cn)*.85);
+     float worn=st.a*smoothstep(.35,.7,texture2D(uNoise,lp.zx*.21+lp.y*.13).g);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.32,.29),worn*.45);sMetal=worn*.6;sRough=mix(sRough,.42,worn);
+    }
+    sAO=vArt.y;
+    {// Краска светлеет и стирается на кромках, в щелях копится грязь
+     float en=texture2D(uNoise,suv*.9).b*.6+texture2D(uNoise,suv*.23).g*.4,ed=smoothstep(.35,.95,vArt.x);
+     diffuseColor.rgb*=1.+ed*.42;float bare=ed*smoothstep(.56,.70,en)*step(6.5,layer);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.41,.38),bare*.75);sMetal=max(sMetal,bare*.7);sRough=mix(sRough,.36,bare);
+     diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.50,.44,.36),smoothstep(.75,.25,sAO)*.8);
+    }
+    float dust=smoothstep(.1,.95,lp.y<1.75?1.-lp.y*.62+(texture2D(uNoise,lp.zy*.3+lp.x*.2).g-.5)*1.1:0.);
+    dust=max(dust,smoothstep(.72,1.,normalize(vLN).y)*.24*texture2D(uNoise,lp.xz*.33).g);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.112,.088,.064)*(.5+st.r),dust*.80);sRough=mix(sRough*.78,.70,dust);
+    float soot=uBurn*(.62+.6*texture2D(uNoise,lp.zy*.17+lp.x*.1).r);
+    diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(.028,.024,.022),vec3(.20,.085,.035),smoothstep(.5,.72,texture2D(uNoise,lp.xz*.23+lp.y*.2).g)),clamp(soot,0.,.97));
+    sRough=mix(sRough,.97,uBurn);sMetal*=1.-uBurn;`:`
+    ${art?`sAO=vArt.y;diffuseColor.rgb*=1.+smoothstep(.45,1.,vArt.x)*.22;
+    // Подтёки под крышей и сырость у земли там, куда не достаёт свет
+    diffuseColor.rgb*=mix(vec3(.60,.56,.50),vec3(1.),smoothstep(.25,.85,sAO));`:''}
+    diffuseColor.rgb*=.80+.36*wn.r;
+    {// Мокрые потёки и сажа на стенах
+     float wall=1.-abs(normalize(vLN).y),drip=texture2D(uNoise,vec2((vWP.x+vWP.z)*.31,vWP.y*.035)).g*.6+texture2D(uNoise,vec2((vWP.x-vWP.z)*.93,vWP.y*.06)).b*.4;
+     diffuseColor.rgb*=1.-wall*.55*smoothstep(.42,.70,drip);diffuseColor.rgb*=mix(.74,1.,smoothstep(.3,.6,wn.g));sRough*=.80;}
+    if(layer>3.5&&layer<4.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.11,.05)*st.r*2.,st.a*.7);
+    if(layer>7.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.076,.045)*st.r*2.,smoothstep(.55,.95,normalize(vLN).y)*smoothstep(.40,.62,wn.g)*.75);
+    if(layer>.5&&layer<3.5)diffuseColor.rgb*=1.-.22*smoothstep(.45,.8,st.a);`))
+   .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(sRough,.08,1.);')
+   .replace('#include <metalnessmap_fragment>','float metalnessFactor=sMetal;')
+   .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=mix(.12,1.,sAO);reflectedLight.indirectSpecular*=sAO*sAO;reflectedLight.directDiffuse*=mix(.55,1.,sAO);reflectedLight.directSpecular*=sAO;')
+   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+    {vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition);vec2 sx=dFdx(suv),sy=dFdy(suv);
+     // Рельеф по соседним выборкам, а не по квадратам 2×2, иначе видна сетка пикселей
+     float fl=1.-step(.35,max(max(abs(sx.x),abs(sx.y)),max(abs(sy.x),abs(sy.y))));
+     vec2 dh=fl*vec2(texture(uSurf,vec3((suv+sx)/${tile.toFixed(2)},layer)).g-st.g,texture(uSurf,vec3((suv+sy)/${tile.toFixed(2)},layer)).g-st.g)*${armor?'.010':'.04'}*smoothstep(130.,20.,length(vViewPosition));
+     vec3 r1=cross(py,normal),r2=cross(normal,px);float det=dot(px,r1)*faceDirection;
+     vec3 gr=sign(det)*(dh.x*r1+dh.y*r2);normal=normalize(abs(det)*normal-gr);}`)
+  }
+  m.customProgramCacheKey=()=>['surf',armor,art,lift,tile,metal].join()
+  return m
+ }
+
+ // ---------- Листва ----------
+ const atlas=new T.Texture();atlas.colorSpace=T.SRGBColorSpace;atlas.anisotropy=4
+ {let i=new Image();i.onload=()=>{
+  // Прозрачным точкам даём цвет листа, чтобы по краю не было каймы
+  let c=document.createElement('canvas');c.width=c.height=i.width;let g=c.getContext('2d',{willReadFrequently:true});g.drawImage(i,0,0)
+  let d=g.getImageData(0,0,c.width,c.height),p=d.data,H=c.width/2
+  for(let y=0;y<c.width;y++)for(let x=0;x<c.width;x++){let k=(y*c.width+x)*4;if(p[k+3]<40){let f=y<H&&x<H;p[k]=f?72:128;p[k+1]=f?98:140;p[k+2]=f?66:74;p[k+3]=max(p[k+3],1)}}
+  atlas.image={data:new Uint8Array(p.buffer),width:c.width,height:c.width};atlas.isDataTexture=true;atlas.flipY=true;atlas.generateMipmaps=true;atlas.minFilter=T.LinearMipmapLinearFilter;atlas.unpackAlignment=4;atlas.needsUpdate=true}
+  addEventListener('DOMContentLoaded',()=>i.src=ART_IMAGES.leaves)}
+ function leafMaterial(fir){
+  let m=new T.MeshStandardMaterial({map:atlas,alphaTest:.4,alphaToCoverage:true,side:T.DoubleSide,roughness:.86,envMapIntensity:.6})
+  m.onBeforeCompile=s=>{
+   s.uniforms.uTime=share.time
+   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute float aShade;uniform float uTime;varying float vShade;')
+   .replace('#include <begin_vertex>',`#include <begin_vertex>
+    vShade=aShade;
+    #ifdef USE_INSTANCING
+     float ph=instanceMatrix[3].x*.31+instanceMatrix[3].z*.23;
+     transformed.xz+=vec2(sin(uTime*1.3+ph)+.5*sin(uTime*3.1+position.x*19.+ph),cos(uTime*1.1+ph)+.5*sin(uTime*2.7+position.z*17.+ph))*${fir?'.004':'.007'}*position.y;
+    #endif`)
+   s.fragmentShader=s.fragmentShader.replace('#include <common>','#undef OPAQUE\n#include <common>\nvarying float vShade;')
+   // Дальние уровни текстуры теряют плотность, возвращаем её
+   .replace('#include <alphatest_fragment>',`vec2 mt=vMapUv*1024.;float ml=max(0.,.5*log2(max(dot(dFdx(mt),dFdx(mt)),dot(dFdy(mt),dFdy(mt)))));
+    // Карточка, повёрнутая ребром, исчезает, иначе она тянется полосой
+    vec3 fn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));diffuseColor.a*=smoothstep(.16,.46,abs(dot(fn,normalize(vViewPosition))));
+    diffuseColor.a=clamp((diffuseColor.a*(1.+ml*.32)-.4)/max(fwidth(diffuseColor.a),.02)+.5,0.,1.);if(diffuseColor.a<.02)discard;`)
+   .replace('#include <color_fragment>','#include <color_fragment>\n diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.62)*mix(.42,1.12,vShade);')
+   .replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0','1.0'))
+   .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=.30+.85*vShade;reflectedLight.indirectSpecular*=vShade*.6;')
+   // Просвет листьев против солнца
+   .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+    float back=pow(max(dot(normalize(-vViewPosition),normalize((viewMatrix*vec4(${V(sunDir)},0.)).xyz)),0.),3.);
+    reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(.8,.8,.55)*back*${fir?'.05':'.12'}*vShade*vShade;`)
+  }
+  m.customProgramCacheKey=()=>'leaf'+fir
+  return m
+ }
+
+ // Гравий и земля: нормаль (RG), высота, яркость. Камни штампуются один раз при запуске
+ function gravelMap(){
+  const S=512,h=new Float32Array(S*S),c=new Float32Array(S*S),d=new Uint8Array(S*S*4),n=fbm(S,8,401,5),q=fbm(S,32,433,3),R=rng(77)
+  for(let i=0;i<h.length;i++){h[i]=n[i]*2.4+q[i]*1.3;c[i]=.5+(n[i]-.5)*.5+(q[i]-.5)*.35}
+  for(let k=0;k<2300;k++){
+   let x=R()*S,y=R()*S,r=2.2+Math.pow(R(),3)*9,a=R()*PI,e=.6+R()*.4,t=(R()-.5)*.42+.04,b=h[(y|0)*S+(x|0)]
+   for(let j=-ceil(r);j<=r;j++)for(let i=-ceil(r);i<=r;i++){
+    let u=(i*cos(a)+j*sin(a))/r,v=(j*cos(a)-i*sin(a))/r/e,w=1-u*u-v*v;if(w<=0)continue
+    let o=((y+j+S|0)%S)*S+((x+i+S|0)%S),z=b-.25+Math.sqrt(w)*r*.34;if(z>h[o]){h[o]=z;c[o]=.5+t+w*.06}else c[o]-=.03
+   }
+  }
+  for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+   let o=y*S+x,dx=h[y*S+(x+1)%S]-h[y*S+(x+S-1)%S],dy=h[((y+1)%S)*S+x]-h[((y+S-1)%S)*S+x],l=1/Math.sqrt(dx*dx+dy*dy+1.4)
+   d[o*4]=(-dx*l*.5+.5)*255;d[o*4+1]=(-dy*l*.5+.5)*255;d[o*4+2]=clamp(h[o]/6,0,1)*255;d[o*4+3]=clamp(c[o],0,1)*255
+  }
+  let t=new T.DataTexture(d,S,S);t.wrapS=t.wrapT=T.RepeatWrapping;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true;return t
+ }
+ const gravel=gravelMap()
+
+ // ---------- Небо ----------
+ function skyMaterial(){
+  return new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{uTime:share.time,uNoise:{value:noise}},
+   vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+   fragmentShader:`varying vec3 v;uniform float uTime;uniform sampler2D uNoise;
+   vec4 nz(vec2 p){p=p*256.-.5;vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return texture2D(uNoise,(i+f+.5)/256.,-1.);}
+   float dens(vec2 p){return nz(p*.5).r*.52+nz(p*1.3+.3).g*.26+nz(p*1.9+.1).b*.13+nz(p*6.3).b*.06+nz(p*17.).b*.03;}
+   void main(){vec3 d=normalize(v),S=${V(sunDir)};float h=max(d.y,0.),sd=max(dot(d,S),0.);
+    // Низкая сплошная облачность: рваное брюхо туч, редкий бледный просвет там, где солнце
+    vec2 uv=d.xz/(d.y+.20)*.085+vec2(uTime*.0011,uTime*.0003);
+    float a=dens(uv),b=dens(uv+S.xz*.03),big=nz(uv*.21+.4).a;
+    float t=smoothstep(.36,.66,a*.75+big*.28),edge=clamp((a-b)*4.5+.45,0.,1.);
+    vec3 c=mix(vec3(.330,.350,.365),vec3(.060,.068,.082),t);c*=.70+.60*edge;c*=mix(.92,.44,smoothstep(.05,.75,h));
+    c+=vec3(.62,.50,.34)*pow(sd,7.)*(1.-t*.85)*.55+vec3(.9,.78,.58)*pow(sd,60.)*(1.-t)*.6;
+    vec3 fogc=mix(${V(haze)},${V(fogSun)},pow(sd,5.)*.45);
+    c=mix(fogc,c,smoothstep(-.01,.20,d.y));
+    gl_FragColor=vec4(c,1.);
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+   }`})
+ }
+ function environment(renderer){
+  let g=new T.PMREMGenerator(renderer),s=new T.Scene(),mat=skyMaterial()
+  s.add(new T.Mesh(new T.SphereGeometry(50,32,20),mat))
+  let earth=new T.Mesh(new T.CircleGeometry(49,32).rotateX(-PI/2),new T.MeshBasicMaterial({color:0x2e2a22}));earth.position.y=-2;s.add(earth)
+  let tm=renderer.toneMapping;renderer.toneMapping=T.NoToneMapping
+  let rt=g.fromScene(s,.02);renderer.toneMapping=tm;g.dispose();mat.dispose()
+  return rt.texture
+ }
+
+ // ---------- Частицы: один вызов отрисовки ----------
+ function puffTexture(){
+  const S=128,d=new Uint8Array(S*S*4),n=fbm(S,4,301,5)
+  for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+   let u=x/S*2-1,v=y/S*2-1,r=hypot(u,v),i=y*S+x
+   let a=clamp((1-r)*1.7+(n[i]-.5)*1.5-.12,0,1)*clamp((1-r)*5,0,1)
+   // Язык пламени: внизу широкий и плотный, кверху сужается, изгибается и рвётся
+   let h=y/S,bend=(n[(y>>1)*S+17]-.5)*1.1*h,w=.62*Math.sqrt(min(1,h/.16))*Math.pow(1-h,.75)*(1+.25*h),f=clamp((w-abs(u+bend))*(3.4-h*1.2)-(n[i]-.36)*h*2.1,0,1)*clamp((1-abs(u))*7,0,1)*clamp((1-h)*9,0,1)
+   d[i*4]=clamp(.55+(n[i]-.5)*.9-v*.22,0,1)*255;d[i*4+1]=Math.pow(clamp(1-r,0,1),2.2)*255;d[i*4+2]=f*255;d[i*4+3]=a*255
+  }
+  let t=new T.DataTexture(d,S,S);t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t
+ }
+ const MAX=700
+ class Puffs{
+  constructor(){
+   let q=new T.PlaneGeometry(1,1),g=new T.InstancedBufferGeometry();g.index=q.index;g.attributes.position=q.attributes.position;g.attributes.uv=q.attributes.uv
+   this.a=new T.InstancedBufferAttribute(new Float32Array(MAX*4),4);this.b=new T.InstancedBufferAttribute(new Float32Array(MAX*4),4);this.c=new T.InstancedBufferAttribute(new Float32Array(MAX*4),4)
+   g.setAttribute('iPos',this.a);g.setAttribute('iCol',this.b);g.setAttribute('iVar',this.c)
+   this.mesh=new T.Mesh(g,new T.ShaderMaterial({transparent:true,depthWrite:false,fog:true,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
+    uniforms:T.UniformsUtils.merge([T.UniformsLib.fog,{map:{value:null}}]),
+    // iPos: место и размер; iCol: цвет и непрозрачность; iVar: поворот, свечение, вытянутость, форма (0 клуб, 1 мягкая точка, 2 язык пламени)
+    vertexShader:`attribute vec4 iPos,iCol,iVar;varying vec4 vC,vV;varying vec2 vU;
+     #include <fog_pars_vertex>
+     void main(){vU=uv;vC=iCol;vV=iVar;vec4 mvPosition=viewMatrix*vec4(iPos.xyz,1.);
+     vec2 p=position.xy*vec2(1.,iVar.z);float s=sin(iVar.x),c=cos(iVar.x);
+     mvPosition.xy+=mat2(c,s,-s,c)*p*iPos.w;gl_Position=projectionMatrix*mvPosition;
+     #include <fog_vertex>
+     }`,
+    fragmentShader:`uniform sampler2D map;uniform float uT;varying vec4 vC,vV;varying vec2 vU;
+     #include <common>
+     #include <fog_pars_fragment>
+     void main(){bool fire=vV.w>1.5;vec2 q=vU;if(fire)q.x+=(sin(q.y*6.-uT*11.+vV.x*40.)*.08+sin(q.y*13.-uT*17.+vV.x*70.)*.035)*q.y;vec4 t=texture2D(map,q);float a=(fire?t.b:mix(t.a,t.g,vV.w))*vC.a;
+     vec3 c=vC.rgb*(fire?mix(vec3(1.2,1.1,1.),vec3(.8,.46,.24),vU.y):vec3(mix(.45+t.r*1.05,1.,vV.w)));
+     gl_FragColor=vec4(c,1.);
+     #include <fog_fragment>
+     // Дым умножаем на непрозрачность в самом конце, иначе в лёгком режиме его слои складываются в белое пятно.
+     // Огонь, наоборот, до тонмаппинга: тогда середина белая, а края рыжие
+     gl_FragColor.rgb*=mix(1.,a,vV.y);
+     #include <tonemapping_fragment>
+     #include <colorspace_fragment>
+     // У пустого края карточки свет должен дойти до нуля, иначе у яркого огня видны прямые углы
+     gl_FragColor=vec4(gl_FragColor.rgb*mix(a,max(smoothstep(0.,.14,a),vV.y*20.-19.),vV.y),a*(1.-vV.y));
+     }`}))
+   this.mesh.material.uniforms.map.value=puffTexture();this.mesh.material.uniforms.uT=share.time;this.mesh.frustumCulled=false;this.mesh.renderOrder=5;this.list=[]
+  }
+  begin(){this.n=0}
+  add(x,y,z,size,r,g,b,a,rot=0,glow=0,stretch=1,dot=0){
+   if(a<=.004||this.n>=MAX)return
+   let o=this.list[this.n]??=new Float32Array(13);this.n++
+   o[0]=x;o[1]=y;o[2]=z;o[3]=size;o[4]=r;o[5]=g;o[6]=b;o[7]=a;o[8]=rot;o[9]=glow;o[10]=stretch;o[11]=dot
+  }
+  end(cam){
+   let p=cam.position,l=this.list.slice(0,this.n)
+   for(let o of l)o[12]=sq(o[0]-p.x)+sq(o[1]-p.y)+sq(o[2]-p.z)
+   l.sort((a,b)=>b[12]-a[12])
+   l.forEach((o,i)=>{for(let k=0;k<4;k++){this.a.array[i*4+k]=o[k];this.b.array[i*4+k]=o[4+k];this.c.array[i*4+k]=o[8+k]}})
+   for(let k of [this.a,this.b,this.c])k.needsUpdate=true
+   this.mesh.geometry.instanceCount=l.length;this.mesh.visible=l.length>0
+  }
+ }
+
+ // ---------- Постобработка: bloom, тонмаппинг, цвет ----------
+ // Одна и та же мрачная цветокоррекция: в высоком качестве в конце кадра, в лёгком сразу в материалах
+ const grade=`vec3 gfxGrade(vec3 c){c/=.6;
+  const mat3 A=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777),B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);
+  c=A*c;c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);c=clamp(B*c,0.,1.);
+  float l=dot(c,vec3(.2126,.7152,.0722));
+  // Мир выцветший, но огонь остаётся живым
+  c=mix(vec3(l),c,mix(.66,1.18,smoothstep(.22,.55,c.r-c.b)));
+  c*=mix(vec3(.90,.99,1.10),vec3(1.03,1.0,.94),smoothstep(.04,.60,l));
+  return mix(c,c*c*(3.-2.*c),.34);}`
+ {let k='tonemapping_pars_fragment',o='vec3 CustomToneMapping( vec3 color ) { return color; }';if(!T.ShaderChunk[k].includes(o))throw Error('нет CustomToneMapping')
+  T.ShaderChunk[k]=T.ShaderChunk[k].replace(o,grade+'\nvec3 CustomToneMapping(vec3 c){return gfxGrade(c*toneMappingExposure);}')}
+ const exposure=1.22
+ class Post{
+  constructor(renderer){
+   this.r=renderer;this.cam=new T.OrthographicCamera(-1,1,1,-1,0,1);this.scene=new T.Scene()
+   this.quad=new T.Mesh(new T.PlaneGeometry(2,2));this.quad.frustumCulled=false;this.scene.add(this.quad)
+   let vs='varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}'
+   let mk=(fs,un)=>new T.ShaderMaterial({vertexShader:vs,fragmentShader:'varying vec2 u;\n'+fs,uniforms:un,depthTest:false,depthWrite:false,toneMapped:false})
+   this.down=mk(`uniform sampler2D t;uniform vec2 px;uniform float first;
+    vec3 g(vec2 o){vec3 c=min(texture2D(t,u+o*px).rgb,vec3(30.));if(first>.5){float l=max(c.r,max(c.g,c.b));c*=smoothstep(1.0,2.6,l);}return c;}
+    void main(){gl_FragColor=vec4((g(vec2(0.))*4.+g(vec2(1.))+g(vec2(-1.))+g(vec2(1.,-1.))+g(vec2(-1.,1.)))/8.,1.);}`,{t:{value:null},px:{value:new T.Vector2()},first:{value:0}})
+   this.up=mk(`uniform sampler2D t,b;uniform vec2 px;
+    vec3 g(vec2 o){return texture2D(t,u+o*px).rgb;}
+    void main(){vec3 c=g(vec2(1.))+g(vec2(-1.))+g(vec2(1.,-1.))+g(vec2(-1.,1.))+2.*(g(vec2(1.4,0.))+g(vec2(-1.4,0.))+g(vec2(0.,1.4))+g(vec2(0.,-1.4)));
+    gl_FragColor=vec4(texture2D(b,u).rgb+c/12.,1.);}`,{t:{value:null},b:{value:null},px:{value:new T.Vector2()}})
+   this.out=mk(`${grade}
+    uniform sampler2D t,b;uniform vec2 px;uniform float hurt,time;
+    void main(){vec3 c=texture2D(t,u).rgb;
+    vec3 n=texture2D(t,u+vec2(px.x,0.)).rgb+texture2D(t,u-vec2(px.x,0.)).rgb+texture2D(t,u+vec2(0.,px.y)).rgb+texture2D(t,u-vec2(0.,px.y)).rgb;
+    c=max(c+(c-n*.25)*.22,0.);
+    c+=texture2D(b,u).rgb*.16;c=gfxGrade(c*${exposure.toFixed(3)});float l=dot(c,vec3(.2126,.7152,.0722));
+    vec2 q=u-.5;float v=dot(q,q);c*=1.-v*.72;
+    c=mix(c,vec3(.42,.02,.0),hurt*smoothstep(.12,.55,v));
+    c=mix(c*12.92,1.055*pow(max(c,vec3(.0001)),vec3(1./2.4))-.055,step(.0031308,c));
+    float d=fract(sin(dot(gl_FragCoord.xy+time,vec2(12.9898,78.233)))*43758.5453);
+    gl_FragColor=vec4(c+(d-.5)*(.030-.018*l),1.);}`,{t:{value:null},b:{value:null},px:{value:new T.Vector2()},hurt:{value:0},time:{value:0}})
+   this.size=new T.Vector2();this.levels=[];this.samples=4
+  }
+  resize(){
+   let s=this.r.getDrawingBufferSize(new T.Vector2())
+   if(s.equals(this.size)&&this.main.samples===this.samples)return
+   this.size.copy(s);this.main?.dispose();this.levels.forEach(l=>{l.a.dispose();l.b.dispose()});this.levels=[]
+   let o={type:T.HalfFloatType,depthBuffer:false}
+   this.main=new T.WebGLRenderTarget(s.x,s.y,{type:T.HalfFloatType,samples:this.samples})
+   for(let i=1;i<=5;i++){let w=max(2,s.x>>i),h=max(2,s.y>>i);this.levels.push({a:new T.WebGLRenderTarget(w,h,o),b:new T.WebGLRenderTarget(w,h,o)})}
+  }
+  // Заранее собирает три шейдера постобработки
+  warm(){
+   this.resize();let r=this.r
+   for(let [m,to] of [[this.down,this.levels[0].a],[this.up,this.levels[0].b],[this.out,null]]){this.quad.material=m;r.setRenderTarget(to);r.compile(this.scene,this.cam)}
+  }
+  pass(mat,to){this.quad.material=mat;this.r.setRenderTarget(to);this.r.render(this.scene,this.cam)}
+  render(scene,camera,hurt,time){
+   this.resize();let r=this.r
+   r.setRenderTarget(this.main);r.render(scene,camera)
+   let shadow=r.shadowMap.autoUpdate;r.shadowMap.autoUpdate=false
+   let src=this.main
+   this.levels.forEach((l,i)=>{let u=this.down.uniforms;u.t.value=src.texture;u.px.value.set(1/src.width,1/src.height);u.first.value=i?0:1;this.pass(this.down,l.a);src=l.a})
+   for(let i=this.levels.length-2;i>=0;i--){let u=this.up.uniforms;u.t.value=src.texture;u.b.value=this.levels[i].a.texture;u.px.value.set(1/src.width,1/src.height);this.pass(this.up,this.levels[i].b);src=this.levels[i].b}
+   let u=this.out.uniforms;u.t.value=this.main.texture;u.b.value=src.texture;u.px.value.set(1/this.size.x,1/this.size.y);u.hurt.value=hurt;u.time.value=time%10
+   this.pass(this.out,null);r.shadowMap.autoUpdate=shadow
+  }
+ }
+
+ // ---------- Сборка геометрии ----------
+ // Набор деталей сливается в одну геометрию с цветом и типом поверхности в вершинах.
+ class Kit{
+  constructor(){this.parts=[];this.count=0}
+  add(geo,color,surf,x=0,y=0,z=0,sx=1,sy=1,sz=1,rx=0,ry=0,rz=0,order='XYZ'){
+   let m=new T.Matrix4().compose(new T.Vector3(x,y,z),new T.Quaternion().setFromEuler(new T.Euler(rx,ry,rz,order)),new T.Vector3(sx,sy,sz))
+   this.parts.push({g:geo.index?(geo.userData.flat??=geo.toNonIndexed()):geo,m,c:new T.Color(color),s:surf});return this
+  }
+  build(color=true){
+   let n=0;for(let p of this.parts)n+=p.g.attributes.position.count
+   let P=new Float32Array(n*3),M=new Float32Array(n*3),C=new Float32Array(n*3),S=new Float32Array(n),U=new Float32Array(n*2),o=0,v=new T.Vector3(),nm=new T.Matrix3()
+   for(let {g,m,c,s} of this.parts){
+    let a=g.attributes.position,b=g.attributes.normal,uv=g.attributes.uv;nm.getNormalMatrix(m)
+    for(let i=0;i<a.count;i++,o++){
+     v.fromBufferAttribute(a,i).applyMatrix4(m).toArray(P,o*3);v.fromBufferAttribute(b,i).applyMatrix3(nm).normalize().toArray(M,o*3)
+     C[o*3]=c.r;C[o*3+1]=c.g;C[o*3+2]=c.b;S[o]=s;if(uv){U[o*2]=uv.getX(i);U[o*2+1]=uv.getY(i)}
+    }
+   }
+   let g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('normal',new T.BufferAttribute(M,3));g.setAttribute('aSurf',new T.BufferAttribute(S,1));g.setAttribute('uv',new T.BufferAttribute(U,2))
+   if(color)g.setAttribute('color',new T.BufferAttribute(C,3))
+   return g
+  }
+ }
+ // Боковой профиль [z,y], вытянутый по X на ширину w; taper сужает верх
+ function profile(points,w,bevel=.05,taper=0,y0=0,y1=1){
+  let s=new T.Shape();points.forEach(([z,y],i)=>i?s.lineTo(z,y):s.moveTo(z,y))
+  let g=new T.ExtrudeGeometry(s,{depth:w-bevel*2,bevelEnabled:bevel>0,bevelSize:bevel,bevelThickness:bevel,bevelOffset:-bevel,bevelSegments:1})
+  g.translate(0,0,-(w-bevel*2)/2).rotateY(-PI/2)
+  if(taper){let p=g.attributes.position;for(let i=0;i<p.count;i++)p.setX(i,p.getX(i)*(1-taper*clamp((p.getY(i)-y0)/(y1-y0),0,1)));g.computeVertexNormals()}
+  return g
+ }
+ // Кольца контура на разных высотах: башни, баки, тенты. levels: [y, масштаб x, масштаб z, сдвиг z]
+ function loft(outline,levels,smooth=true){
+  let n=outline.length,P=[],I=[]
+  for(let [y,sx,sz,dz=0] of levels)for(let [x,z] of outline)P.push(x*sx,y,z*sz+dz)
+  for(let l=0;l<levels.length-1;l++)for(let i=0;i<n;i++){let a=l*n+i,b=l*n+(i+1)%n;I.push(a,a+n,b,b,a+n,b+n)}
+  let top=levels[levels.length-1],c=P.length/3;P.push(0,top[0],top[3]||0)
+  for(let i=0;i<n;i++)I.push((levels.length-1)*n+i,c,(levels.length-1)*n+(i+1)%n)
+  let g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setIndex(I)
+  if(!smooth)g=g.toNonIndexed()
+  g.computeVertexNormals();let nn=g.attributes.normal,flip=0
+  for(let i=0;i<nn.count;i++)flip+=nn.getX(i)*g.attributes.position.getX(i)+nn.getZ(i)*g.attributes.position.getZ(i)
+  if(flip<0){
+   if(g.index){let a=g.index.array;for(let i=0;i<a.length;i+=3)[a[i],a[i+1]]=[a[i+1],a[i]]}
+   else{let a=g.attributes.position.array;for(let i=0;i<a.length;i+=9)for(let k=0;k<3;k++)[a[i+k],a[i+3+k]]=[a[i+3+k],a[i+k]]}
+   g.computeVertexNormals()
+  }
+  return g
+ }
+ function rounded(points,r,seg=4){
+  let out=[],n=points.length
+  points.forEach((p,i)=>{
+   let a=points[(i+n-1)%n],b=points[(i+1)%n],la=hypot(a[0]-p[0],a[1]-p[1]),lb=hypot(b[0]-p[0],b[1]-p[1]),k=min(r,la*.48,lb*.48)
+   let s=[p[0]+(a[0]-p[0])*k/la,p[1]+(a[1]-p[1])*k/la],e=[p[0]+(b[0]-p[0])*k/lb,p[1]+(b[1]-p[1])*k/lb]
+   for(let j=0;j<=seg;j++){let t=j/seg;out.push([0,1].map(q=>mix(mix(s[q],p[q],t),mix(p[q],e[q],t),t)))}
+  })
+  return out
+ }
+ return {sunDir,share,surf,noise,gravel,surfaceMaterial,leafMaterial,skyMaterial,environment,Puffs,Post,Kit,profile,loft,rounded,exposure,haze,fogColor:haze.getHex(),glsl:V}
+})()

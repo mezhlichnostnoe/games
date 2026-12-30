@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><!--site--><script src="../account.js?v=a383fc75bb" data-game="{&quot;id&quot;:&quot;rubezh&quot;,&quot;title&quot;:&quot;Рубеж&quot;,&quot;saves&quot;:[&quot;rubezh.v2&quot;],&quot;hidden&quot;:true}"></script><!--/site--><meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiI+PHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iNiIgZmlsbD0iIzEwMWMyMCIvPjxwYXRoIGZpbGw9IiNmZmMyNjgiIGQ9Ik05IDhoNUw4IDI0SDN6bTcgMGg1bC02IDE2aC01em03IDBoNWwtNiAxNmgtNXoiLz48L3N2Zz4=">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Рубеж — Танковая королевская битва</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#11191c;color:#f5f3e8;font:16px 'Segoe UI',Arial,sans-serif;overflow:hidden;user-select:none}
+canvas,#overlay{position:fixed;inset:0}#hud{pointer-events:none;z-index:1}#overlay{z-index:2;display:flex;align-items:center;justify-content:center;background:#09131892}
+#overlay[hidden]{display:none}
+#overlay.front{justify-content:start;background:linear-gradient(90deg,#071416f5 0%,#081416d9 25%,#0b171b5e 51%,transparent 85%),linear-gradient(0deg,#0b1517b8,transparent 30%)}
+main{width:min(90vw,900px);max-height:98vh;overflow:auto;text-align:center;padding:34px;background:#0f1b1df2;border-top:3px solid #edac50;box-shadow:0 18px 60px #0004}
+.front main{text-align:left;width:min(92vw,580px);padding:20px 0 20px clamp(32px,6vw,110px);background:none;border:none;box-shadow:none}
+h1,h2,h3,p{margin:0}h1{font:900 clamp(70px,9.3vw,146px)/1.13 'Arial Black',Arial;letter-spacing:-.038em;margin:.14em 0 .04em -.035em}
+h2{font:bold clamp(23px,3.6vw,48px)/1.16 Arial;letter-spacing:-.04em;margin:12px 0 20px}
+h3,.eyebrow,button,aside{font:bold 13px Arial;letter-spacing:.11em;text-transform:uppercase}
+h3{letter-spacing:.16em;font-size:clamp(12px,1.2vw,17px)}
+.eyebrow{color:#ffc268;display:flex;gap:11px;align-items:center;justify-content:center}
+.front .eyebrow{justify-content:start}.insignia{display:inline-block;transform:skew(-22deg);background:#ffc268;width:7px;height:16px;box-shadow:10px 0 #ffc268,20px 0 #ffc268;margin:0 21px 0 4px}
+p{color:#d6dedb;line-height:1.55;margin:16px auto;font-size:clamp(14px,1.05vw,19px)}
+.front p{margin:24px 0;max-width:390px;text-wrap:balance}
+button{display:inline-block;border:1px solid transparent;background:#ffbd5a;color:#152226;padding:17px 24px;cursor:pointer;font-size:14px;margin:6px;transition:.16s}
+button:hover,button:focus-visible{background:#ffda95;color:#101c1d;transform:translateY(-2px)}
+.front button{margin:0 7px 9px 0;padding:16px 18px;font-size:13px}.alt{background:#101d20bd;border-color:#84918980;color:#f1f0e9}
+aside{margin-top:22px;color:#bac8c6;letter-spacing:.05em;font-size:11px;line-height:1.6}
+.cards{display:flex;gap:12px;justify-content:center}.cards button{flex:1;text-align:left;min-height:162px;margin:0;letter-spacing:0;text-transform:none;font-size:19px}
+.cards span{display:block;font-size:12px;margin-bottom:20px;letter-spacing:.08em}.cards small{display:block;font:14px/1.42 'Segoe UI',Arial;margin-top:10px}
+.stats{display:flex;justify-content:center;gap:6%;margin:20px 0}.stats b{display:block;font:bold 28px Arial;color:#ffc268}.stats span{font-size:13px}
+.keys{display:grid;grid-template-columns:1fr 1fr;gap:7px 30px;text-align:left;margin:16px 0;font-size:14px}.keys div{padding:6px;border-bottom:1px solid #ffffff23}
+.keys strong{display:inline-block;width:34%;color:#ffc268}
+@media(max-height:580px){.front p{margin:13px 0}aside{margin-top:13px}main{padding:16px}.front main{padding-top:10px}.keys{gap:2px 12px}}
+.report{display:flex;gap:20px;text-align:left;margin-bottom:14px;justify-content:center}
+#route{position:static;width:min(40vw,46vh,385px);height:min(40vw,46vh,385px);border:1px solid #566561}
+.log{display:flex;flex-direction:column;width:46%;height:min(40vw,46vh,385px);font-size:14px}
+.log p{font-size:13px;margin:8px 0 0}.numbers{font-weight:bold;padding-bottom:10px}
+.entries{overflow:auto;flex:1;background:#14262a}
+.entries div{padding:7px;cursor:default}.entries b{display:inline-block;width:46px}
+.entries div:hover{background:#ffffff18}
+#rotate{display:none}#game,#pads{touch-action:none}
+#pads{position:fixed;inset:0;pointer-events:none;z-index:2}
+#pads button{position:absolute;pointer-events:auto;touch-action:none;font:700 12px Arial;min-width:56px;height:43px;padding:5px 9px;background:#0d2226ce;color:#fff;border:1px solid #ddedec80;margin:0;letter-spacing:0;text-transform:none;border-radius:9px;transform:none}
+#pads .tfire{bottom:25px;right:22px;border-radius:100%;width:89px;height:89px;background:#ffbe58;color:#1d201f;font-size:17px}
+#pads .active{color:#ffbd5a;border-color:#ffbd5a}
+.tpause{top:10px;right:9px}.tmap{top:10px;right:76px}
+.tlock{bottom:122px;right:22px}.tzoom{bottom:122px;right:88px}
+.tkit{bottom:17px;right:128px}.tsmoke{bottom:67px;right:128px}
+.tshell{bottom:6px;left:calc(50% - 67px)}.theight{bottom:6px;left:calc(50% - 3px)}
+.tcenter{left:17px;bottom:161px}.cycle{bottom:26px;right:85px}.fast{bottom:26px;right:18px}
+.closemap{right:16px;top:16px}.clearmap{right:16px;bottom:16px}
+.touch button{touch-action:manipulation}
+.touch main{max-height:94vh;overscroll-behavior:contain;touch-action:pan-y}
+@media(orientation:portrait){.touch #rotate{display:grid;place-content:center;position:fixed;inset:0;z-index:9;background:#0b181b;color:#ffcb76;text-align:center}}
+@media(max-height:460px){
+ .front h1{font-size:51px}.front main{padding:5px 24px}.front p{margin:10px 0;font-size:13px}
+ .front aside{margin-top:5px}.front button,button{padding:11px;font-size:12px}
+ h2{margin:7px 0 12px}.cards button{min-height:120px;font-size:15px}.cards span{margin-bottom:8px}.cards small,p{font-size:12px}
+ main{padding:10px}#pads .tshell,#pads .theight{height:32px}
+}
+.levels{margin:8px 0 20px;display:flex;gap:1px;max-width:390px}
+.front .levels button{margin:0;padding:9px 15px;font:bold 13px 'Segoe UI',Arial;letter-spacing:0;text-transform:none;color:#d8e1e0;background:#13252ab8;border-bottom:2px solid #91b2b544}
+.front .levels button[aria-pressed=true]{color:#ffcc79;border-bottom:2px solid #ffbc5d;background:#23312f}
+@media(max-height:460px){.levels{margin:5px 0 10px}.front .levels button{padding:5px 12px}}
+@media(max-height:700px){
+ .help h2{font-size:26px;margin:6px 0 10px}
+ .help .keys{margin:5px auto;gap:0 18px;font-size:13px}
+ .help .keys div{padding:4px 6px}
+ .help p{font-size:13px;line-height:1.35;margin:6px auto}
+ .help button{padding:10px 19px}
+}
+@media(max-width:850px){.front main{padding-left:28px}.front h1{font-size:62px}}
+@media(max-height:480px){
+ .front h1{font-size:49px}.front aside{font-size:10px}.keys strong{width:40%}
+ .help .keys{font-size:12px}.help .keys div{padding:3px}.help p{font-size:12px}
+}
+#loot{position:fixed;left:1.2vw;top:45%;transform:translateY(-50%);z-index:4;background:#101b1ef2;border:1px solid #899b9466;width:clamp(210px,24vw,286px);padding:8px;color:#eff1e8;font:600 14px Arial;touch-action:none}
+#loot header,#loot footer{padding:3px 4px 6px}
+#loot b,#loot em{float:right;color:#ffca76}
+#loot em{font:700 10px Arial;margin-top:3px}
+#loot div{background:#ffbd5a;height:3px;transform-origin:left}
+#loot button{display:block;margin:4px 0 0;width:100%;color:white;border:1px solid #87938a55;background:#203033;padding:8px;text-transform:none;text-align:left;letter-spacing:0;font-size:14px;transform:none}
+#loot button:first-of-type,#loot button:hover{background:#40382b;border-color:#f7bd5c}
+#loot strong{float:left;font-size:16px;color:#ffcd79;padding:3px 10px 6px 0}
+#loot small,#loot footer{display:block;font:12px Arial;color:#d0dad9;margin-top:3px}
+#pads[data-page=map] .tpause{right:106px}
+@media(max-height:580px){#loot{font-size:12px;padding:4px;width:215px;top:46%}#loot button{font-size:13px;padding:4px}#loot small{font-size:11px}#loot footer{padding:2px}}
+.touch #loot{top:74px;transform:none;width:min(28vw,210px);padding:4px}
+.touch #loot button{min-height:40px}
+#loot small.brief{display:none}.touch #loot small{display:none}.touch #loot small.brief{display:block;margin:1px 0 0 18px;font-size:11px}.touch #loot strong{padding:3px 6px 4px 0}.touch #loot button{padding:4px;font-size:12px}.touch #loot em{font-size:9px}
+.touch:has(#loot:not([hidden])) .tcenter{display:none}
+@media(max-height:385px){.touch #loot{top:69px}.touch #loot small.brief{display:none}.touch #loot button{margin:1px 0 0;min-height:35px}.touch #loot header{padding:1px}}
+button.garage{font:600 14px 'Segoe UI',Arial;text-transform:none;letter-spacing:.02em;margin:6px 0 0;padding:7px 0;border:0;border-bottom:1px solid #ffc36e77;background:transparent;color:#ffc36e}
+button.garage:hover{color:white;border-color:white}
+main.crew{max-width:min(60vw,540px);padding-right:10px}
+.crew .levels{margin-bottom:9px}
+.specs,.experience,.earned{font-size:14px;color:#d7dedb}
+.earned{margin:10px 0 20px}.earned b{color:#ffc36e}
+.paints{display:flex;gap:5px;margin:20px 0;max-width:399px}
+.paints button{padding:5px 4px 9px;text-transform:none;letter-spacing:0;background:#162328e0;color:#e4e6e3;flex:1;margin:0}
+.paints small{display:block;margin-top:4px;color:#bfcecd;font-weight:400;font-size:11px}
+.paints i{display:block;height:32px;margin:0 0 7px}
+.paints button[aria-pressed=true]{border-color:#ffc36e;color:#ffc36e}
+.experience>div{height:4px;background:#71807d77;max-width:399px;margin:8px 0 0}
+.experience i{display:block;height:100%;background:#ffc36e}
+@media(max-height:520px){
+  .front main.crew{max-width:55vw;padding:8px 0 6px 19px}
+  .paints{margin:10px 0}.paints i{height:15px}
+  .paints button{font-size:12px;padding:4px 2px 6px}
+  .crew p{margin:8px 0;font-size:12px;line-height:1.35}
+  .specs,.experience{font-size:12px}
+  .front button.garage{padding:4px 0;margin:0;font-size:12px}
+  .front aside{font-size:11px}
+}
+.lesson{margin:8px auto 12px;max-width:655px;color:#b7d5d9}
+.entries div.picked{background:#ffc36e26}
+@media(max-height:500px){.stats{margin:10px auto}.end h2{font-size:30px;margin:8px}.end p{margin:6px auto}.end button{padding:10px 12px}.end .earned{margin:8px 0}.stats b{font-size:20px}.stats{gap:4%}}
+@media(max-width:735px){
+  .touch #loot{width:32vw}
+  .front button{letter-spacing:.06em}
+  main.crew{max-width:65vw}
+  .crew .levels button{padding:6px 9px}
+  .stats span{font-size:11px}
+}
+@media(max-width:640px){
+  .front h1{font-size:44px}
+  .front main{padding:8px 16px}
+  .front p{font-size:12px;max-width:55vw;line-height:1.3;margin:6px 0}
+  .front aside{margin-top:3px;line-height:1.3}
+}
+@media(max-width:745px){.touch #loot header{font-size:11px}.touch #loot em{font-size:8px}.touch #loot strong{padding:1px 5px 4px 0}}
+@media(max-height:480px){.review .numbers{font-size:12px}.review .entries{font-size:12px}.review .log p{font-size:11px;line-height:1.3}}
+</style>
+</head>
+<body>
+<section id="loot" hidden aria-label="Выбор детали"></section><canvas id="hud"></canvas><div id="pads" hidden></div><div id="rotate">Поверните устройство горизонтально</div>
+<div id="overlay"><main><h2>Рубеж</h2><p>Загрузка карты… Нужен браузер с поддержкой WebGL.</p></main></div>
+<script src="three.min.js?v=5537c72775"></script>
+<script src="world.js?v=5537c72775"></script>
+<script src="sim.js?v=5537c72775"></script>
+<script src="combat.js?v=5537c72775"></script>
+<script src="bots.js?v=5537c72775"></script>
+<script src="gfx.js?v=5537c72775"></script>
+<script src="art.js?v=5537c72775"></script>
+<script src="landscape.js?v=5537c72775"></script>
+<script src="models.js?v=5537c72775"></script>
+<script src="scene.js?v=5537c72775"></script>
+<script src="hud.js?v=5537c72775"></script>
+<script src="audio.js?v=5537c72775"></script>
+<script src="planner.js?v=5537c72775"></script>
+<script src="review.js?v=5537c72775"></script>
+<script src="touch.js?v=5537c72775"></script>
+<script src="crew.js?v=5537c72775"></script>
+<script src="game.js?v=5537c72775"></script>
+</body></html>

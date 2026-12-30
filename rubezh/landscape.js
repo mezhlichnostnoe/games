@@ -1,0 +1,497 @@
+'use strict'
+// Декор собирается пакетами. Танки и снаряды останавливает только геометрия world.blocks.
+const PLASTER=SURF.plaster,PLANK=SURF.planks,SHINGLE=SURF.shingle,SHEET=SURF.sheet,BARK=SURF.bark,BRICK=SURF.brick
+const GLASS=.9
+// ---------- Детали из Blender (art/tank.py → art.js) ----------
+// art.js хранит модели сжатыми (art/pack.cjs). Распаковка сразу, без ожидания: работает и из file://
+function inflate(s,size){
+ let out=new Uint8Array(size),o=0,p=0,hold=0,have=0
+ const bits=n=>{while(have<n){hold|=s[p++]<<have;have+=8}let v=hold&(1<<n)-1;hold>>>=n;have-=n;return v}
+ // Таблица на 15 бит: символ и длина кода одним обращением
+ const table=len=>{
+  let max=0;for(let l of len)if(l>max)max=l
+  let t=new Uint16Array(1<<max),code=0
+  for(let l=1;l<=max;l++){for(let i=0;i<len.length;i++)if(len[i]===l){let r=0;for(let k=0;k<l;k++)r|=(code>>k&1)<<l-1-k;for(;r<1<<max;r+=1<<l)t[r]=i<<4|l;code++}code<<=1}
+  return {t,max}
+ }
+ const sym=h=>{while(have<h.max&&p<s.length){hold|=s[p++]<<have;have+=8}let e=h.t[hold&(1<<h.max)-1],l=e&15;hold>>>=l;have-=l;return e>>4}
+ const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],LX=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0]
+ const DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577]
+ for(let last=0;!last;){
+  last=bits(1);let type=bits(2)
+  if(!type){p-=have>>3;hold=have=0;let n=s[p]|s[p+1]<<8;p+=4;out.set(s.subarray(p,p+n),o);o+=n;p+=n;continue}
+  let L,D
+  if(type===1){let a=new Uint8Array(288).fill(8);a.fill(9,144,256);a.fill(7,256,280);L=table(a);D=table(new Uint8Array(30).fill(5))}
+  else{
+   let nl=bits(5)+257,nd=bits(5)+1,nc=bits(4)+4,c=new Uint8Array(19),a=new Uint8Array(nl+nd);for(let i=0;i<nc;i++)c[[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15][i]]=bits(3)
+   let h=table(c);for(let i=0;i<nl+nd;){let v=sym(h);if(v<16)a[i++]=v;else{let q=v===16?a[i-1]:0,n=v===16?3+bits(2):v===17?3+bits(3):11+bits(7);while(n--)a[i++]=q}}
+   L=table(a.subarray(0,nl));D=table(a.subarray(nl))
+  }
+  for(let v;(v=sym(L))!==256;){
+   if(v<256){out[o++]=v;continue}
+   let n=LB[v-257]+bits(LX[v-257]),d=sym(D),b=DB[d]+bits(d<4?0:(d>>1)-1);for(;n--;o++)out[o]=out[o-b]
+  }
+ }
+ return out
+}
+function unpackArt(){
+ let t=atob(ART_DATA),s=new Uint8Array(t.length);for(let i=0;i<t.length;i++)s[i]=t.charCodeAt(i)
+ let total=0,parts=Object.values(ART_INDEX).flatMap(m=>Object.values(m.parts));for(let q of parts)total+=q.v*16+q.i*4
+ let u=inflate(s,total),raw=new Uint8Array(ART_SIZE),w=new DataView(raw.buffer),a=0
+ for(let {v,i,at,wide} of parts){
+  for(let c=0;c<16;c++)for(let j=0,l=0,b=at+c;j<v;j++,b+=16)raw[b]=l=l+u[a++]&255
+  let e=at+v*16;for(let j=0,l=0;j<i;j++){let d=u[a+j]|u[a+i+j]<<8|u[a+2*i+j]<<16|u[a+3*i+j]<<24;l+=d>>>1^-(d&1);wide?w.setUint32(e+j*4,l,true):w.setUint16(e+j*2,l,true)}
+  a+=i*4
+ }
+ return raw
+}
+const Art=(()=>{
+ let raw=null,cache={}
+ const bytes=()=>raw||(raw=unpackArt())
+ // Несколько частей одной модели сливаются в одну геометрию и делятся между всеми машинами
+ function geo(model,names){
+  let M=ART_INDEX[model],list=names.filter(n=>M.parts[n]),key=model+':'+list.join()
+  if(cache[key])return cache[key]
+  let B=bytes().buffer,n=0,m=0;for(let k of list){n+=M.parts[k].v;m+=M.parts[k].i}
+  let P=new Float32Array(n*3),N=new Int8Array(n*4),C=new Uint8Array(n*4),D=new Uint8Array(n*4),I=n>65535?new Uint32Array(m):new Uint16Array(m),o=0,q=0
+  for(let k of list){
+   let {v,i,at,wide,scale}=M.parts[k],s16=new Int16Array(B,at,v*8),u=new Uint8Array(B,at,v*16),ib=wide?new Uint32Array(B,at+v*16,i):new Uint16Array(B,at+v*16,i)
+   for(let j=0;j<v;j++){
+    let a=(o+j)*4,b=j*16;for(let z=0;z<3;z++){P[(o+j)*3+z]=s16[j*8+z]/scale;N[a+z]=u[b+8+z];C[a+z]=u[b+12+z]}
+    C[a+3]=255;D[a]=u[b+6];D[a+1]=u[b+7];D[a+2]=u[b+11];D[a+3]=max(2,u[b+15])
+   }
+   for(let j=0;j<i;j++)I[q+j]=ib[j]+o;o+=v;q+=i
+  }
+  let g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('normal',new T.BufferAttribute(N,4,true));g.setAttribute('color',new T.BufferAttribute(C,4,true));g.setAttribute('aData',new T.BufferAttribute(D,4));g.setIndex(new T.BufferAttribute(I,1))
+  if(list[0].startsWith('leaf')){ // листва: в цвете лежат координаты текстуры, в прозрачности затенение
+   let U=new Float32Array(n*2),S=new Uint8Array(n);for(let j=0;j<n;j++){U[j*2]=C[j*4]/255;U[j*2+1]=C[j*4+1]/255;S[j]=D[j*4+3]}
+   g.deleteAttribute('color');g.deleteAttribute('aData');g.setAttribute('uv',new T.BufferAttribute(U,2));g.setAttribute('aShade',new T.BufferAttribute(S,1,true))
+  }
+  g.userData.shared=true;return cache[key]=g
+ }
+ // Склейка готовых частей в одну геометрию: [[геометрия, матрица], …]. Вдали это один вызов отрисовки вместо семи
+ function join(list){
+  let n=0,m=0,o=0,q=0;for(let [g] of list){n+=g.attributes.position.count;m+=g.index.count}
+  let P=new Float32Array(n*3),N=new Int8Array(n*4),C=new Uint8Array(n*4),D=new Uint8Array(n*4),I=n>65535?new Uint32Array(m):new Uint16Array(m)
+  for(let [g,M] of list){
+   let a=g.attributes,k=a.position.count,p=a.position.array,r=a.normal.array,e=M.elements,ib=g.index.array
+   for(let j=0;j<k;j++){
+    let x=p[j*3],y=p[j*3+1],z=p[j*3+2],u=r[j*4],v=r[j*4+1],w=r[j*4+2],A=e[0]*u+e[4]*v+e[8]*w,B=e[1]*u+e[5]*v+e[9]*w,F=e[2]*u+e[6]*v+e[10]*w,s=127/(hypot(A,B,F)||1),i=o+j
+    for(let c=0;c<3;c++)P[i*3+c]=e[c]*x+e[4+c]*y+e[8+c]*z+e[12+c]
+    N[i*4]=A*s;N[i*4+1]=B*s;N[i*4+2]=F*s
+   }
+   C.set(a.color.array,o*4);D.set(a.aData.array,o*4);for(let j=0;j<ib.length;j++)I[q+j]=ib[j]+o;o+=k;q+=ib.length
+  }
+  let g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('normal',new T.BufferAttribute(N,4,true));g.setAttribute('color',new T.BufferAttribute(C,4,true));g.setAttribute('aData',new T.BufferAttribute(D,4));g.setIndex(new T.BufferAttribute(I,1));return g
+ }
+ return {geo,join,meta:m=>ART_INDEX[m].meta}
+})()
+// ---------- Рощи и дома: рядом подробная модель, дальше упрощённая, у горизонта самая простая, за спиной ничего ----------
+let flocks=[]
+class Flock{
+ // near/far/last: списки [часть модели, материал]; extra: имена дополнительных цветов на экземпляр
+ // range: докуда подробно, limit: дальше этой границы мелочь не рисуется. Без last у горизонта остаётся far
+ constructor(model,near,far,range,extra=[],limit=1e4,last=null){Object.assign(this,{model,near,far,last,range,extra,limit,items:[],dirty:true});flocks.push(this)}
+ add(x,z,r,mat,color,ex){let i={x,z,r,mat,cur:mat,color:new T.Color(color),ex,hidden:false,flock:this};this.items.push(i);return i}
+ build(scene){
+  let n=max(1,this.items.length);this.levels=[this.near,this.far,...this.last?[this.last]:[]].map((parts,far)=>{
+   let M=new T.InstancedBufferAttribute(new Float32Array(n*16),16),C=new T.InstancedBufferAttribute(new Float32Array(n*3),3),E=this.extra.map(()=>new T.InstancedBufferAttribute(new Float32Array(n*4),4))
+   for(let a of [M,C,...E])a.setUsage(T.DynamicDrawUsage)
+   let ms=parts.map(([name,mat])=>{
+    let g=Art.geo(this.model,name);if(E.length){let q=new T.BufferGeometry();q.index=g.index;Object.assign(q.attributes,g.attributes);E.forEach((e,k)=>q.setAttribute(this.extra[k],e));g=q}
+    let m=new T.InstancedMesh(g,mat,1);m.instanceMatrix=M;m.instanceColor=C;m.count=0;m.frustumCulled=false;m.castShadow=!far;m.receiveShadow=true;scene.add(m);return m
+   })
+   return {M,C,E,ms,n:0}
+  })
+ }
+ update(px,pz,fx,fz,near,mid,far){
+  let L=this.levels,n2=near*near,m2=L[2]?mid*mid:1e12,f2=min(far,this.limit*(quality?1:.62))**2;for(let l of L)l.n=0
+  for(let i of this.items){
+   if(i.hidden)continue
+   let dx=i.x-px,dz=i.z-pz,d=dx*dx+dz*dz;if(d>f2)continue
+   if(d>4900){let t=dx*fx+dz*fz;if(t<0||abs(dx*fz-dz*fx)>t*1.2+i.r+8)continue}
+   let l=L[d<n2?0:d<m2?1:2],k=l.n++;i.cur.toArray(l.M.array,k*16);i.color.toArray(l.C.array,k*3)
+   if(i.ex)for(let e=0;e<i.ex.length;e++)l.E[e].array.set(i.ex[e],k*4)
+  }
+  for(let l of L){for(let m of l.ms){m.count=l.n;m.visible=l.n>0}for(let q of [l.M,l.C,...l.E]){q.clearUpdateRanges();q.addUpdateRange(0,max(1,l.n)*q.itemSize);q.needsUpdate=true}}
+  this.dirty=false
+ }
+}
+let flockView=[1e9,0,0,0]
+function updateFlocks(cam,yaw,zoom){
+ let p=cam.position,v=flockView,moved=abs(p.x-v[0])+abs(p.z-v[1])>1.5||abs(wrap(yaw-v[2]))>.03||zoom!==v[3]
+ if(!moved&&!flocks.some(f=>f.dirty))return
+ // Мельница и флаги меняются каждый кадр: пересчитываем только их, остальное ждёт, пока сдвинется камера
+ if(moved)flockView=[p.x,p.z,yaw,zoom]
+ for(let f of flocks)if(moved||f.dirty)f.update(p.x,p.z,sin(yaw),-cos(yaw),quality?f.range*(zoom?2.1:1)*[.45,.7,1][tier-1]:0,(quality?[130,170,220][tier-1]:90)*(zoom?2.1:1),quality?720:340)
+}
+const shapes={box:new T.BoxGeometry()}
+const artMat=Gfx.surfaceMaterial({art:true}),leafy=Gfx.leafMaterial(0),needles=Gfx.leafMaterial(1)
+const tmp=new T.Object3D(),paint=new T.Color()
+let bushes
+function bush(c,x,y,z,w,h,ry){tmp.position.set(x,y,z);tmp.scale.set(w,h,w);tmp.rotation.set(0,ry,0);tmp.updateMatrix();bushes.add(x,z,2,tmp.matrix.clone(),c)}
+// Восемь культур; карта в интерфейсе берёт те же цвета.
+const crops=[0x8a7a55,0x686346,0x53503a,0x776a4c,0x5a553f,0x877756,0x4c4035,0x625c45,0x56523c]
+const cropTall=[1.55,.55,.9,.35,1.1,1.65,.18,1,.95]
+function fieldColor(x,z){return crops[abs(floor((x+700)/84)*79+floor((z+700)/114)*7)%9]}
+const landGLSL=(()=>{
+ let c=new T.Color(),v=h=>{c.set(h);return Gfx.glsl(c)}
+ return `uniform sampler2D uNoise;
+ vec3 cropC(int i){vec3 a[9]=vec3[9](${crops.map(v).join()});return a[i];}
+ float cropH(int i){float a[9]=float[9](${cropTall.map(n=>n.toFixed(2)).join()});return a[i];}
+ int cropId(vec2 p){return abs(int(floor((p.x+700.)/84.))*79+int(floor((p.y+700.)/114.))*7)%9;}
+ float hubD(vec2 p){return min(min(length(p),min(length(p-vec2(0.,348.)),length(p+vec2(0.,348.)))),min(length(p-vec2(348.,0.)),length(p+vec2(348.,0.))));}
+ // Воронки: у каждой клетки 34 м своя (вектор от центра и радиус), примерно в 60% клеток
+ vec3 crater(vec2 p){vec2 c=floor(p/34.),h=fract(sin(vec2(dot(c,vec2(127.1,311.7)),dot(c,vec2(269.5,183.3))))*43758.5453);return vec3(p-(c+.22+.56*h)*34.,step(.40,fract(h.y*9.3))*(1.6+2.6*fract(h.x*7.7)));}
+ float roadD(vec2 p){vec2 a=abs(p),b=min(a,abs(a-348.));return min(b.x,b.y);}
+ `
+})()
+function groundMaterial(){
+ let m=new T.MeshStandardMaterial({roughness:1,envMapIntensity:.5})
+ m.onBeforeCompile=s=>{
+  s.uniforms.uNoise={value:Gfx.noise};s.uniforms.uGravel={value:Gfx.gravel};s.uniforms.uGlint=Gfx.share.glint
+  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vG;').replace('#include <begin_vertex>','#include <begin_vertex>\nvG=(modelMatrix*vec4(position,1.)).xyz;')
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vG;float gRough,gH,gWet;\n'+landGLSL+'uniform sampler2D uGravel;uniform float uGlint;vec4 gG;float gK;vec2 gCr=vec2(0.);\n')
+  .replace('#include <color_fragment>',`
+   vec2 p=vG.xz;float far=length(vViewPosition);
+   vec4 n1=texture2D(uNoise,p*.0063),n2=texture2D(uNoise,p*.047),n3=texture2D(uNoise,p*.31),n4=texture2D(uNoise,p*1.13);
+   float near=smoothstep(95.,12.,far);
+   vec2 pj=p+(n2.rg-.5)*7.;int id=cropId(pj);vec3 c=cropC(id);
+   // Межа между полями
+   vec2 cell=abs(fract(vec2((pj.x+700.)/84.,(pj.y+700.)/114.))-.5)*vec2(84.,114.);
+   float edge=max(smoothstep(40.2,41.6,cell.x),smoothstep(55.2,56.6,cell.y));
+   float rows=sin((id%2==0?p.x:p.y)*(id==6?5.2:3.1)+n2.r*1.5);
+   float rowK=(id==6?.38:id==0||id==5||id==3?.2:.07)*smoothstep(170.,30.,far);
+   c*=1.+rows*rowK*(1.-edge);
+   vec3 meadow=mix(vec3(.060,.060,.035),vec3(.135,.118,.066),n1.r*.65+n2.g*.45);
+   c=mix(c,meadow,edge*.8);
+   float hub=hubD(p);c=mix(c,meadow*.92,smoothstep(150.,104.,hub+(n1.g-.5)*46.));
+   c*=.66+.38*n1.g+.34*n2.b;c*=mix(1.,.55+.9*n3.r,.3+.5*near);
+   float bare=smoothstep(.54,.72,n2.r*.7+n3.g*.35);
+   c=mix(c,vec3(.092,.071,.052)*(.6+.8*n3.r),bare*.8);
+   gH=n3.r*.8+rows*rowK*.8;gRough=.98;
+   gG=mix(texture2D(uGravel,p*.36),texture2D(uGravel,mat2(.8,.6,-.6,.8)*p*.13+.37),.42);gK=.45;c*=.62+.76*gG.a;
+   // Дорога: полотно, две пары колей, травяная грива, рваная обочина
+   float d=roadD(p),e=d+(n2.r-.5)*3.2+(n3.g-.5)*1.5;
+   vec2 q=abs(p),b=min(q,abs(q-348.));bool vert=b.x<b.y;
+   vec3 dirt=mix(vec3(.080,.061,.045),vec3(.165,.130,.098),n2.g*.6+n3.r*.5)*(.45+1.1*gG.a);
+   float along=vert?p.y:p.x,wob=(texture2D(uNoise,vec2(along*.011,.37)).r-.5)*1.1,o=(vert?b.x:b.y);
+   float rut=exp(-pow((abs(o-.1*wob)-1.85+wob*.35)*2.3,2.))+.55*exp(-pow((o-3.35+wob)*2.6,2.));
+   rut*=.55+.8*n2.b;
+   dirt*=1.-.42*rut;
+   float mane=exp(-pow(o*1.7,2.))*smoothstep(.38,.6,n2.r)*smoothstep(8.,20.,max(b.x,b.y));
+   dirt=mix(dirt,meadow,mane*.75);
+   float road=1.-smoothstep(4.3,5.9,e),verge=(1.-smoothstep(5.,10.,e))*(1.-road);
+   c=mix(c,dirt*.95,verge*(.35+.4*n3.r));c=mix(c,dirt,road);
+   gH=mix(gH,gG.b*.5+n3.r*.5-rut*1.1,road);gK=mix(gK,1.,max(road,verge*.7));
+   // Утоптанная площадь на перекрёстках деревень
+   float yard=1.-smoothstep(13.,21.,hub+(n2.r-.5)*12.);c=mix(c,dirt*1.03,yard*.9);
+   // Воронка: внутри вода, вокруг выброс земли лучами
+   vec3 cw=crater(p);vec2 cp=cw.xy;float cy=step(.1,cw.z),cd=length(cp)*(1.+(n3.g-.5)*.35)/max(cw.z,.1),ray=.5+.5*sin(atan(cp.y,cp.x)*13.+n2.r*9.);
+   float hole=cy*(1.-smoothstep(.55,1.05,cd)),ring=cy*smoothstep(.75,1.05,cd)*(1.-smoothstep(1.2,1.9+1.3*ray,cd));
+   c=mix(c,vec3(.040,.033,.028)*(.6+gG.a),hole*.92);c=mix(c,vec3(.062,.050,.040)*(.5+gG.a),min(ring*.95*(.55+n3.r),1.));
+   gCr=normalize(cp+vec2(.001))*cy*(smoothstep(.25,.75,cd)*(1.-smoothstep(.85,1.05,cd))*-1.05+smoothstep(1.,1.15,cd)*(1.-smoothstep(1.2,1.9,cd))*.55);
+   float wet=max(road*smoothstep(.52,.66,n2.b*.62+rut*.34+n1.r*.12),max(cy*(1.-smoothstep(.36,.46,cd)),(1.-road)*.9*smoothstep(.735,.775,n2.b*.7+n1.g*.3)));
+   gRough=mix(.80,.62,road);c*=1.-.45*wet;gRough=mix(gRough,.07,wet*smoothstep(.3,.7,max(rut,max(hole,1.-road))));gWet=wet;gK*=1.-wet;
+   diffuseColor.rgb*=c;`)
+  .replace('#include <roughnessmap_fragment>','float roughnessFactor=gRough;')
+  // Без теней низкое солнце бликовало в лужах и на мокрой дороге сквозь дома: яркость прямого блика ограничена, отражение неба остаётся
+  .replace('#include <lights_fragment_begin>','#include <lights_fragment_begin>\nreflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(uGlint));')
+  .replace('#include <normal_fragment_maps>',`{vec2 gn=(gG.xy*2.-1.)*gK*.95*smoothstep(90.,10.,length(vViewPosition))+gCr*(1.-gWet);normal=normalize(normal+(viewMatrix*vec4(gn.x,0.,gn.y,0.)).xyz);}`)
+ }
+ return m
+}
+const landMat=groundMaterial()
+const heightTex=(()=>{let t=new T.DataTexture(heights,N,N,T.RedFormat,T.FloatType);t.needsUpdate=true;return t})()
+// Рельеф у всех карт один, поэтому земля строится однажды и переживает бой
+const TILES=4
+let land=null
+function terrain(scene){
+ if(land){scene.add(...land);return}
+ land=[]
+ let geometry=new T.PlaneGeometry(1440,1440,N-1,N-1).rotateX(-PI/2),p=geometry.attributes.position
+ for(let i=0;i<p.count;i++)p.setY(i,heights[i])
+ geometry.computeVertexNormals()
+ // Земля одним куском рисовалась вся, даже за спиной. Плитки делят одни и те же вершины, видеокарта получает только те, что в кадре
+ for(let j=0;j<TILES;j++)for(let i=0;i<TILES;i++){
+  let n=(N-1)/TILES,I=[],g=new T.BufferGeometry();Object.assign(g.attributes,geometry.attributes)
+  for(let b=j*n;b<j*n+n;b++)for(let a=i*n;a<i*n+n;a++){let k=b*N+a;I.push(k,k+N,k+1,k+N,k+N+1,k+1)}
+  let lo=1e9,hi=-1e9;for(let k of I){lo=min(lo,heights[k]);hi=max(hi,heights[k])}
+  g.setIndex(I);let s=1440/TILES;g.boundingSphere=new T.Sphere(new T.Vector3((i+.5)*s-720,(lo+hi)/2,(j+.5)*s-720),hypot(s*.708,(hi-lo)/2))
+  let m=new T.Mesh(g,landMat);m.receiveShadow=true;land.push(m)
+ }
+ // Продолжение полей за краем карты и пологие холмы на горизонте
+ let g=new T.PlaneGeometry(2520,2520,84,84).rotateX(-PI/2),q=g.attributes.position,idx=[]
+ for(let i=0;i<q.count;i++){
+  let x=q.getX(i),z=q.getZ(i),o=max(abs(x),abs(z))-720
+  let k=clamp(o/210,0,1),hill=24+20*sin(x/143+1)*cos(z/171)+13*sin((x+z)/88)
+  q.setY(i,o<=1?ground(x,z)-.06:mix(ground(x,z),hill,k*k*(3-2*k)))
+ }
+ let a=g.index.array
+ for(let i=0;i<a.length;i+=3){
+  let cx=(q.getX(a[i])+q.getX(a[i+1])+q.getX(a[i+2]))/3,cz=(q.getZ(a[i])+q.getZ(a[i+1])+q.getZ(a[i+2]))/3
+  if(max(abs(cx),abs(cz))>720)idx.push(a[i],a[i+1],a[i+2])
+ }
+ g.setIndex(idx);g.computeVertexNormals();land.push(new T.Mesh(g,landMat));scene.add(...land)
+}
+// ---------- Дома ----------
+const walls=[[0x9a9385,PLASTER],[0x63503e,PLANK],[0x5b6460,PLANK],[0x8a7a68,PLASTER],[0x694638,BRICK],[0x7d7b72,PLASTER]]
+const roofs=[[0x573a31,SHINGLE],[0x4a5051,SHEET+.4],[0x4c3f38,SHINGLE],[0x525250,SHINGLE]]
+const trims=[0x9d978a,0x4b5a64,0x8f897c,0x545f50]
+const tone=([hex,s])=>{let c=new T.Color(hex);return [c.r,c.g,c.b,s]}
+let mills=[],socks=[]
+// Здания из Blender (art/building.py). Стены, крыша и отделка красятся отдельно для каждого экземпляра
+function structures(w){
+ let R=rng(991),set={},paintable=['iWall','iRoof','iTrim'];mills=[];socks=[]
+ let kind=(m,range=85,part='m',extra=paintable)=>set[m+part]??=new Flock(m,[[[part],artMat]],[[[part+'~'],artMat]],range,extra,1e4,[[[part+'~~'],artMat]])
+ let put=(f,b,yaw,sy,ex,dy=0,dz=0)=>{tmp.position.set(b.x,b.y+dy,b.z+dz);tmp.rotation.set(0,yaw,0);tmp.scale.set(1,sy,1);tmp.updateMatrix();return f.add(b.x,b.z,16,tmp.matrix.clone(),0xffffff,ex)}
+ for(let b of w.blocks){
+  let {x,z,w:wid,l,h,color}=b,none=[[1,1,1,0],[1,1,1,0],[1,1,1,0]]
+  // Дверью к ближайшей поперечной дороге
+  let near=[-348,0,348].reduce((p,q)=>abs(q-z)<abs(p-z)?q:p),yaw=near>z?0:PI
+  if(b.kind==='home'){
+   let pick=floor(R()*walls.length),q=[tone(walls[pick]),tone(roofs[color]),tone([trims[floor(R()*4)],PLANK])]
+   let ruined=R()<.42;put(kind(h>=8?(ruined?'ruin8':'home8'):ruined?'ruin5':R()<.55?'home5a':'home5b'),b,yaw,1,q)
+  }else if(b.kind==='barn')put(kind('barn'),b,yaw,1,[tone([[0x553a30,PLANK],[0x5c5346,PLANK],[0x4d4238,PLANK]][floor(R()*3)]),tone([[0x474d4d,SHEET+.3],[0x573b31,SHEET+.2],[0x545552,SHEET+.3]][floor(R()*3)]),tone([0x8b8374,PLANK])])
+  else if(b.kind==='hangar'){put(kind('hangar'),b,yaw,1,none);let k=yaw?-1:1,px=x-k*(wid-1),pz=z+k*(l-1);tmp.position.set(px,b.y+16.2,pz);tmp.rotation.set(0,0,0);tmp.scale.set(1,1,1);tmp.updateMatrix();socks.push((yardSet.sock??=new Flock('yard',[[['sock'],artMat]],[[['sock~'],artMat]],110)).add(px,pz,4,tmp.matrix.clone(),0xffffff))}
+  else if(b.kind==='windmill'){put(kind('windmill',140),b,0,h/18,none);mills.push(put(kind('windmill',140,'sail'),b,0,1,none,16.3*h/18,7))}
+  else if(b.kind==='tower')put(kind('tower',120),b,0,h/22,none)
+  else if(b.kind==='silo')put(kind('silo',120),b,0,h/15,none)
+  else if(b.kind==='rocks'){
+   let stone=(v,px,py,pz,sx,sy,sz,ry,c)=>{let f=set['r'+v]??=new Flock('rock',[[['rock'+v],artMat]],[[['rock'+v+'~'],artMat]],60,[],1e4,[[['rock'+v+'~~'],artMat]]);tmp.position.set(px,py,pz);tmp.scale.set(sx,sy,sz);tmp.rotation.set(0,ry,0);tmp.updateMatrix();f.add(px,pz,10,tmp.matrix.clone(),c)}
+   let y=b.y,v=floor(R()*3),c=[0x8d8f90,0x86837a,0x7f8386][floor(R()*3)]
+   stone(v,x,y+h*.22,z,wid*2.35,h*1.65,l*2.35,floor(R()*2)*PI,c);stone((v+1)%3,x+wid*.62,y+h*.10,z-l*.55,wid*1.2,h*1.0,l*1.2,R()*6,c);stone((v+2)%3,x-wid*.66,y+h*.06,z+l*.55,wid*1.0,h*.8,l*1.0,R()*6,c)
+   for(let i=0;i<5;i++){let a=R()*TAU,px=x+cos(a)*(wid+1.4),pz=z+sin(a)*(l+1.4),s=.7+R()*1.1;stone(i%3,px,ground(px,pz)+s*.1,pz,s,s*.8,s,R()*6,c)}
+   for(let i=0;i<4;i++){let a=R()*TAU,px=x+cos(a)*(wid+1),pz=z+sin(a)*(l+1);bush(0x767a5e,px,ground(px,pz)-.1,pz,2.6,1.8,a)}
+  }
+ }
+}
+// ---------- Дворы и поле (art/yard.py). Танк всё это сминает, на бой оно не влияет ----------
+// Вид: [подробно до, рисуем до, размер, смятие]. Смятие 0 валит набок, больше нуля плющит на эту долю высоты
+const PROPS={fence0:[66,430,1.2,0],fence1:[66,430,1.2,0],rail0:[56,330,1.2,0],rail1:[56,330,1.2,0],pole0:[80,900,1,0],pole1:[80,900,1.4,0],well:[46,420,1.3,.60],
+ hay:[60,560,2.4,.74],bale:[55,480,1.4,.66],logs:[42,300,1.6,.62],bench:[36,200,.9,.80],bed:[36,180,.8,.60],cart:[44,340,2.2,.72],bags:[48,340,1.8,.55],wire:[44,280,1.6,.86],crates:[38,260,1.3,.70],stump:[60,420,2.2,.60]}
+let yardSet
+// line: направление секции забора, тогда она падает поперёк себя. flat: лежит с начала боя. up: стоит отвесно
+function prop(w,kind,x,z,yaw,{tone=0xffffff,lean=0,flat=false,up=false,line}={}){
+ let [near,limit,,crush]=PROPS[kind],f=yardSet[kind]??=new Flock('yard',[[[kind],artMat]],[[[kind+'~'],artMat]],near,[],limit),c=cos(yaw)*1.5,n=sin(yaw)*1.5,h=ground(x,z)
+ // Кладём по склону: ось X модели смотрит на (cos,-sin), ось Z на (sin,cos)
+ let rx=up||line!==undefined?0:Math.atan2(ground(x-n,z-c)-ground(x+n,z+c),3),rz=up?0:Math.atan2(ground(x+c,z-n)-ground(x-c,z+n),3)
+ tmp.position.set(x,h-.05,z);tmp.scale.set(1,1,1);tmp.rotation.set(rx+lean,yaw,rz,'YXZ');tmp.updateMatrix();tmp.rotation.order='XYZ'
+ let o={x,z,kind,crush,line,down:0,yaw:0,pieces:[]};o.items=[f.add(x,z,3,tmp.matrix.clone(),tone)]
+ if(flat){o.down=1;o.angle=-yaw+(wobble(x+z)>0?PI:0);tilt(o,h,.2,1.5)}
+ else{w.decor.push(o);w.decorCells[bucket(z)*BN+bucket(x)].push(o)}
+ return o
+}
+function yards(w){
+ let R=rng(417),near=(x,z)=>w.decorCells[bucket(z)*BN+bucket(x)]
+ let clear=(x,z,r=1.2)=>roadDist(x,z)>7.2&&!obstruct(w,x,z,r)&&!w.sites.some(p=>d2(p,{x,z})<sq(p.r+2)||p.park&&d2(p.park,{x,z})<60)&&!w.plantCells[bucket(z)*BN+bucket(x)].some(t=>d2(t,{x,z})<3)
+ // Ставит предмет, если место свободно и рядом не стоит другой
+ let put=(kind,x,z,yaw,r)=>{let q=PROPS[kind][2];return clear(x,z,r??q)&&!near(x,z).some(o=>d2(o,{x,z})<sq((q+PROPS[o.kind][2])*.8))&&prop(w,kind,x,z,yaw)}
+ let any=(...a)=>a[floor(R()*a.length)],spin=()=>R()*TAU,flip=()=>R()<.5?-1:1
+ for(let b of w.blocks){
+  if(b.kind!=='home'&&b.kind!=='barn')continue
+  // harm: насколько двор разбит. От него зависят дыры в заборе и военный хлам
+  let {x,z,w:bw,l}=b,barn=b.kind==='barn',kind=R()<(barn?.75:.3)?'rail':'fence',harm=R(),tone=any(0xffffff,0xd9d3c8,0xc6cbc2,0xe2d6c4),ex=bw+6.5+R()*3,ez=l+6.5+R()*3,gate=floor(R()*4)
+  let side=(x0,z0,x1,z1,k)=>{
+   let n=floor(hypot(x1-x0,z1-z0)/3),ry=-atan2(z1-z0,x1-x0)
+   for(let i=0;i<n;i++){
+    let t=(i+.5)/n,px=mix(x0,x1,t),pz=mix(z0,z1,t),lost=R()<.10+.30*harm,flat=lost&&R()<.5
+    if(k===gate&&abs(i-n/2)<1.6||lost&&!flat||!clear(px,pz,1.6))continue
+    prop(w,kind+(R()<.12+.5*harm?1:0),px,pz,ry,{line:ry,tone,flat,lean:(R()<.22?.7:.12)*(R()-.5)})
+   }
+  }
+  side(x-ex,z-ez,x+ex,z-ez,0);side(x+ex,z-ez,x+ex,z+ez,1);side(x+ex,z+ez,x-ex,z+ez,2);side(x-ex,z+ez,x-ex,z-ez,3)
+  if(harm>.5){let k=flip(),q=flip();if(R()<.6)put('bags',x+k*bw*.5,z+q*(l+2.4),q>0?PI:0);if(R()<.55)put('crates',x-k*bw*.4,z+q*(l+1.9),spin())}
+  if(barn){
+   for(let i=0;i<2;i++)if(R()<.8)put('hay',x+(R()-.5)*1.6*ex,z+(l+3.6)*flip(),spin(),2)
+   if(R()<.65){let k=flip();for(let i=0;i<3;i++)put('bale',x+k*(bw+3.1),z-2.7+i*2.6,(R()-.5)*.25,1.3)}
+   if(R()<.55)put('cart',x+(R()-.5)*bw,z+(l+4.6)*flip(),spin())
+   continue
+  }
+  if(R()<.7){let k=flip(),gz=z+(R()-.5)*l*.8,n=2+floor(R()*2);for(let i=0;i<n;i++)put('bed',x+k*(bw+3.4),gz+(i-(n-1)/2)*1.55,(R()-.5)*.06)}
+  if(R()<.75){let k=flip();put('logs',x+k*(bw+.8),z-l*.35,k*PI/2,.5)}
+  if(R()<.35)put('well',x+(bw*.45+R()*bw*.6)*flip(),z+(l+5.2)*flip(),spin())
+  if(R()<.5)put('bench',x+bw*.55*flip(),z+l+.75,(R()-.5)*.2,.5)
+  if(R()<.22)put('cart',x+(R()-.5)*bw,z+(l+4.6)*flip(),spin())
+ }
+ // Брошенные посты на выездах из деревень: мешки в сторону поля, проволока через обочину
+ for(let v of villages)for(let k=0;k<4;k++){
+  let dx=[1,0,-1,0][k],dz=[0,1,0,-1][k],d=92+R()*24,cx=v.x+dx*d,cz=v.z+dz*d,q=flip(),out=atan2(-dx,-dz)
+  if(max(abs(cx),abs(cz))>690||R()<.2)continue
+  let at=(kind,a,b,yaw)=>put(kind,cx+dx*a-dz*b,cz+dz*a+dx*b,yaw,1.4)
+  at('bags',0,q*9.8,out+(R()-.5)*.3);at('bags',-1.8,q*14.6,out-q*.45);at('crates',-4.4,q*10.6,spin())
+  for(let i=0;i<4;i++){at('wire',5.5+R()*1.6,-q*(9.4+i*3.6),out+(R()-.5)*.35);if(i<3)at('wire',8+R()*1.4,q*(9.6+i*3.6),out+(R()-.5)*.35)}
+  if(R()<.6)at('bags',-.5,-q*10.2,out+(R()-.5)*.4);if(R()<.5)at('cart',-7,-q*11.5,spin())
+ }
+ // Старые линии проволоки в полях, за ними окопанные мешки
+ for(let i=0;i<30;i++){
+  let x=R()*1260-630,z=R()*1260-630,a=spin(),n=4+floor(R()*4),at=(kind,t,b,yaw)=>put(kind,x+cos(a)*t+sin(a)*b,z-sin(a)*t+cos(a)*b,yaw,2)
+  if(roadDist(x,z)<24||villages.some(v=>dist(v,{x,z})<135))continue
+  for(let j=0;j<n;j++)if(R()>.16)at('wire',(j-(n-1)/2)*3.5,(R()-.5)*1.5,a+(R()-.5)*.4)
+  at('bags',(R()-.5)*3,8.5+R()*2,a+(R()-.5)*.3);if(R()<.6)at('bags',6.5,9.5,a-.4);if(R()<.7)at('crates',1+R()*2,12.5,spin());if(R()<.6)at('stump',-7-R()*3,4+R()*5,spin())
+ }
+ return clear
+}
+function landscape(scene,w){
+ terrain(scene)
+ let R=rng(88)
+ flocks=[];flockView=[1e9,0,0,0]
+ let grove=(m,mat)=>new Flock(m,[[['wood'],artMat],[['leaf'],mat]],[[['wood~'],artMat],[['leaf~'],mat]],62)
+ bushes=new Flock('bush',[[['leaf'],leafy]],[[['leaf~'],leafy]],46)
+ let kinds={oak:[grove('oak0',leafy),grove('oak1',leafy)],birch:[grove('birch0',leafy),grove('birch1',leafy)],fir:[grove('fir0',needles),grove('fir1',needles)]}
+ let bare=[0,1,2].map(i=>new Flock('dead'+i,[[['wood'],artMat]],[[['wood~'],artMat]],70))
+ yardSet={};w.decor=[];w.decorCells=Array.from({length:BN*BN},()=>[]);w.falling=[];w.crunch=[]
+ structures(w)
+ let clear=yards(w)
+ for(let tr of w.trees){
+  let {x,z,h}=tr,k=tr.kind<.34?'fir':tr.kind<.52?'birch':'oak',dry=k!=='fir'&&(tr.bare??(tr.id*7)%10<4),f=dry?bare[k==='birch'?2:tr.id%2]:kinds[k][tr.id%2],q=k==='fir'?1.12:1.06
+  tmp.position.set(x,ground(x,z)-.12,z);tmp.rotation.set(0,tr.kind*170,0);tmp.scale.set(h*q,h*q*(.94+(tr.id%7)*.02),h*q);tmp.updateMatrix()
+  let hue={fir:[0x74806f,0x687566,0x7d7f6c,0x6e7b6a,0x777c68,0xffffff],birch:[0x8f8a66,0x808666,0x967f56,0x788060,0x94764c],oak:[0x6f7659,0x787656,0x7e6d4f,0x667057,0x826848]}[k][tr.hue]
+  tr.items=[f.add(x,z,h*.5,tmp.matrix.clone(),dry?0xffffff:hue)]
+ }
+ // Лес за границей поля боя: те же модели, четверть деревьев сухие
+ for(let i=0,R=rng(4853);i<620;i++){
+  let a=R()*TAU,o=(748+R()*R()*260)/max(abs(cos(a)),abs(sin(a))),x=cos(a)*o,z=sin(a)*o,v=R(),t=R(),h=11+R()*8,ry=R()*6
+  if(roadDist(x,z)<12&&max(abs(x),abs(z))<900)continue
+  let e=max(abs(x),abs(z))-720,q=clamp(e/210,0,1),hill=24+20*sin(x/143+1)*cos(z/171)+13*sin((x+z)/88),y=mix(ground(x,z),hill,q*q*(3-2*q)),dry=v>.75
+  tmp.position.set(x,y-.6,z);tmp.rotation.set(0,ry,0);tmp.scale.set(h*1.15,h*1.12,h*1.15);tmp.updateMatrix()
+  ;(dry?bare[i%3]:kinds[v<.5?'fir':'oak'][i%2]).add(x,z,h*.5,tmp.matrix.clone(),dry?0xffffff:v<.5?[0x687566,0x6e7b6a][i%2]:[0x6f7659,0x7e6d4f,0x667057][floor(t*3)])
+ }
+ for(let i=0;i<1950;i++){
+  let x=R()*1400-700,z=R()*1400-700,q=1.5+R()*1.5
+  if(i%18===0){if(crops.indexOf(fieldColor(x,z))!==6&&clear(x,z,3))prop(w,'bale',x,z,R()*3)}
+  else if(i%18===9){if(R()<.6&&clear(x,z,4))prop(w,'stump',x,z,R()*TAU)}
+  else if(i%3&&roadDist(x,z)>10&&!obstruct(w,x,z,3))bush([0x6f7459,0x666f55,0x7a704f][i%3],x,ground(x,z)-.15,z,q*1.25,q*(.8+R()*.4),R()*6)
+ }
+ // Столбы ломаются под танком, как заборы. Провода соседних пролётов при этом ложатся на землю
+ w.poles=[]
+ for(let i=-690,n=0;i<690;i+=42,n++)w.poles.push(Object.assign(prop(w,n%4===2?'pole1':'pole0',7.5,i,0,{up:true}),{rate:1.3,wires:[]}))
+ for(let f of flocks)f.build(scene)
+}
+const treeFall=new T.Matrix4(),treeLocal=new T.Matrix4(),treeAxis=new T.Vector3()
+function tilt(o,h,f,angle){
+ treeAxis.set(-cos(o.angle),0,-sin(o.angle))
+ treeFall.makeTranslation(o.x,h-f*.2,o.z).multiply(treeLocal.makeRotationAxis(treeAxis,angle)).multiply(treeLocal.makeTranslation(-o.x,-h,-o.z))
+ for(let i of o.items){i.cur=new T.Matrix4().multiplyMatrices(treeFall,i.mat);i.flock.dirty=true}
+}
+// Стог, мешки, телега не падают набок, а плющатся и вдавливаются в грязь
+function squash(o,h,f){
+ treeAxis.set(-cos(o.angle),0,-sin(o.angle));let k=f*(2-f)
+ treeFall.makeTranslation(o.x,h-k*.06,o.z).multiply(treeLocal.makeRotationAxis(treeAxis,k*.07)).multiply(treeLocal.makeScale(1+k*.16,1-k*o.crush,1+k*.16)).multiply(treeLocal.makeTranslation(-o.x,-h,-o.z))
+ for(let i of o.items){i.cur=new T.Matrix4().multiplyMatrices(treeFall,i.mat);i.flock.dirty=true}
+}
+function dropWires(o){
+ for(let q of o.wires)if(!q.down){
+  q.down=1;tmp.position.set(q.x,ground(q.x,q.z)+.05,q.z);tmp.rotation.set(Math.atan((ground(q.x,q.z-3.5)-ground(q.x,q.z+3.5))/7),wobble(q.z)*.06,0);tmp.scale.set(WIRE,WIRE,7.05);tmp.updateMatrix()
+  q.mesh.setMatrixAt(q.i,tmp.matrix);q.mesh.instanceMatrix.needsUpdate=true
+ }
+ o.wires=null
+}
+const wobble=n=>sin(n*12.9898)
+function animateNature(s,near=[]){
+ let me=near[0]
+ // Крылья мельниц и ветроуказатели над ангарами. Ветер тот же, что сносит дым
+ let seen=i=>d2(i,me)<270400,T0=visualTime
+ for(let i of mills)if(seen(i)){(i.cur=i.own??=new T.Matrix4()).copy(i.mat).multiply(treeLocal.makeRotationZ(T0*.35+.42));i.flock.dirty=true}
+ for(let i of socks)if(seen(i)){(i.cur=i.own??=new T.Matrix4()).copy(i.mat).multiply(treeLocal.makeRotationY(.42+.13*sin(T0*.8+i.x)+.05*sin(T0*2.3+i.z))).multiply(treeLocal.makeRotationZ(-.05+.05*sin(T0*1.3+i.x)+.02*sin(T0*3.7)));i.flock.dirty=true}
+ for(let tr of s.world.trees){
+  if(!tr.down||tr.settled||!tr.items)continue
+  let f=clamp((s.time-tr.at)*1.35,0,1);tilt(tr,ground(tr.x,tr.z),f,f*f*1.5);tr.settled=f>=1
+ }
+// Заборы и дворовая мелочь ломаются под танком. На бой это не влияет
+ let w=s.world
+ for(let t of near)if(abs(t.v)>.4)for(let j=bucket(t.z-4);j<=bucket(t.z+4);j++)for(let i=bucket(t.x-4);i<=bucket(t.x+4);i++)
+  for(let o of w.decorCells[j*BN+i])if(!o.down&&d2(o,t)<9.6)knock(s,o,t.yaw+(t.v<0?PI:0),me)
+ for(let k=w.falling.length-1;k>=0;k--){
+  let o=w.falling[k],f=clamp((s.time-o.at)*(o.rate||4),0,1),h=ground(o.x,o.z)
+  if(o.crush)squash(o,h,f);else tilt(o,h,f*.4,f*f*1.5)
+  if(f>=1)w.falling.splice(k,1)
+ }
+}
+function knock(s,o,angle,me){
+ // Секция забора падает поперёк себя, с какой бы стороны ни ехал танк
+ if(o.line!==undefined){let a=-o.line;if(cos(angle-a)<0)a+=PI;angle=a+wrap(angle-a)*.2}
+ let w=s.world;Object.assign(o,{down:1,at:s.time,angle});for(let i of o.items)i.hidden=false
+ w.falling.push(o);w.crunch.push(o);if(w.crunch.length>12)w.crunch.shift();if(o.wires)dropWires(o)
+ // Треск слышен рядом, но не чаще раза в 90 мс
+ let d=me?dist(o,me):1e9,now=performance.now();if(d>60||now-(knock.at||0)<90)return
+ knock.at=now;let v=1/(1+d/22),pan=d<5?0:sin(bearing(me,o)-me.gun);if(/hay|bale|bags|bed/.test(o.kind))burst(230,.24,.26*v,pan);else{burst(1700,.07,.17*v,pan);burst(520,.17,.24*v,pan)}
+}
+// Взрыв рядом сносит заборы и прочую мелочь в сторону от себя
+function shatter(s,x,z,r,me){
+ let w=s.world,p={x,z};for(let j=bucket(z-r);j<=bucket(z+r);j++)for(let i=bucket(x-r);i<=bucket(x+r);i++)
+  for(let o of w.decorCells[j*BN+i])if(!o.down&&d2(o,p)<r*r)knock(s,o,bearing(p,o),me)
+}
+// ---------- Трава вокруг камеры, считается на видеокарте ----------
+let grassMesh=null
+const GRASS=56
+function grassField(){
+ let R=rng(61),P=[],C=[],M=[],n=9
+ for(let i=0;i<n;i++){
+  let a=R()*TAU,r=Math.sqrt(R())*.62,x=cos(a)*r,z=sin(a)*r,b=R()*TAU,w=.028+R()*.022,l=(R()-.5)*.5,k=(R()-.5)*.5,h=.6+R()*.5
+  P.push(x-cos(b)*w,0,z-sin(b)*w,x+cos(b)*w,0,z+sin(b)*w,x+l*h,h,z+k*h);C.push(0,0,1);for(let j=0;j<3;j++)M.push(0,1,0)
+ }
+ let g=new T.InstancedBufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(M,3))
+ let count=15000,o=new Float32Array(count*4);for(let i=0;i<o.length;i++)o[i]=R()
+ g.setAttribute('off',new T.InstancedBufferAttribute(o,4));g.instanceCount=count
+ let m=new T.MeshLambertMaterial({side:T.DoubleSide,color:0xffffff})
+ m.userData={cam:{value:new T.Vector2()},press:{value:Array.from({length:6},()=>new T.Vector3(1e5,1e5,0))}}
+ m.onBeforeCompile=s=>{
+  Object.assign(s.uniforms,{uNoise:{value:Gfx.noise},uH:{value:heightTex},uCam:m.userData.cam,uPress:m.userData.press,uTime:Gfx.share.time})
+  s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
+   attribute vec4 off;uniform highp sampler2D uH;uniform vec2 uCam;uniform vec3 uPress[6];uniform float uTime;varying vec3 vGr;
+   ${landGLSL}
+   float gy(vec2 p){vec2 q=clamp((p+720.)/6.,vec2(0.),vec2(239.99));ivec2 i=ivec2(floor(q));vec2 f=fract(q);
+    float a=texelFetch(uH,i,0).r,b=texelFetch(uH,i+ivec2(1,0),0).r,c=texelFetch(uH,i+ivec2(0,1),0).r,d=texelFetch(uH,i+ivec2(1,1),0).r;
+    return f.x+f.y<=1.?a*(1.-f.x-f.y)+b*f.x+c*f.y:d*(f.x+f.y-1.)+b*(1.-f.y)+c*(1.-f.x);}`)
+  .replace('#include <begin_vertex>',`
+   float S=${(GRASS*2).toFixed(1)};vec2 c=mod(off.xy*S-uCam,S)-S*.5+uCam;
+   vec4 n1=texture2D(uNoise,c*.0063),n2=texture2D(uNoise,c*.047);
+   int id=cropId(c+(n2.rg-.5)*7.);float hub=smoothstep(150.,104.,hubD(c)+(n1.g-.5)*46.);
+   float k=mix(cropH(id),.8,hub);float rd=roadD(c)+(n2.r-.5)*3.2;
+   k*=mix(.25,1.,smoothstep(.3,.62,n2.g))*(.65+.7*off.z);
+   k=mix(k,.75,smoothstep(5.4,6.4,rd)*(1.-smoothstep(7.,10.,rd)));k*=smoothstep(4.9,6.3,rd);
+   vec3 cw=crater(c);if(cw.z>.1)k*=smoothstep(1.05,2.1,length(cw.xy)/cw.z);
+   k*=1.-smoothstep(S*.36,S*.5,length(c-uCam));
+   for(int i=0;i<6;i++)k*=mix(.16,1.,smoothstep(2.6,4.,length(c-uPress[i].xy)));
+   if(max(abs(c.x),abs(c.y))>718.)k=0.;
+   float a=off.w*6.283;mat2 rot=mat2(cos(a),-sin(a),sin(a),cos(a));
+   vec3 transformed=vec3(rot*position.xz*(.7+.3*min(k,1.)),position.y*k*.62).xzy;
+   float wv=sin(uTime*1.7+c.x*.16+c.y*.11)*.5+sin(uTime*3.1+c.x*.7)*.18;
+   transformed.xz+=vec2(.11,.07)*wv*position.y*k;
+   transformed+=vec3(c.x,gy(c)-.03,c.y);if(k<.14)transformed=vec3(c.x,-900.,c.y); // выродившиеся травинки мерцали точками
+   vec3 mead=mix(vec3(.060,.060,.035),vec3(.135,.118,.066),n1.r*.65+n2.g*.45);
+   vGr=mix(cropC(id)*1.1,mead*1.12,max(hub,1.-smoothstep(7.,11.,rd)))*(.75+.55*off.z)*mix(.5,1.75,step(.1,position.y));`)
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vGr;').replace('#include <color_fragment>','diffuseColor.rgb*=vGr;')
+  .replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0','1.0'))
+ }
+ let mesh=new T.Mesh(g,m);mesh.frustumCulled=false;mesh.receiveShadow=true
+ return mesh
+}
+function updateGrass(cam,t,near){
+ if(!grassMesh)return
+ let f=new T.Vector3(0,0,-1).applyQuaternion(cam.quaternion),k=GRASS*.62/max(.2,hypot(f.x,f.z)),u=grassMesh.material.userData
+ u.cam.value.set(cam.position.x+f.x*k,cam.position.z+f.z*k)
+ let l=[t,...near.filter(a=>a!==t)];for(let i=0;i<6;i++)l[i]?u.press.value[i].set(l[i].x,l[i].z,0):u.press.value[i].set(1e5,1e5,0)
+}
+// Провода. Вдали толщина не меньше пикселя, но провод бледнеет, иначе он рассыпается на штрихи. Камера висит на их высоте, поэтому вплотную к ней провод исчезает
+const WIRE=.014,wireMat=new T.MeshBasicMaterial({color:0x0d0f11,transparent:true,depthWrite:false})
+wireMat.onBeforeCompile=s=>{
+ s.uniforms.uPx=Gfx.share.px
+ s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uPx;varying vec3 vWire;')
+ .replace('#include <begin_vertex>',`vec3 transformed=position;transformed.xy*=max(1.,length((modelViewMatrix*instanceMatrix*vec4(0.,0.,position.z,1.)).xyz)*uPx/${WIRE});`)
+ .replace('#include <project_vertex>','#include <project_vertex>\nvWire=mvPosition.xyz;')
+ s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nuniform float uPx;varying vec3 vWire;')
+ .replace('#include <color_fragment>','float wd=length(vWire);diffuseColor.a*=smoothstep(1.5,5.,wd)*clamp(.032/(wd*uPx),.22,1.);')
+}
+function addDetail(scene,w){
+ let list=[]
+ for(let z=-690,n=0;z<654;z+=42,n++)for(let k of [-1,1])for(let j=0;j<6;j++){
+  let u=j/6,v=(j+1)/6,y0=ground(7.5,z)+8.25,y1=ground(7.5,z+42)+8.25,a=mix(y0,y1,u)-sin(u*PI)*1.3,b=mix(y0,y1,v)-sin(v*PI)*1.3,o={x:7.5+k,z:z+(j+.5)*7,i:list.length}
+  tmp.position.set(o.x,(a+b)/2,o.z);tmp.rotation.set(Math.atan((a-b)/7),0,0);tmp.scale.set(WIRE,WIRE,hypot(7,a-b));tmp.updateMatrix();o.mat=tmp.matrix.clone();list.push(o)
+  for(let q of [w.poles[n],w.poles[n+1]])q?.wires.push(o)
+ }
+ let m=new T.InstancedMesh(shapes.box,wireMat,list.length);for(let o of list){m.setMatrixAt(o.i,o.mat);o.mesh=m}
+ m.renderOrder=-1;scene.add(m)
+ scene.add(grassMesh??=grassField()) // рельеф у всех карт один, поле травы переживает бой
+}
