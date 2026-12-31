@@ -222,7 +222,7 @@ function sights(s,t,yaw,view,zoom){
  if(p&&abs(wrap(t.gun-yaw))<1.42){
   let [a,b]=p,r=(zoom?21:15)*scale,gap=Math.tan(dispersion(t,zoom))*H/(2*Math.tan(camera.fov*PI/360)),c=t.cd?gold:white
   if(gap>r*.55)for(let q of [-1,1]){path([[a+q*gap,b-4],[a+q*gap,b+4]],'rgba(0,0,0,.6)',3);path([[a+q*gap,b-3],[a+q*gap,b+3]],white,1.3)}
-  circle(a,b,r,'rgba(0,0,0,.50)',4);circle(a,b,r,'rgba(238,229,205,.20)',1.6);circle(a,b,r,c,2.2,false,-PI/2,TAU*max(.002,1-t.cd/t.reload)-PI/2);circle(a,b,3,'rgba(0,0,0,.6)',1,true);circle(a,b,1.9,c,1,true)
+  circle(a,b,r,'rgba(0,0,0,.50)',4);circle(a,b,r,'rgba(238,229,205,.20)',1.6);circle(a,b,r,c,2.2,false,-PI/2,TAU*max(.002,1-t.cd/t.reload)-PI/2);circle(a,b,3,'rgba(0,0,0,.6)',1,true);circle(a,b,1.9,c,1,true);if(touchMode&&t.cd>.05&&s.time>8)textAt(t.cd.toFixed(1),a+r+9,b+5,14,gold,'left',true,true)
   if(t.charge>0){ // сильный выстрел: дуга наливается жаром
    let k=t.charge,hot=k>=1?'#fff0c8':k>.6?'#ffb04a':'#e98a3c',R=r+8*scale,beat=k>=1?1+.10*sin(s.time*26):1;circle(a,b,R*beat,'rgba(0,0,0,.55)',7*scale);circle(a,b,R*beat,hot,4.2*scale,false,-PI/2,-PI/2+TAU*k);tag(k>=1?L.releasePower:L.charging+round(k*100)+'%',a,b+R+27*scale,hot,13)
   }
@@ -339,7 +339,23 @@ function drawHUD(s,t,yaw,view,zoom,map,spectate){
  else if(s.time<8)tag(L.ceasefire+ceil(8-s.time),X,bot-12,gold,14)
  else if(t.cd){Look.bar(X-92,bot-18,184,14,1-t.cd/(t.reload*(t.breech>0?1.65:1)*(1+.45*(t.lastPower||0))),'#c08a3a');textAt(L.reload.trim()+'  '+t.cd.toFixed(1),X,bot-25,13,gold,'center')}
  else tag(frames[t.era].gun+say(' мм   ',' mm   ')+aimZones[t.aimHeight],X,bot-12,mint,14)
+ if(!spectate)honorPlate(s,2*X-19,312,270,58)
  ctx.restore();unit=1;mapView(s,t,yaw,view.contacts,map)
+}
+
+// Жетон за поступок: табличка выезжает справа под картой. Если заслужены сразу два, показываются по очереди. Звон даёт audio.js по тому же расчёту
+const honorHold=3.8,honorLand=.42,honorPic=id=>'h_'+id.slice(5).toLowerCase()
+function honorNow(s){let from=-honorHold;for(const e of s.honors||[]){from=max(e.at,from+honorHold);const k=s.time-from;if(k>=0&&k<honorHold)return {id:e.id,k}}}
+function honorPlate(s,right,y,w,h){
+ const e=honorNow(s);if(!e)return
+ const put=e.k<.26?1-(1-e.k/.26)**3:clamp((honorHold-e.k)/.28,0,1)**2,x=right-w+(1-put)*(w+34),d=h*1.12,X=x+h*.58,Y=y+h/2,hit=e.k-honorLand,fall=clamp(1+hit/.15,0,1),k=1+.8*(1-fall)**2
+ Look.plate(x,y,w,h,.96)
+ if(fall){ctx.save();ctx.translate(X,Y);ctx.scale(k,k);Look.icon(honorPic(e.id),-d/2,-d/2,d,fall);ctx.restore()} // жетон ложится на табличку с размаху
+ if(hit>0&&hit<.45){ // отсвет удара
+  const q=ctx.createRadialGradient(X,Y,0,X,Y,d*.8);q.addColorStop(0,'rgba(255,214,150,.55)');q.addColorStop(.45,'rgba(255,170,80,.18)');q.addColorStop(1,'rgba(255,150,60,0)')
+  ctx.globalCompositeOperation='lighter';ctx.globalAlpha=(1-hit/.45)**2;ctx.fillStyle=q;ctx.fillRect(X-d,Y-d,d*2,d*2);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'
+ }
+ textAt(say('ЖЕТОН','TOKEN'),x+h*1.18,Y-h*.13,h*.21,dim);textAt(L[e.id],x+h*1.18,Y+h*.26,h*.29,gold)
 }
 
 // ---------- Телефон ----------
@@ -358,8 +374,12 @@ function touchHUD(s,t,goal,spectate){
  ctx.drawImage(Look.sprite('gate',128,128,(g,w)=>{let m=w/2,q=g.createRadialGradient(m,m,10,m,m,m);q.addColorStop(0,'rgba(8,9,7,.62)');q.addColorStop(.86,'rgba(8,9,7,.34)');q.addColorStop(.90,'rgba(8,9,7,0)');g.fillStyle=q;g.fillRect(0,0,w,w);g.strokeStyle='rgba(190,184,164,.42)';g.lineWidth=2.4;g.beginPath();g.arc(m,m,57,0,TAU);g.stroke();g.strokeStyle='rgba(0,0,0,.6)';g.lineWidth=1.4;g.beginPath();g.arc(m,m,59,0,TAU);g.stroke();for(let i=0;i<4;i++){g.save();g.translate(m,m);g.rotate(i*PI/2);g.fillStyle='rgba(238,229,205,.50)';g.beginPath();g.moveTo(0,-51);g.lineTo(6,-43);g.lineTo(-6,-43);g.fill();g.restore()}}),cx-64,cy-64,128,128)
  let u=cx+stick.turn*38,v=cy-stick.drive*38;if(!Look.icon('stick',u-31,v-31,62))circle(u,v,22,'#8a7a58',1,true)
  let near=serviceInfo(s,t)
- if(near){let status=near.status===L.brake?L.release:near.status;tag(status||siteHint(t,near.p,s.time),x,y-100,siteColor(near.p),12);if(near.portion>0)Look.bar(x-80,y-90,160,10,near.portion,'#c08a3a',8)}
- let note=s.notices.find(v=>v.end>s.time);if(note)tag(note.msg,x,near?y-129:min(H*.62,y-94),note.kind==='bad'?red:mint,13);if(dist(t,s.zone)>s.zone.r)tag(L.outsideCaps,x,85,red,13)
- tag(s.time<8?L.ceasefire+ceil(8-s.time):t.cd?L.loading+t.cd.toFixed(1):L.ready,x,y-56,t.cd?gold:mint,12)
+ // Строки состояния идут сверху вниз под целью: внизу они ложились на свой танк. Секунды перезарядки стоят у прицела
+ let row=85;const line=(text,c,k=12)=>{tag(text,x,row,c,k);row+=29}
+ if(dist(t,s.zone)>s.zone.r)line(L.outsideCaps,red,13)
+ if(s.time<8)line(L.ceasefire+ceil(8-s.time),gold)
+ if(near){let status=near.status===L.brake?L.release:near.status;line(status||siteHint(t,near.p,s.time),siteColor(near.p));if(near.portion>0)Look.bar(x-80,row-19,160,10,near.portion,'#c08a3a',8)}
+ honorPlate(s,W-7,56,186,42)
+ let note=s.notices.find(v=>v.end>s.time);if(note)tag(note.msg,x,min(H*.62,y-94),note.kind==='bad'?red:mint,13)
  touchLabel('shell',t.useSpecial?L.special+t.special:L.apShort,t.useSpecial);touchLabel('smoke',t.smokeCd?L.smokeLeft+ceil(t.smokeCd)+L.sec:L.smokeLeft+t.smokes);touchLabel('kit',t.repairCd?L.kitLeft+ceil(t.repairCd)+L.sec:L.kitLeft+t.kits);touchLabel('lock',tracked?L.tracking:L.target,softLock);touchLabel('zoom',L.zoom,zoom);touchLabel('height',aimZones[t.aimHeight])
 }

@@ -9,7 +9,7 @@
 /* Железо (--plate, --dark, --i_gun …) приходит из skin.js через look.js. Размеры меню в rem: он растёт вместе с окном */
 :root{--gold:#e9b062;--mint:#a9bd86;--red:#e2654c;--ice:#b3c5cb;--white:#eee5cd;--dim:#b7ae96;--head:Head,"Arial Narrow",Arial,sans-serif;--text:Text,"Arial Narrow",Arial,sans-serif}
 html{font-size:clamp(11.5px,min(1.78vh,1.12vw),21px)}
-*{box-sizing:border-box}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:#0b0c0a;color:var(--white);font:1rem/1.45 var(--text);overflow:hidden;user-select:none;-webkit-user-select:none}
 canvas,#overlay{position:fixed;inset:0}
 #hud{pointer-events:none;z-index:1;width:100%;height:100%}
@@ -101,6 +101,16 @@ button.garage{display:flex;align-items:center;justify-content:space-between;widt
 .experience>div{height:.85rem;margin-top:.35rem;padding:2px;background:#0a0b09;box-shadow:0 1px 0 #fff2,inset 0 2px 2px #000}
 .experience i{display:block;height:100%;background:linear-gradient(#fff4,#fff1 30%,#0006),#c08a3a}
 .skin .experience i{-webkit-mask:var(--worn) 0 0/9rem;mask:var(--worn) 0 0/9rem}
+
+/* Жетоны: коллекция у экипажа и ряд на итогах */
+.shelf{display:flex;justify-content:space-between;gap:.2rem;margin:.75rem 0 0;padding:.4rem .5rem;background:linear-gradient(#0007,#0003 30%,#0003 80%,#fff1),#0a0b0966;box-shadow:0 1px 0 #fff2,inset 0 .15rem .5rem #000}
+.shelf span{position:relative;flex:0 1 4rem;cursor:pointer;outline:0;transition:transform .12s}.shelf i,.honors i{display:block;aspect-ratio:1;background:center/contain no-repeat;filter:drop-shadow(0 .16rem .16rem #000c)}
+.shelf .shut i{filter:grayscale(.85) brightness(.62) contrast(1.12)}.shelf .shut.picked i{filter:grayscale(.4) brightness(.9)}.shelf .picked{transform:translateY(-.12rem) scale(1.1)}.shelf .picked::after{content:'';position:absolute;left:28%;right:28%;bottom:-.42rem;height:.18rem;background:var(--gold);box-shadow:0 0 .5rem #e9b062aa}.shelf span:focus-visible{outline:2px solid var(--gold)}
+.board .how{margin:.5rem 0 0;color:var(--dim);line-height:1.3;min-height:1.3em}.how b{font:600 1.08em/1 var(--head);letter-spacing:.02em;color:var(--white);margin-right:.6em}.how em{color:var(--gold);margin-left:.6em}
+.honors{display:flex;justify-content:center;gap:1.7rem;margin:.5rem auto .65rem}
+.honors>span{display:flex;align-items:center;gap:.7rem;text-align:left}.honors i{flex:none;width:5.4rem;margin:-.3rem 0}
+.honors b{display:block;font:600 1.16rem/1.1 var(--head);letter-spacing:.02em}.honors em{display:block;margin-top:.25rem;font-size:.95rem;line-height:1;color:var(--dim)}.honors .fresh{color:var(--gold)}
+@media(prefers-reduced-motion:no-preference){.end .honors i{animation:stamp .2s cubic-bezier(.5,0,.9,.4) calc(.38s + var(--i)*.24s) backwards}.end .honors span span{animation:named .3s calc(.58s + var(--i)*.24s) backwards}@keyframes stamp{from{opacity:0;transform:scale(1.9) rotate(-14deg)}}@keyframes named{from{opacity:0;transform:translateX(-.5rem)}}}
 
 /* Пауза, памятка, итоги */
 .build{display:flex;align-items:center;justify-content:center;gap:1.4rem;margin-bottom:.4rem}
@@ -215,13 +225,16 @@ kbd{font:500 .95rem/1 var(--head);color:var(--gold);padding:.36rem .6rem .42rem;
  .board aside{margin-top:.35rem}.board aside .drums{font-size:.95rem}.board p{font-size:.98rem;margin:.35rem 0 0;line-height:1.25}
  .tanks button{height:auto;padding:0}.tanks .above{width:5.6rem;height:2.9rem;background-size:5.6rem}.specs{margin:0 0 .35rem}.specs b{font-size:1.2rem}
  .paints i{height:1.35rem;margin-bottom:.2rem}.experience{margin-top:.35rem}nav{margin-top:.4rem;gap:.3rem}nav button{min-width:9.5rem}
- .crew h2{display:none}.crew .eyebrow{margin-bottom:.1rem}
+ .crew h2,.crew .rules{display:none}.crew .eyebrow{margin-bottom:.1rem}
+ .shelf{margin-top:.45rem;padding:.25rem .4rem}.shelf span{flex-basis:3rem}.board .how{margin-top:.4rem;font-size:.95rem}
+ .honors{gap:1.1rem;margin:.2rem auto .3rem}.honors i{width:3.1rem}.honors>span{gap:.5rem}.honors b{font-size:1.02rem}.honors em{margin-top:.15rem;font-size:.88rem}.end nav button{min-width:7.4rem}
  .build .above{width:7rem;height:7rem;margin:-1rem 0}.mods{grid-template-columns:repeat(6,1fr);gap:.4rem}.icon{width:2.6rem;height:2.6rem}
  dl{gap:0;min-width:14rem}dl div{padding:.02rem 0}.stats{gap:1.3rem;margin:.1rem 0 .3rem}.stats .drums{font-size:1.6rem}.stats .ride .above{width:6rem;height:6rem;margin:-2rem -1.2rem -1.3rem}
  .lesson{padding:.4rem 1rem;margin:.3rem auto;font-size:1rem;line-height:1.25}.earned{margin:.3rem auto 0}.earned b{font-size:1.2rem}.end nav .big{height:3.2rem;font-size:1.2rem;min-width:11rem}
  .keys{gap:0 1.4rem}.keys div{padding:.08rem 0}.help p{font-size:.95rem;margin:.25rem auto;line-height:1.25}kbd{padding:.24rem .45rem .3rem}
  .log{height:58vh}.numbers{font-size:.95rem;padding-bottom:.25rem;line-height:1.25}.entries div{padding:.2rem .5rem}.log p{margin-top:.25rem;line-height:1.2}
 }
+@media(max-height:345px){.crew .board{padding:.3rem .6rem .4rem}.tanks .above{height:2.55rem}.paints i{height:1.1rem}.end nav{gap:.25rem}.end nav button{min-width:0;padding:0 .2rem}.end nav .big{min-width:9.5rem}}
 .review .eyebrow .insignia{display:none}
 </style>
 </head>
@@ -234,32 +247,32 @@ const booting=(from,to)=>{let bar=document.querySelector('.boot .experience i');
 window.addEventListener('error',()=>{let text=document.querySelector('#loading');if(!text||typeof renderer!=='undefined'&&renderer)return;text.dataset.fail=1;text.textContent=typeof L==='undefined'?'WebGL':L.noGL;document.querySelector('.boot').classList.add('dead')})
 booting(0,6)
 </script>
-<script src="skin.js?v=311ede869e"></script>
-<script src="look.js?v=311ede869e"></script>
-<script src="locale.js?v=311ede869e"></script>
+<script src="skin.js?v=2a118f1a09"></script>
+<script src="look.js?v=2a118f1a09"></script>
+<script src="locale.js?v=2a118f1a09"></script>
 <script>booting(6,14)</script>
-<script src="three.min.js?v=311ede869e"></script>
+<script src="three.min.js?v=2a118f1a09"></script>
 <script>booting(14,88)</script>
-<script src="world.js?v=311ede869e"></script>
-<script src="sim.js?v=311ede869e"></script>
-<script src="combat.js?v=311ede869e"></script>
-<script src="bots.js?v=311ede869e"></script>
-<script src="gfx.js?v=311ede869e"></script>
-<script src="art.js?v=311ede869e"></script>
+<script src="world.js?v=2a118f1a09"></script>
+<script src="sim.js?v=2a118f1a09"></script>
+<script src="combat.js?v=2a118f1a09"></script>
+<script src="bots.js?v=2a118f1a09"></script>
+<script src="gfx.js?v=2a118f1a09"></script>
+<script src="art.js?v=2a118f1a09"></script>
 <script>booting(88,100)</script>
-<script src="landscape.js?v=311ede869e"></script>
-<script src="models.js?v=311ede869e"></script>
-<script src="scene.js?v=311ede869e"></script>
-<script src="drop.js?v=311ede869e"></script>
-<script src="hud.js?v=311ede869e"></script>
-<script src="platform.js?v=311ede869e"></script>
-<script src="audio.js?v=311ede869e"></script>
-<script src="planner.js?v=311ede869e"></script>
-<script src="review.js?v=311ede869e"></script>
-<script src="touch.js?v=311ede869e"></script>
-<script src="crew.js?v=311ede869e"></script>
-<script src="menu.js?v=311ede869e"></script>
-<script src="coach.js?v=311ede869e"></script>
-<script src="game.js?v=311ede869e"></script>
-<script src="bank.js?v=311ede869e"></script>
+<script src="landscape.js?v=2a118f1a09"></script>
+<script src="models.js?v=2a118f1a09"></script>
+<script src="scene.js?v=2a118f1a09"></script>
+<script src="drop.js?v=2a118f1a09"></script>
+<script src="hud.js?v=2a118f1a09"></script>
+<script src="platform.js?v=2a118f1a09"></script>
+<script src="audio.js?v=2a118f1a09"></script>
+<script src="planner.js?v=2a118f1a09"></script>
+<script src="review.js?v=2a118f1a09"></script>
+<script src="touch.js?v=2a118f1a09"></script>
+<script src="crew.js?v=2a118f1a09"></script>
+<script src="menu.js?v=2a118f1a09"></script>
+<script src="coach.js?v=2a118f1a09"></script>
+<script src="game.js?v=2a118f1a09"></script>
+<script src="bank.js?v=2a118f1a09"></script>
 </body></html>

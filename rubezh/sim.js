@@ -179,7 +179,7 @@ function battle(seed = 1, human = true, southStart = false, level = 1) {
     world,
     R,
     seed,
-    human,
+    human, honors:[],
     tanks: world.spawns.map((p, i) => tankState(p, i, R)),
     time: 0,
     count: rules.players,
@@ -353,9 +353,13 @@ function effect(s, type, p, y, life = .5, power=0) {
   })
 }
 
+function earnHonor(s,t,id){
+  if(!s.human||s.demo||s.drill||s.recorded||t?.id!==0||s.honors.length>=3||s.honors.some(h=>h.id===id))return
+  s.honors.push({id,at:s.time})
+}
 function repair(s, t) {
   if (t.kits <= 0 || t.repairCd > 0 || (!t.track && !t.engine && !t.breech && t.hp >= t.cap)) return
-  t.kits--;
+  t.kits--;t.usedKit=true
   t.repairCd = 13;
   t.safeUntil = s.time + 6;
   t.track = t.engine = t.breech = 0;
@@ -551,6 +555,7 @@ function service(s,t,dt) {
       t.smokes = 2;
       t.special = 4;
       t.breech = t.track = t.engine = 0
+      earnHonor(s,t,'honorDrop')
       s.metrics.drops++
       if (s.human) s.feed.unshift({ type: 'drop', at: s.time, by: t.name, name: t.name, who: L.airdrop, killer: t.id })
       if (t.id) tell(s, s.tanks[0], t.name + L.dropTaken)
@@ -591,6 +596,10 @@ function destroy(s, t, by, power = 0) {
     by: by ? by.name : L.zone
   }
   if (by) by.kills++
+  if(s.human&&!s.drill){
+    s.streak=by?.id===0?(s.streak||0)+1:0
+    if(s.streak===3)earnHonor(s,by,'honorTriple')
+  }
   for(const id of t.contributors||[]){
     const helper=s.tanks[id]
     if(!helper||helper===by||helper===t||helper.hp<=0)continue
@@ -684,6 +693,7 @@ function ram(s,t,u){
   two=damage(u,t,two,frontU,a+PI)
   for(const [v,by] of [[t,u],[u,t]]){
     if(v.hp<=0){
+      earnHonor(s,by,'honorRam')
       destroy(s,v,by)
       v.loss.ram=true
       s.feed[0].who=v.name+' · '+L.ramHit

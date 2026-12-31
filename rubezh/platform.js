@@ -45,6 +45,10 @@ const Platform=(()=>{
       const v=input?.[k]
       if(Number.isSafeInteger(v)&&v>=0)data[k]=v
     }
+    for(const id of ['honorFirst','honorFar','honorRam','honorDrop','honorLast','honorNoKit','honorTriple']){
+      const n=input?.honors?.[id]
+      if(Number.isSafeInteger(n)&&n>0)(data.honors??={})[id]=n
+    }
     return data
   }
   // Match count and cumulative XP only grow. Never add two copies of the same match.

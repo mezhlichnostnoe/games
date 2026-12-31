@@ -13,6 +13,20 @@ const topView=(era,cl='')=>'<i class="above '+cl+'" style="background-image:var(
 const split=(s,by=/[•×]/)=>{let k=s.search(by);return k<0?s:'<span>'+s.slice(0,k).trim()+'</span><em>'+(s[k]==='×'?s.slice(k):s.slice(k+1)).trim()+'</em>'}
 const toggle=(text,action)=>'<button data-action="'+action+'" class="alt set">'+split(text)+'</button>'
 
+// Жетоны за поступки: ряд на итогах и коллекция у экипажа. Рисунок h_* из art/ui.py, табличку в бою рисует hud.js. Секунды те же, что у звона в audio.js
+const honorList=['honorFirst','honorDrop','honorFar','honorTriple','honorRam','honorNoKit','honorLast'],honorStamp=.55,honorGap=.24
+const honorArt=id=>'<i style="background-image:var(--'+honorPic(id)+')"></i>'
+const honorRow=s=>s.honors?.length?'<div class="honors">'+s.honors.map(({id},i)=>{let n=profile.honors?.[id]||1;return '<span style="--i:'+i+'">'+honorArt(id)+'<span><b>'+L[id]+'</b>'+(n>1?'<em>×'+n+'</em>':'<em class="fresh">'+L.honorNew+'</em>')+'</span></span>'}).join('')+'</div>':''
+const honorWord=id=>'<b>'+L[id]+'</b> '+L[id+'How']+(profile.honors?.[id]>1?'<em>×'+profile.honors[id]+'</em>':'')
+function honorShelf(){
+ let have=honorList.filter(id=>profile.honors?.[id]),aim=honorList.find(id=>!have.includes(id))||honorList[0]
+ return '<div class="shelf" aria-label="'+L.honorsHave+' '+have.length+' / '+honorList.length+'">'+honorList.map(id=>'<span tabindex="0" data-honor="'+id+'" class="'+(have.includes(id)?'':'shut')+(id===aim?' picked':'')+'" title="'+L[id]+'">'+honorArt(id)+'</span>').join('')+'</div><p class="how">'+honorWord(aim)+'</p>'
+}
+for(const e of ['pointerover','click','focusin'])document.addEventListener(e,v=>{
+ const b=v.target.closest?.('[data-honor]'),p=b?.parentNode;if(!b||b.classList.contains('picked'))return
+ p.querySelector('.picked')?.classList.remove('picked');b.classList.add('picked');p.nextElementSibling.innerHTML=honorWord(b.dataset.honor)
+})
+
 const pages={
  front(){
   let [place,crowd]=L.valley16.split('/').map(bare),fresh=!profile.matches
@@ -30,7 +44,7 @@ const pages={
    '<div class="levels tanks">'+frames.map((f,i)=>'<button data-action="era'+i+'" aria-pressed="'+(i===previewEra)+'">'+topView(i)+'<span>'+f.name+'</span></button>').join('')+'</div>'+
    '<div class="specs">'+[[f.gun,bare(L.mm)],[f.hp,bare(L.hp)],[f.reload.toLocaleString(language),bare(L.secondsReload)]].map(([v,k])=>'<span><b>'+v+'</b>'+k+'</span>').join('')+'</div>'+
    '<div class="paints">'+tankPaints.map((p,i)=>'<button data-action="paint'+i+'" aria-pressed="'+(i===previewPaint)+'"'+(rank>=i?'':' class="shut"')+'><i style="background-color:'+p.css+'"></i>'+p[language]+'<small>'+(trialPaint===i?L.nextMatch:profile.paint===i?L.equipped:rank>=i?L.unlocked:paintXP[i]+L.xp)+'</small></button>').join('')+'</div>'+
-   '<div class="experience">'+profile.xp+L.xp+(next?L.untilPaint+(next-profile.xp):L.allPaint)+'<div><i style="width:'+round(part*100)+'%"></i></div></div><p>'+L.experience+'</p>'+
+   '<div class="experience">'+profile.xp+L.xp+(next?L.untilPaint+(next-profile.xp):L.allPaint)+'<div><i style="width:'+round(part*100)+'%"></i></div></div><p class="rules">'+L.experience+'</p>'+honorShelf()+
    '<nav>'+(!open&&trialPaint===null&&Platform.available()?key(L.tryPaint,'trial'):'')+(open&&(profile.paint!==previewPaint||trialPaint!==null)?key(L.apply,'equip',''):'')+key(L.home,'front')+'</nav></div>'
  },
  pause(){
@@ -51,7 +65,7 @@ const pages={
   let t=state.tanks[0],win=state.winner===t,e=state.journal?.end,rows=[[e?.kills??t.kills,L.elims,2],[e?.damage??t.dealt,L.damageStat,4],[t.parts,L.parts,2],[stamp(t.loss?.at||state.time),L.time,5]],helped=e?.assists??t.assists
   if(helped)rows.splice(1,0,[helped,L.assist,2])
   return plateHead(win?L.held:L.results,win?'':'red')+'<h2>'+(win?L.victory:L.rank+t.loss.rank+L.outOf)+'</h2><div class="stats">'+rows.map(([v,k,n])=>'<span>'+drumHTML(v,n)+k+'</span>').join('')+'<span class="ride">'+topView(t.era)+frames[t.era].name+'</span></div>'+
-   ((t.loss||state.winner&&!win)?'<p class="cause">'+(t.loss?L.cause+t.loss.by+'. ':'')+(state.winner&&!win?L.winner+state.winner.name:'')+'</p>':'')+(lesson(state)?'<p class="lesson">'+lesson(state)+'</p>':'')+rewardHTML(state.reward)+
+   ((t.loss||state.winner&&!win)?'<p class="cause">'+(t.loss?L.cause+t.loss.by+'. ':'')+(state.winner&&!win?L.winner+state.winner.name:'')+'</p>':'')+honorRow(state)+(lesson(state)?'<p class="lesson">'+lesson(state)+'</p>':'')+rewardHTML(state.reward)+
    '<nav>'+key(state.coach?L.playMore:L.newGame,'new','big')+(state.reward&&!state.reward.doubled&&Platform.available()?key(L.doubleXP,'double'):'')+key(L.review,'review')+(!state.finished?key(L.watch,'watch'):'')+key(L.again,'again')+key(L.home,'home')+'</nav>'
  },
  review(){return reportHTML(state)}

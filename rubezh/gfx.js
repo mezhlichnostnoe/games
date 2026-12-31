@@ -322,7 +322,7 @@ const Gfx=(()=>{
     vec3 fn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));diffuseColor.a*=smoothstep(.16,.46,abs(dot(fn,normalize(vViewPosition))));
     diffuseColor.a=clamp((diffuseColor.a*(1.+ml*.32)-.4)/max(fwidth(diffuseColor.a),.02)+.5,0.,1.);if(vBurnt>.01){vec2 k=floor(vMapUv*15.);diffuseColor.a*=step(vBurnt*1.06,.12+fract(sin(dot(k,vec2(12.9898,78.233)))*43758.5453));}if(diffuseColor.a<.02)discard;`)
    .replace('#include <color_fragment>',`#include <color_fragment>
- diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.62)*mix(${fir?'.55,3.60':'.42,1.95'},vShade);${fir?'':'diffuseColor.rgb=mix(diffuseColor.rgb,dot(diffuseColor.rgb,vec3(.3,.6,.1))*vec3(1.42,.96,.60),uSnow*.85);'}diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.018,.015),min(1.,vBurnt*2.));`)
+ diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.62)*mix(${fir?'.62,4.15':'.42,1.95'},vShade);${fir?'':'diffuseColor.rgb=mix(diffuseColor.rgb,dot(diffuseColor.rgb,vec3(.3,.6,.1))*vec3(1.42,.96,.60),uSnow*.85);'}diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.022,.018,.015),min(1.,vBurnt*2.));`)
    .replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0','1.0'))
    // Снег на лапах и ветвях, обращённых вверх. Обгоревшее дерево без снега
    .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>

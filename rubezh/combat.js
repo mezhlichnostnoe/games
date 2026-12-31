@@ -250,6 +250,7 @@ function impact(s, q, u, hit) {
   let dmg = 0,
     part = ''
   t.hits++;
+  if(!s.firstShellHit){s.firstShellHit=true;earnHonor(s,t,'honorFirst')}
   t.feedback = {
     at: s.time,
     dmg: 0
@@ -278,6 +279,7 @@ function impact(s, q, u, hit) {
   else s.metrics.stops++
   if (dmg) {
     t.penetrations++
+    if(q.travel>220)earnHonor(s,t,'honorFar')
     u[['frontHits','sideHits','rearHits'][face]]++
   } else {
     u.guarded++

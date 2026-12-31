@@ -165,7 +165,7 @@ function groundMaterial(){
  m.onBeforeCompile=s=>{
   s.uniforms.uNoise={value:Gfx.noise};s.uniforms.uGravel={value:Gfx.gravel};s.uniforms.uGlint=Gfx.share.glint;s.uniforms.uWind=Gfx.share.wind;s.uniforms.uRain=Gfx.share.rain;s.uniforms.uSnow=Gfx.share.snow;s.uniforms.uZone=Gfx.share.zone;s.uniforms.uTime=Gfx.share.time
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vG;').replace('#include <begin_vertex>','#include <begin_vertex>\nvG=(modelMatrix*vec4(position,1.)).xyz;')
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vG;float gRough,gH,gWet,gPool;float gSnow=0.;vec2 gWave=vec2(0.);\n'+landGLSL+'uniform sampler2D uGravel;uniform float uGlint,uTime,uWind,uRain,uSnow;uniform vec3 uZone;vec4 gG;float gK;vec2 gCr=vec2(0.);\n')
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vG;float gRough,gH,gWet,gPool,gOpen=1.;float gSnow=0.;vec2 gWave=vec2(0.);\n'+landGLSL+'uniform sampler2D uGravel;uniform float uGlint,uTime,uWind,uRain,uSnow;uniform vec3 uZone;vec4 gG;float gK;vec2 gCr=vec2(0.);\n')
   .replace('#include <color_fragment>',`
    vec2 p=vG.xz;float far=length(vViewPosition);
    vec4 n1=texture2D(uNoise,p*.0063),n2=texture2D(uNoise,p*.047),n3=texture2D(uNoise,p*.31),n4=texture2D(uNoise,p*1.13);
@@ -191,7 +191,9 @@ function groundMaterial(){
    vec3 dirt=mix(vec3(.080,.061,.045),vec3(.165,.130,.098),n2.g*.6+n3.r*.5)*(.45+1.1*gG.a);
    float along=vert?p.y:p.x,wob=(texture2D(uNoise,vec2(along*.011,.37)).r-.5)*1.1,o=(vert?b.x:b.y);
    float rut=exp(-pow((abs(o-.1*wob)-1.85+wob*.35)*2.3,2.))+.55*exp(-pow((o-3.35+wob)*2.6,2.));
-   rut*=.55+.8*n2.b;
+   // Вода стоит в колее длинными полосами: узор вытянут вдоль дороги, у левой и правой колеи он свой
+   vec4 pud=texture2D(uNoise,vec2(along*.0135,(vert?p.x:p.y)*.040+(vert?.13:.71)));
+   float trough=rut*(.55+.8*pud.g);rut*=.55+.8*n2.b;
    dirt*=1.-.42*rut;
    float mane=exp(-pow(o*1.7,2.))*smoothstep(.38,.6,n2.r)*smoothstep(8.,20.,max(b.x,b.y));
    dirt=mix(dirt,meadow,mane*.75);
@@ -207,9 +209,15 @@ function groundMaterial(){
    gCr=normalize(cp+vec2(.001))*cy*(smoothstep(.25,.75,cd)*(1.-smoothstep(.85,1.05,cd))*-1.05+smoothstep(1.,1.15,cd)*(1.-smoothstep(1.2,1.9,cd))*.55);
    // Вода: в колеях, на дне воронок и в низинах, на пашне тянется по бороздам. Вокруг тёмная сырая земля
    float level=smoothstep(.986,.998,dot(normalize(vNormal),(viewMatrix*vec4(0.,1.,0.,0.)).xyz)),bog=n2.b*.7+n1.g*.3-rows*rowK*.09-.05*(1.-level)-.032*(1.-uRain),damp=(1.-road)*(1.-uSnow)*smoothstep(.660,.750,bog);
-   float wet=max(road*(1.-.55*uSnow)*smoothstep(.52,.66,n2.b*.62+rut*.34+n1.r*.12-.05*(1.-uRain)),max(cy*(1.-smoothstep(.36,.46,cd)),(1.-road)*(.9-.9*uSnow)*smoothstep(.640,.700,textureLod(uNoise,p*.047,4.).b*.7+n1.g*.3-rows*rowK*.09-.05*(1.-level)-.032*(1.-uRain)+.02*(n3.g-.5))*smoothstep(75.,26.,far)));c*=1.-.42*hole; // лужа в траве: крупная и цельная, издали её закрывает трава
+   // Граница воды шириной не меньше пикселя: издали узор мельче пикселя, и колея рвалась на белые плитки, теперь там ровный влажный блеск
+   float lane=pud.b*.52+n2.b*.11+trough*.34+n1.r*.12-.05*(1.-uRain),lw=min(fwidth(lane)*1.1,.30);
+   float field=max(cy*(1.-smoothstep(.36,.46,cd)),(1.-road)*(.9-.9*uSnow)*smoothstep(.640,.700,textureLod(uNoise,p*.047,4.).b*.7+n1.g*.3-rows*rowK*.09-.05*(1.-level)-.032*(1.-uRain)+.02*(n3.g-.5))*smoothstep(75.,26.,far)),wet=max(road*(1.-.55*uSnow)*smoothstep(.52-lw,.66+lw,lane),field);c*=1.-.42*hole; // лужа в траве: крупная и цельная, издали её закрывает трава
    gRough=mix(.80,.62,road);c*=1.-.45*max(wet,damp*.62);// Берег лужи: сперва земля выравнивается, потом темнеет до зеркала. Иначе склон с глянцем ловит солнце и лужу обводит белый контур
-   gPool=smoothstep(.55,.95,wet)*smoothstep(.3,.7,max(rut,max(hole,1.-road)));gRough=mix(gRough,.07+.13*smoothstep(10.,70.,far),gPool);gWet=smoothstep(0.,.55,wet);gK*=1.-gWet;
+   float fw=min(fwidth(field)*.8,.4);
+   gPool=max(road*(1.-.55*uSnow)*smoothstep(.596-lw,.644+lw,lane)*smoothstep(.3,.7,max(trough,hole)),smoothstep(.55-fw,.95+fw,field)*max(hole,1.-road));
+   // Низкий взгляд видит в воде не небо, а тёмный берег: в воронке край ямы, в колее её бок, если смотреть поперёк дороги
+   {vec3 v=cameraPosition-vG;vec2 f=-v.xz/max(length(v.xz),.1);float tilt=v.y/max(length(v.xz),.1),b=dot(cp,f),r0=.42*cw.z,L=-b+sqrt(max(0.,b*b-dot(cp,cp)+r0*r0)),pit=.245*cw.z/(L+.54*cw.z+.01),side=.20*abs(vert?f.x:f.y);
+    gOpen=mix(smoothstep(side*.5,side*1.5+.01,tilt),smoothstep(pit*.7,pit*1.4,tilt),step(.02,hole));}gRough=mix(gRough,.07+.13*smoothstep(10.,70.,far),gPool);gWet=smoothstep(0.,.55,wet);gK*=1.-gWet;
    if(gPool>.02&&far<80.&&uGlint>.15){
     float lod=max(0.,log2(far*.07)),t=uTime;vec2 a=p*.37+vec2(t*.045,t*.018),b=p*.23-vec2(t*.021,t*.037);
     gWave=(vec2(textureLod(uNoise,a,lod).b,textureLod(uNoise,a+.37,lod).b)+vec2(textureLod(uNoise,b,lod).b,textureLod(uNoise,b.yx+.61,lod).b)-1.)*.075*uWind*smoothstep(80.,16.,far);
@@ -236,7 +244,7 @@ function groundMaterial(){
   .replace('#include <roughnessmap_fragment>','float roughnessFactor=gRough;')
   // Прямой блик ограничен по погоде (под тучами солнца не видно), цвет при этом сохраняется. Без теней предел совсем низкий: солнце бликовало сквозь дома
   .replace('#include <lights_fragment_begin>','#include <lights_fragment_begin>\n{vec3 d=reflectedLight.directSpecular;float m=max(max(d.r,d.g),max(d.b,1e-4));reflectedLight.directSpecular=d*(uGlint*(1.-exp(-m/uGlint))/m)*(1.-3.6*gPool*(1.-gPool));if(gSnow>0.){vec3 q=reflectedLight.directDiffuse;float l=max(q.r,max(q.g,q.b));reflectedLight.directDiffuse=q/(1.+max(0.,l-.42)*1.6*gSnow);}}')
-  .replace('#include <aomap_fragment>','reflectedLight.indirectSpecular*=1.+gPool*2.6;')
+  .replace('#include <aomap_fragment>','reflectedLight.indirectSpecular*=mix(1.,3.4*(.16+.84*gOpen),gPool);')
   .replace('#include <normal_fragment_maps>',`{vec2 gn=(gG.xy*2.-1.)*gK*.95*smoothstep(90.,10.,length(vViewPosition))+gCr*(1.-gWet)+gWave*max(gPool,gSnow);normal=normalize(normal+(viewMatrix*vec4(gn.x,0.,gn.y,0.)).xyz);}`)
  }
  return m

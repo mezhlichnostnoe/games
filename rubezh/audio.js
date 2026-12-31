@@ -181,6 +181,7 @@ const Sound=(()=>{
    }
    m.smokes=u.smokes;m.kits=u.kits;m.parts=u.parts;m.sabot=u.useSpecial;m.aim=u.aimHeight;m.track=u.track;m.cd=u.cd;m.era=u.era
   }
+  const token=t===s.tanks[0]&&honorNow(s);if(token&&token.id!==next.token)play('token',.55,{bus:ui,wait:max(0,honorLand-token.k)});if(token)next.token=token.id
   if(s.offer&&s.offer!==next.offer)play('offer',s.offer.p.kind==='drop'?.26:.42,{bus:ui});next.offer=s.offer
   // Короткий подбор деталей — один ящик, в мастерской и на складе экипаж возится всё время. Уехал раньше — звук обрывается
   const job=t.service&&t.progress>.05?t.service:null
@@ -250,6 +251,7 @@ const Sound=(()=>{
    }else if(page==='map'||screen==='map')play('page',.30,{bus:ui})
    screen=page
   }
+  if(page==='end'&&!s.demo&&!(s.after>0)&&!next.stamped){next.stamped=1;(s.honors||[]).forEach((h,i)=>play('token',.42,{bus:ui,wait:honorStamp+i*honorGap,rate:1-.06*i,wild:.02}))}
   const menu=page==='front'||page==='crew'||page==='help'&&helpPage==='front',over=page==='end'||page==='review'
   if(live)world.knob.to(1,.05);else if(!over)world.knob.to(0,.02)
   air.knob.to(live?1:menu?1.2:over?.8:0,live||menu?.2:.05);music.knob.to(live||menu||over?1:0,.06)

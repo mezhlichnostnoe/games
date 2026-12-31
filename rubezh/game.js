@@ -27,6 +27,7 @@ function loadProfile(remote) {
   }
   const saved=local(Platform.key), device=local('rubezh.device')
   profile=Platform.select(saved,remote)
+  profile.honors??={}
   for(let key of deviceKeys)profile[key]=device[key]??saved[key]
   for(let key of ['matches','best','wins'])profile[key]??=0
   if (![0, 1, 2].includes(profile.level)) profile.level = 1
@@ -116,6 +117,10 @@ function gameEvent(name, detail) {
 function record() {
   let t = state.tanks[0]
   if (state.recorded || state.demo || state.drill) return
+  if(state.winner===t&&t.hp<t.cap*.15)earnHonor(state,t,'honorLast')
+  if(!t.usedKit&&(state.winner===t||t.loss?.rank<6))earnHonor(state,t,'honorNoKit') // ранняя гибель без ремонта заслугой не считается
+  profile.honors??={}
+  for(const {id} of state.honors)profile.honors[id]=(profile.honors[id]||0)+1
   state.recorded = true
   rewardCrew(state,t,profile)
   // Account for half of each 15 XP kill, rounding the total once per battle.
