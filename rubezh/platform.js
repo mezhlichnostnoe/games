@@ -49,6 +49,8 @@ const Platform=(()=>{
       const n=input?.honors?.[id]
       if(Number.isSafeInteger(n)&&n>0)(data.honors??={})[id]=n
     }
+    const d=input?.daily,count=n=>Number.isSafeInteger(n)&&n>=0
+    if(d&&count(d.day)&&Array.isArray(d.have)&&d.have.length<=3&&d.have.every(count))data.daily={day:d.day,have:[...d.have]}
     return data
   }
   // Match count and cumulative XP only grow. Never add two copies of the same match.

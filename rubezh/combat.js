@@ -264,6 +264,7 @@ function impact(s, q, u, hit) {
       if (track) {
         u.track = 4.4 / (1 + .25 * u.m[5]);
         part = L.track
+        tally(s,t,'track')
       } else if (!hit.turret && (face === 2 || hit.forward < -1.45)) {
         u.engine = 7;
         part = L.engine
@@ -282,7 +283,10 @@ function impact(s, q, u, hit) {
   else s.metrics.stops++
   if (dmg) {
     t.penetrations++
-    if(q.travel>220)earnHonor(s,t,'honorFar')
+    if(q.travel>=220)earnHonor(s,t,'honorFar')
+    if(q.travel>150)tally(s,t,'far')
+    if(face)tally(s,t,'flank')
+    if(q.power>.5)tally(s,t,'power')
     u[['frontHits','sideHits','rearHits'][face]]++
   } else {
     u.guarded++
@@ -383,6 +387,7 @@ function batter(s, b, force, by) {
   b.h=b.kind==='barn' ? 1.5 : b.h>=8 ? 1.9 : 1.7
   b.fallen=s.time
   s.metrics.houses=(s.metrics.houses||0)+1
+  tally(s,by,'house')
   effect(s,'collapse',b,b.y+2,.6)
   // Hugging the wall costs a little when it comes down. The shooter survives
   // his own rubble, so the last duel always keeps a winner.
@@ -402,7 +407,7 @@ function batter(s, b, force, by) {
       by.dealt+=loss
       tell(s,by,L.rubble+'  −'+loss+' · '+u.name,'good')
     }
-    if (u.hp<=0) destroy(s,u,by===u ? null : by)
+    if (u.hp<=0) destroy(s,u,by===u ? null : by,0,L.rubble)
     if (s.finished) return
   }
 }

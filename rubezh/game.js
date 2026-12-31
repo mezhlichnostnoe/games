@@ -129,6 +129,7 @@ function record() {
   state.reward.battle+=bonus
   state.reward.total+=bonus
   state.reward.assistXP=bonus
+  state.reward.orders=closeOrders(state,profile)
   state.reward.unlocked.push(...tankPaints.slice(rank+1,crewRank(profile.xp)+1).map(p=>p[language]))
   profile.matches = (profile.matches || 0) + 1
   profile.best = max(profile.best || 0, t.kills)
@@ -761,6 +762,7 @@ function frame(now) {
     let shot = front ? {
       ...t,
       paint:mode==='crew'?previewPaint:t.paint,
+      kills:profile.best, // рекорд виден кольцами на стволе
       era:mode==='crew'?previewEra:t.era,
       x: -4,
       z: 444,
@@ -787,6 +789,7 @@ Platform.start(remote=>{
   loadProfile(remote)
   newBattle(nextSeed())
   panel('front')
+  rehearse()
   requestAnimationFrame(frame)
   gameEvent('ready',{version:'0.4',platform:Platform.status})
 })

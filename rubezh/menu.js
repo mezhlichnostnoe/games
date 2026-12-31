@@ -27,6 +27,15 @@ for(const e of ['pointerover','click','focusin'])document.addEventListener(e,v=>
  p.querySelector('.picked')?.classList.remove('picked');b.classList.add('picked');p.nextElementSibling.innerHTML=honorWord(b.dataset.honor)
 })
 
+// Приказ на день: лист на главной и полоски на итогах. Задания и счёт в crew.js, табличку в бою рисует hud.js
+const paintLook=p=>p.pat?'--camo:var(--camo_'+p.pat+')':'background-color:'+p.css
+for(const p of tankPaints)if(p.pat)document.documentElement.style.setProperty('--camo_'+p.pat,'url("'+Look.link(ART_IMAGES['camo_'+p.pat])+'")')
+function ordersPaper(){
+ const list=dailyOrders(),all=list.every(o=>o.done)
+ return '<section class="orders"><h4>'+L.ordersTitle+'</h4>'+list.map(o=>'<div class="'+(o.done?'done':'')+'"><i></i><span>'+L['order_'+o.id]+'<u><s style="width:'+round(o.have/o.need*100)+'%"></s></u></span><b>'+(o.done?'':o.have+'/'+o.need)+'<em>+'+o.xp+'</em></b></div>').join('')+'<p>'+(all?L.ordersAll:L.ordersNote)+'</p></section>'
+}
+const orderRow=s=>{const l=(s.orders||[]).filter(o=>o.have>o.was);return l.length?'<div class="slips">'+l.map((o,i)=>'<span class="'+(o.fresh?'fresh':'')+'" style="--i:'+i+'"><i></i>'+L['order_'+o.id]+'<b>'+(o.fresh?'+'+o.xp+L.xp:o.have+'/'+o.need)+'</b></span>').join('')+'</div>':''}
+
 const pages={
  front(){
   let [place,crowd]=L.valley16.split('/').map(bare),fresh=!profile.matches
@@ -35,15 +44,16 @@ const pages={
    key(bare(L.play),'go','big')+
    '<div class="levels" aria-label="'+L.level+'">'+difficultyNames.map((name,k)=>'<button data-action="level'+k+'" aria-pressed="'+(profile.level===k)+'">'+lampHTML(profile.level===k)+'<span>'+name+'</span></button>').join('')+'</div>'+
    '<div class="pair">'+key(L.how,'help')+key(L.demo,'demo')+'</div>'+
-   '<button class="alt garage" data-action="crew"><span>'+bare(L.garage)+'</span><em>'+profile.xp+L.xp+'</em></button>'+
-   (fresh?'<p>'+L.startWith+frames[0].name+L.findParts+'</p>':'<aside>'+[[L.battles,profile.matches],[L.wins,profile.wins],[L.record,profile.best]].map(([k,v])=>'<span>'+bare(k)+drumHTML(v||0,2)+'</span>').join('')+'</aside>')+'</div>'
+   '<button class="alt garage" data-action="crew"><span>'+bare(L.garage)+'</span><em>'+ranks[crewRank(profile.xp)]+'</em></button>'+
+   (fresh?'<p>'+L.startWith+frames[0].name+L.findParts+'</p>':'<aside>'+[[L.battles,profile.matches],[L.wins,profile.wins],[L.record,profile.best]].map(([k,v])=>'<span>'+bare(k)+drumHTML(v||0,2)+'</span>').join('')+'</aside>')+'</div>'+(fresh?'':ordersPaper())
  },
  crew(){
-  let rank=crewRank(profile.xp),next=paintXP[rank+1],f=frames[previewEra],part=next?(profile.xp-paintXP[rank])/(next-paintXP[rank]):1,open=rank>=previewPaint
-  return '<div class="board">'+plateHead(L.crew+ranks[rank])+'<h2>'+f.name+'</h2>'+
+  let rank=crewRank(profile.xp),next=paintXP[rank+1],f=frames[previewEra],part=next?(profile.xp-paintXP[rank])/(next-paintXP[rank]):1,open=rank>=previewPaint,p=tankPaints[previewPaint]
+  let wear=trialPaint===previewPaint?L.nextMatch:profile.paint===previewPaint?L.equipped:open?L.unlocked:L.opensAt+paintXP[previewPaint]+L.xp
+  return '<div class="board">'+plateHead(L.crew+ranks[rank]+'<em>'+(rank+1)+' / '+paintXP.length+'</em>')+'<h2>'+f.name+'</h2>'+
    '<div class="levels tanks">'+frames.map((f,i)=>'<button data-action="era'+i+'" aria-pressed="'+(i===previewEra)+'">'+topView(i)+'<span>'+f.name+'</span></button>').join('')+'</div>'+
    '<div class="specs">'+[[f.gun,bare(L.mm)],[f.hp,bare(L.hp)],[f.reload.toLocaleString(language),bare(L.secondsReload)]].map(([v,k])=>'<span><b>'+v+'</b>'+k+'</span>').join('')+'</div>'+
-   '<div class="paints">'+tankPaints.map((p,i)=>'<button data-action="paint'+i+'" aria-pressed="'+(i===previewPaint)+'"'+(rank>=i?'':' class="shut"')+'><i style="background-color:'+p.css+'"></i>'+p[language]+'<small>'+(trialPaint===i?L.nextMatch:profile.paint===i?L.equipped:rank>=i?L.unlocked:paintXP[i]+L.xp)+'</small></button>').join('')+'</div>'+
+   '<div class="paints">'+tankPaints.map((p,i)=>'<button data-action="paint'+i+'" aria-pressed="'+(i===previewPaint)+'" aria-label="'+p[language]+'"'+(rank>=i?(trialPaint??profile.paint)===i?' class="worn"':'':' class="shut"')+'><i style="'+paintLook(p)+'"></i></button>').join('')+'</div><p class="tone"><b>'+p[language]+'</b> '+wear+'</p>'+
    '<div class="experience">'+profile.xp+L.xp+(next?L.untilPaint+(next-profile.xp):L.allPaint)+'<div><i style="width:'+round(part*100)+'%"></i></div></div><p class="rules">'+L.experience+'</p>'+honorShelf()+
    '<nav>'+(!open&&trialPaint===null&&Platform.available()?key(L.tryPaint,'trial'):'')+(open&&(profile.paint!==previewPaint||trialPaint!==null)?key(L.apply,'equip',''):'')+key(L.home,'front')+'</nav></div>'
  },
@@ -65,8 +75,8 @@ const pages={
   let t=state.tanks[0],win=state.winner===t,e=state.journal?.end,rows=[[e?.kills??t.kills,L.elims,2],[e?.damage??t.dealt,L.damageStat,4],[t.parts,L.parts,2],[stamp(t.loss?.at||state.time),L.time,5]],helped=e?.assists??t.assists
   if(helped)rows.splice(1,0,[helped,L.assist,2])
   return plateHead(win?L.held:L.results,win?'':'red')+'<h2>'+(win?L.victory:L.rank+t.loss.rank+L.outOf)+'</h2><div class="stats">'+rows.map(([v,k,n])=>'<span>'+drumHTML(v,n)+k+'</span>').join('')+'<span class="ride">'+topView(t.era)+frames[t.era].name+'</span></div>'+
-   ((t.loss||state.winner&&!win)?'<p class="cause">'+(t.loss?L.cause+t.loss.by+'. ':'')+(state.winner&&!win?L.winner+state.winner.name:'')+'</p>':'')+honorRow(state)+(lesson(state)?'<p class="lesson">'+lesson(state)+'</p>':'')+rewardHTML(state.reward)+
-   '<nav>'+key(state.coach?L.playMore:L.newGame,'new','big')+(state.reward&&!state.reward.doubled&&Platform.available()?key(L.doubleXP,'double'):'')+key(L.review,'review')+(!state.finished?key(L.watch,'watch'):'')+key(L.again,'again')+key(L.home,'home')+'</nav>'
+   ((t.loss||state.winner&&!win)?'<p class="cause">'+(t.loss?L.cause+t.loss.by+'. ':'')+(state.winner&&!win?L.winner+state.winner.name:'')+'</p>':'')+honorRow(state)+(lesson(state)?'<p class="lesson">'+lesson(state)+'</p>':'')+rewardHTML(state.reward)+(state.coach?'':orderRow(state))+
+   '<nav>'+key(state.coach?L.playMore:L.newGame,'new','big')+(state.reward?.unlocked.length&&profile.paint!==crewRank(profile.xp)?key(L.wearNew+tankPaints[crewRank(profile.xp)][language]+L.wearEnd,'wear'):'')+(state.reward&&!state.reward.doubled&&Platform.available()?key(L.doubleXP,'double'):'')+key(L.review,'review')+(!state.finished?key(L.watch,'watch'):'')+key(L.again,'again')+key(L.home,'home')+'</nav>'
  },
  review(){return reportHTML(state)}
 }
@@ -74,8 +84,8 @@ const menuPage=mode=>(pages[mode]?.()||'')+(rewardFailed?'<p role="status">'+L.n
 
 function rewardHTML(reward){
  if(!reward)return ''
- let {battle,supply,survival,total,unlocked}=reward,rank=crewRank(profile.xp),next=paintXP[rank+1],from=paintXP[rank],part=next?(profile.xp-from)/(next-from):1,old=next?clamp((profile.xp-total-from)/(next-from),0,1):1
- return '<div class="earned"><b>+'+total+L.xp+(reward.doubled?L.rewarded:'')+'</b><span>'+bare(L.battlePoints)+' '+battle+L.gearPoints+supply+L.rankPoints+survival+'</span><div class="experience"><div><i style="width:'+round(part*100)+'%;--from:'+round(old*100)+'%"></i></div></div>'+(unlocked.length?'<strong>'+L.newPaint+unlocked.join(', ')+'</strong>':'')+'</div>'
+ let {battle,supply,survival,unlocked}=reward,total=reward.total+(reward.orders||0),rank=crewRank(profile.xp),next=paintXP[rank+1],from=paintXP[rank],part=next?(profile.xp-from)/(next-from):1,old=next?clamp((profile.xp-total-from)/(next-from),0,1):1
+ return '<div class="earned"><b>+'+total+L.xp+(reward.doubled?L.rewarded:'')+'</b><span>'+bare(L.battlePoints)+' '+battle+L.gearPoints+supply+L.rankPoints+survival+(reward.orders?L.orderPoints+reward.orders:'')+'</span><div class="experience"><div><i style="width:'+round(part*100)+'%;--from:'+round(old*100)+'%"></i></div></div>'+(unlocked.length?'<strong>'+L.newRank+ranks[rank]+'<span>'+L.newPaint+unlocked.map(n=>'<i style="'+paintLook(tankPaints.find(p=>p[language]===n))+'"></i>'+n).join(', ')+'</span></strong>':'')+'</div>'
 }
 
 // Карточки деталей: стальные бирки со снимком детали

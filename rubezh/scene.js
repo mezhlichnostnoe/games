@@ -167,7 +167,7 @@ function initScene(s){
  Object.assign(sun.shadow.camera,{left:-68,right:68,top:68,bottom:-68,near:4,far:330})
  sun.shadow.camera.updateProjectionMatrix()
  scene.add(crows.mesh,skyDome,puffs.mesh,flashLight,rain,serviceRing.mesh,strikes.mesh,blobs.mesh,...demolish.meshes);flashLight.intensity=0;serviceRing.reset();plume=[];strikes.reset();crash.reset();crows.reset(s)
- landscape(scene,s.world);addDetail(scene,s.world);wall=new T.Mesh(zoneGeo[0],zoneMat);wall.frustumCulled=false;wall.renderOrder=2;scene.add(wall)
+ dressFoes(s.seed,kind,s.tanks[0].paint);landscape(scene,s.world);addDetail(scene,s.world);wall=new T.Mesh(zoneGeo[0],zoneMat);wall.frustumCulled=false;wall.renderOrder=2;scene.add(wall)
  actors=new Map();props=new Map()
  hiddenCrowns=new Set();trails.reset();scene.add(trails.mesh)
  tracers=Array.from({length:12},()=>{let o=new T.Mesh(shapes.box,tracerMat);o.visible=false;scene.add(o);return o})
@@ -302,7 +302,7 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
    let old=m;m=vehicle(u,s.human&&u.id===0);if(old){m.run.odo=old.run.odo;freeInstances(old.g)}
    scene.add(m.g);actors.set(original,m)
   }
-  m.tint(u.paint)
+  m.tint(u.paint);m.rings(u.kills)
   m.g.visible=true;m.detail(u===t?quality?0:1:farness(d2(u,t),zoom,42,120))
   m.g.position.set(u.x,ground(u.x,u.z),u.z)
   let a=point(u,u.yaw,2),b=point(u,u.yaw,-2),c=point(u,u.yaw+PI/2,2),d=point(u,u.yaw-PI/2,2)

@@ -121,6 +121,38 @@ function shelter(w, t, p) {
   return null
 }
 
+// With two or three survivors, crews without visual contact search
+// the last fight, then cross the announced safe area on offset routes.
+// No reads of the other tanks, their health, or the hidden final centre.
+function lateSearch(s,t){
+  const a=t.ai,z=s.zone
+  const at=a.lastSeen
+  let clue=null,label=L.search
+  if(a.memory&&s.time-at<11&&dist(a.memory,z)<z.r-8)clue=a.memory
+  if(a.sound&&s.time<a.sound.until+4&&(!clue||a.sound.until-5>at)&&dist(a.sound,z)<z.r-8){
+    clue=a.sound;label=L.heard
+  }
+  if(clue&&dist(t,clue)>24&&!obstruct(s.world,clue.x,clue.z,3.4)){
+    pathTo(s,t,clue,label)
+    return
+  }
+  const center=z.next.r>12?z.next:z
+  const span=min(s.count===2?27:44,center.r*.43)
+  if(!a.sweep||dist(a.sweep,t)<12||dist(a.sweep,center)>span+10||
+     a.sweep.until<=s.time||obstruct(s.world,a.sweep.x,a.sweep.z,3.4)){
+    const angle=bearing(t,center)+a.side*(.34+.65*a.patience)
+    a.sweep=null
+    for(const delta of [0,.7,-.7,1.4,-1.4,2.1,-2.1,PI]){
+      const q=point(center,angle+delta,span)
+      if(dist(t,q)<10||obstruct(s.world,q.x,q.z,4))continue
+      a.sweep={...q,until:s.time+max(6,dist(t,q)/10+3)}
+      break
+    }
+  }
+  if(a.sweep)pathTo(s,t,a.sweep,L.patrol)
+  else pathTo(s,t,center,L.toCircle)
+}
+
 function sense(s, t) {
   let a = t.ai,
     style = styles[a.type],
@@ -188,13 +220,22 @@ function sense(s, t) {
   if (!danger && !stale && s.time < a.plan) return
   a.plan = s.time + .6 + R() * .65
   let p = bestSite(s, t, style)
+  let steal = p && p.kind === 'scrap' && style.greed*a.risk > .75 &&
+    t.hp > .36*t.cap && !danger && dist(t,p)<92 && disputed(s,t,p)
+  if(s.count<=3&&!danger&&z.r>18&&!t.progress){
+    // Keep nearby service stops, valuable cargo and urgent repairs.
+    // Skip the long supply runs that separate the last crews.
+    const radius=s.count===2?70:100
+    const near=p&&dist(t,p)<p.r+8
+    const useful=p&&dist(t,p)<radius&&
+      (p.kind==='shop'||p.kind==='drop'||p.kind==='repair'&&t.hp<t.cap*.45)
+    if(!near&&!useful&&!steal)p=null
+  }
   let d = target ? dist(t, target) : Infinity
   a.guard=null
   a.supply=p?.kind==='drop'?p:null
   a.stop = false;
   a.reverse = false
-  let steal = p && p.kind === 'scrap' && style.greed*a.risk > .75 &&
-    t.hp > .36*t.cap && !danger && dist(t,p)<92 && disputed(s,t,p)
   // Only hold a lane when a visible rival is actually approaching the
   // prize. Reloading or taking damage sends the crew back to manoeuvring.
   if (!danger && a.supply && target && d2(target,p)<sq(32) &&
@@ -285,6 +326,8 @@ function sense(s, t) {
       t.hp>t.cap*.44 && dist(a.memory,z)<z.r-16 && dist(t,a.memory)>17) {
     if (a.pursuitUntil !== a.grudgeUntil) { s.metrics.chases++; a.pursuitUntil=a.grudgeUntil }
     pathTo(s,t,a.memory,L.chase)
+  } else if (s.count<=3&&!target&&!p&&z.r>18&&!t.progress) {
+    lateSearch(s,t)
   } else if (!target && a.memory && s.time - a.lastSeen < 3.7 && style.risk > .92 && t.hp > t.cap * .56 && (t.era || t
       .parts < 2) && dist(a.memory, t) > 16) {
     pathTo(s, t, a.memory, L.search)

@@ -8,16 +8,32 @@ const eras=[
  {name:'средняя',wheels:5,wr:.47,z0:-2.08,dz:.98,wy:.535,front:[-2.92,.80,.38],rear:[2.92,.78,.41],roll:0,track:.60,x:1.86},
  {name:'новая',wheels:6,wr:.40,z0:-2.14,dz:.86,wy:.465,front:[-2.94,.74,.36],rear:[2.94,.74,.38],roll:3,track:.64,x:1.84}
 ]
-// Окраски игрока, номер лежит в t.paint. Только вид: на обнаружение не влияет. css — образец для меню, own — [краска, пятна] по эпохам
+// Окраски игрока, номер лежит в t.paint. Только вид: на обнаружение не влияет. css — образец для меню, own — [краска, пятна] по эпохам,
+// pat — узор из art/camo.py, тогда own остаётся на мелочах и до загрузки картинки
 const tankPaints=[
  {ru:'Полевая',en:'Field',css:'#5b5a42',own:[[0x5b5a42,0x403e2e],[0x58573f,0x39372a],[0x56553f,0x31302a]]},
  {ru:'Уголь',en:'Charcoal',css:'#33363a',own:[[0x33363a,0x1f2123]]},
  {ru:'Глина',en:'Clay',css:'#69402f',own:[[0x69402f,0x35241d]]},
- {ru:'Изморозь',en:'Hoarfrost',css:'#8f918b',own:[[0x8f918b,0x4f5350]]}
+ {ru:'Изморозь',en:'Hoarfrost',css:'#8f918b',pat:'frost',own:[[0x8f918b,0x4f5350]]},
+ {ru:'Тайга',en:'Taiga',css:'#4d4a35',pat:'taiga',own:[[0x6a6446,0x2b3526]]},
+ {ru:'Сеть',en:'Netting',css:'#5b563f',pat:'net',own:[[0x6d674c,0x33382a]]},
+ {ru:'Ржавчина',en:'Rust',css:'#5d3a28',pat:'rust',own:[[0x6d3522,0x4f5341]]},
+ {ru:'Осколки',en:'Shards',css:'#575340',pat:'splinter',own:[[0x71705a,0x46503c]]},
+ {ru:'Сухая глина',en:'Dry mud',css:'#716147',pat:'takyr',own:[[0x8a7355,0x474a37]]},
+ {ru:'Камыш',en:'Reeds',css:'#615438',pat:'stripes',own:[[0x7c6b46,0x25251d]]},
+ {ru:'Цифра',en:'Pixel',css:'#565a51',pat:'digit',own:[[0x7b7d72,0x3a4038]]},
+ {ru:'Лоскуты',en:'Patchwork',css:'#585344',pat:'patch',own:[[0x5c5b43,0x6b4030]]},
+ {ru:'Ломаная',en:'Dazzle',css:'#565958',pat:'dazzle',own:[[0x57646c,0x1d1f21]]},
+ {ru:'Жар',en:'Embers',css:'#2e221c',pat:'ember',own:[[0x211f1e,0x4d2110]]}
 ]
 const ownPaint=(n,era)=>{let o=(tankPaints[n]||tankPaints[0]).own;return o[era]||o[0]}
 const paints={
  foe:[[0x766b52,0x4c4132],[0x62666a,0x3e4347],[0x6c5f47,0x434934],[0x6b523c,0x3f3228],[0x54625b,0x333f38]]}
+// Узоры противников: по три на погоду, две машины из пяти остаются в ровной краске. «Ломаная» и «Жар» бывают только у игрока
+const foeSets=[[4,5,11],[7,6,10],[4,8,5],[9,8,11],[3,7,10],[10,5,6]]
+let foeSet=[],foeShift=0
+const foeWear=id=>foeSet[(id*7+foeShift)%5]
+function dressFoes(seed,kind,own){foeSet=foeSets[kind]||[];foeShift=seed%5;let l=[...foeSet,own].map(n=>tankPaints[n]?.pat).filter(Boolean);Gfx.undress(l);l.forEach(Gfx.pattern)}
 // Контур ленты: выпуклая оболочка катков, ведущего и направляющего колёс
 const trackPath=eras.map(e=>{
  let pts=[],circ=([z,y,r])=>{for(let i=0;i<40;i++)pts.push([z+cos(i/40*TAU)*r,y+sin(i/40*TAU)*r])}
@@ -55,7 +71,7 @@ const vehicleKey=t=>t.era+':'+t.m.join(),GEAR=['wheel','idler','sprocket','link'
 // still: машина брошена и не двигается, вдали она склеена целиком
 function vehicle(t,own,burnt=0,open=false,still=false){
  let era=t.era,e=eras[era],m=t.m,M='tank'+era,g=new T.Group(),body=new T.Group(),tower=new T.Group(),barrel=new T.Group()
- let [col,camo]=own?ownPaint(t.paint,era):paints.foe[t.id%5]
+ let wear=own?t.paint||0:still?undefined:foeWear(t.id),[col,camo]=wear===undefined?paints.foe[t.id%5]:ownPaint(wear,era)
  let up=(p,k)=>{let l=[];for(let i=1;i<=min(3,m[k]);i++)l.push(p+k+'_'+i);return l}
  let sets={hull:['hull',...up('h',1),...up('h',2),...up('h',5)],turret:['turret',...up('t',1),...up('t',3),...up('t',4)],gun:['gun'+min(3,m[0])],wheel:['wheel'],idler:['idler'],sprocket:['sprocket'],link:['link']}
  // Корпус и башня склеены под набор модулей. Считаем, сколько машин держат склейку: у ненужной освобождаем память видеокарты
@@ -65,9 +81,9 @@ function vehicle(t,own,burnt=0,open=false,still=false){
   return q
  }
  let mat=armorPool.pop()||armorMat(),top=armorPool.pop()||armorMat(),tm=tubePool.pop()||tubeMat(),marked=t.scars||scarsOf(t),self
- g.userData.release=()=>{for(let q of held)if(!--q.userData.refs)q.dispose();held.clear();marked.on.delete(self);armorPool.push(mat,top);tubePool.push(tm);g.userData.release=null}
- tm.userData.hitN.value=0
- for(let q of [mat,top,tm]){q.userData.camo.value.set(camo);q.userData.base.value.set(col);q.userData.burn.value=burnt;q.userData.mark.value.set(own?0xf2b23c:[0xd9cfae,0xb9c7cf,0xc8b46a,0xd08a62,0x9fc7b2][t.id%5])}
+ g.userData.release=()=>{for(let q of [mat,top,tm])Gfx.dress(q);for(let q of held)if(!--q.userData.refs)q.dispose();held.clear();marked.on.delete(self);armorPool.push(mat,top);tubePool.push(tm);g.userData.release=null}
+ tm.userData.hitN.value=0;tm.userData.ring.value.set(0,Art.meta(M).muzzle[min(3,m[0])])
+ for(let q of [mat,top,tm]){Gfx.dress(q,tankPaints[wear]?.pat);q.userData.camo.value.set(camo);q.userData.base.value.set(col);q.userData.burn.value=burnt;q.userData.mark.value.set(own?0xf2b23c:[0xd9cfae,0xb9c7cf,0xc8b46a,0xd08a62,0x9fc7b2][t.id%5])}
  let mesh=(k,q,p)=>{let o=new T.Mesh(geo(k,0),q);o.castShadow=o.receiveShadow=true;p.add(o);return o}
  let parts={hull:mesh('hull',mat,body)};if(!open){parts.turret=mesh('turret',top,tower);parts.gun=mesh('gun',tm,barrel)}
  // Сорванная башня: на корпусе пустой погон, у башни видно днище. Модель одна на все эпохи, высота и ширина подгоняются
@@ -109,9 +125,9 @@ function vehicle(t,own,burnt=0,open=false,still=false){
  }
  // Перекраска меняет только два цвета в материале, модель не пересобирается
  let shown=t.paint
- function tint(n){if(!own||n===shown)return;shown=n;let [a,b]=ownPaint(n,era);for(let q of [mat,top,tm]){q.userData.base.value.set(a);q.userData.camo.value.set(b)}}
+ function tint(n){if(!own||n===shown)return;shown=n;let [a,b]=ownPaint(n,era);for(let q of [mat,top,tm]){Gfx.dress(q,tankPaints[n]?.pat);q.userData.base.value.set(a);q.userData.camo.value.set(b)}}
  roll()
- self={g,body,tower,barrel,run,roll,detail,tint,muzzle:Art.meta(M).muzzle[min(3,m[0])],mat,top,key:vehicleKey(t)}
+ self={g,body,tower,barrel,run,roll,detail,tint,rings:n=>{tm.userData.ring.value.x=min(12,n||0)},muzzle:Art.meta(M).muzzle[min(3,m[0])],mat,top,key:vehicleKey(t)}
  marked.on.add(self);wearScars(marked)
  return self
 }

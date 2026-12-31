@@ -357,6 +357,10 @@ function earnHonor(s,t,id){
   if(!s.human||s.demo||s.drill||s.recorded||t?.id!==0||s.honors.length>=3||s.honors.some(h=>h.id===id))return
   s.honors.push({id,at:s.time})
 }
+// Поступки игрока за бой для заданий дня (crew.js). На ход боя не влияют
+function tally(s,t,id){
+  if(s.human&&!s.demo&&!s.drill&&t?.id===0)(s.tally??={})[id]=(s.tally[id]||0)+1
+}
 function repair(s, t) {
   if (t.kits <= 0 || t.repairCd > 0 || (!t.track && !t.engine && !t.breech && t.hp >= t.cap)) return
   t.kits--;t.usedKit=true
@@ -555,7 +559,7 @@ function service(s,t,dt) {
       t.smokes = 2;
       t.special = 4;
       t.breech = t.track = t.engine = 0
-      earnHonor(s,t,'honorDrop')
+      earnHonor(s,t,'honorDrop');tally(s,t,'drop')
       s.metrics.drops++
       if (s.human) s.feed.unshift({ type: 'drop', at: s.time, by: t.name, name: t.name, who: L.airdrop, killer: t.id })
       if (t.id) tell(s, s.tanks[0], t.name + L.dropTaken)
@@ -584,7 +588,7 @@ function service(s,t,dt) {
   t.ai.plan = 0
 }
 
-function destroy(s, t, by, power = 0) {
+function destroy(s, t, by, power = 0, cause = L.zone) {
   if (t.loss) return
   // Сильный выстрел срывает башню, обычный в каждом четвёртом случае. Остов без башни ниже: укрытие из него хуже
   t.toss = !!by && (power >= .6 || (t.id * 7 + s.count) % 4 === 0)
@@ -593,7 +597,7 @@ function destroy(s, t, by, power = 0) {
   t.loss = {
     rank: s.count--,
     at: s.time,
-    by: by ? by.name : L.zone
+    by: by ? by.name : cause
   }
   if (by) by.kills++
   if(s.human&&!s.drill){
@@ -625,7 +629,7 @@ function destroy(s, t, by, power = 0) {
   })
   s.feed.unshift({
     at: s.time,
-    by: by ? by.name : L.zone,
+    by: by ? by.name : cause,
     name: t.name,
     who: t.toss && power>=.6 ? t.name+' · '+L.turretOff : t.name,
     turretOff: t.toss && power>=.6,
@@ -692,6 +696,7 @@ function ram(s,t,u){
     v.lastDamage={...v.threat,name:by.name,ram:true}
     ;(v.contributors??=new Set()).add(by.id)
     by.dealt+=amount
+    tally(s,by,'ram')
     m.damage+=amount
     if(!s.metrics.first)s.metrics.first=s.time
     return amount

@@ -1,6 +1,6 @@
 'use strict'
 // Приборы боя: рисуются на холсте #hud каждый кадр. Железо, барабаны и стрелки берутся из look.js.
-const hud=document.querySelector('#hud'),ctx=hud.getContext('2d')
+const hud=document.querySelector('#hud');let ctx=hud.getContext('2d')
 const gold='#e9b062',mint='#a9bd86',red='#e2654c',ice='#b3c5cb',white='#eee5cd',ink='rgba(12,13,11,.82)',dim='#b7ae96'
 const say=(ru,en)=>language==='ru'?ru:en
 let W,H,scale=1,dpr=1,unit=1,cacheMap=null
@@ -375,10 +375,22 @@ function drawHUD(s,t,yaw,view,zoom,map,spectate){
 }
 
 // Жетон за поступок: табличка выезжает справа под картой. Если заслужены сразу два, показываются по очереди. Звон даёт audio.js по тому же расчёту
-const honorHold=3.8,honorLand=.42,honorPic=id=>'h_'+id.slice(5).toLowerCase()
-function honorNow(s){let from=-honorHold;for(const e of s.honors||[]){from=max(e.at,from+honorHold);const k=s.time-from;if(k>=0&&k<honorHold)return {id:e.id,k}}}
+const honorHold=3.8,honorLand=.42,honorPic=id=>id.startsWith('order')?'h_order':'h_'+id.slice(5).toLowerCase()
+// Приказ закрыт прямо в бою: та же табличка. Сверяемся дважды в секунду, в состояние боя ничего не пишем
+const orderLogs=new WeakMap()
+function ordersClosed(s){
+ let q=orderLogs.get(s);if(!s.human||s.demo||s.drill||s.recorded||!profile.matches)return q?.list
+ if(!q)orderLogs.set(s,q={next:0,list:[],left:dailyOrders().filter(o=>!o.done)})
+ if(s.time>=q.next){q.next=s.time+.5;const d=deeds(s,false);q.left=q.left.filter(o=>{if(o.have+floor(d[o.id])<o.need)return true;q.list.push({id:'order_'+o.id,at:s.time,xp:o.xp})})}
+ return q.list
+}
+function honorNow(s){
+ let from=-honorHold,l=ordersClosed(s);l=l?.length?[...s.honors||[],...l].sort((a,b)=>a.at-b.at):s.honors||[]
+ for(const e of l){from=max(e.at,from+honorHold);const k=s.time-from;if(k>=0&&k<honorHold)return {id:e.id,k,xp:e.xp}}
+}
 function honorPlate(s,right,y,w,h){
  const e=honorNow(s);if(!e)return
+ if(e.xp)w*=1.22
  const put=e.k<.26?1-(1-e.k/.26)**3:clamp((honorHold-e.k)/.28,0,1)**2,x=right-w+(1-put)*(w+34),d=h*1.12,X=x+h*.58,Y=y+h/2,hit=e.k-honorLand,fall=clamp(1+hit/.15,0,1),k=1+.8*(1-fall)**2
  Look.plate(x,y,w,h,.96)
  if(fall){ctx.save();ctx.translate(X,Y);ctx.scale(k,k);Look.icon(honorPic(e.id),-d/2,-d/2,d,fall);ctx.restore()} // жетон ложится на табличку с размаху
@@ -386,7 +398,27 @@ function honorPlate(s,right,y,w,h){
   const q=ctx.createRadialGradient(X,Y,0,X,Y,d*.8);q.addColorStop(0,'rgba(255,214,150,.55)');q.addColorStop(.45,'rgba(255,170,80,.18)');q.addColorStop(1,'rgba(255,150,60,0)')
   ctx.globalCompositeOperation='lighter';ctx.globalAlpha=(1-hit/.45)**2;ctx.fillStyle=q;ctx.fillRect(X-d,Y-d,d*2,d*2);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over'
  }
- textAt(say('ЖЕТОН','TOKEN'),x+h*1.18,Y-h*.13,h*.21,dim);textAt(L[e.id],x+h*1.18,Y+h*.26,h*.29,gold)
+ const room=w-h*1.34;let size=h*.29;ctx.font=font(size,true);size*=min(1,room/ctx.measureText(L[e.id]).width)
+ textAt(e.xp?L.orderDone.toUpperCase()+'  +'+e.xp:say('ЖЕТОН','TOKEN'),x+h*1.18,Y-h*.13,h*.21,dim);textAt(L[e.id],x+h*1.18,Y+h*.26,size,gold)
+}
+
+// Каждый новый приём рисования видеодрайвер собирает при первой встрече, это 50–280 мс посреди боя: рана на краю прицела, отсвет
+// жетона, повёрнутая башенка. Показываем их ему заранее, на отдельном холсте, пока открывается меню
+function rehearse(){
+ const main=ctx,c=document.createElement('canvas');c.width=c.height=360;ctx=c.getContext('2d')
+ try{
+  const g=ctx,part=Look.sprite('part',64,64,g=>{g.fillStyle='#777';g.fillRect(8,8,48,48)}),each=f=>{for(const o of [1,.5]){g.save();g.globalAlpha=o;f(o);g.restore()}}
+  for(const a of [0,.4,PI/2,2])each(o=>{g.translate(80,80);g.rotate(a);g.scale(1+o*a/4,1+o*a/4);g.drawImage(part,-32,-32,64,64);rect(-9,-14,18,9,'rgba(255,70,34,.6)');path([[0,-9],[7,8],[0,4],[-7,8]],gold,1,true)})
+  for(const cap of ['butt','round'])for(const join of ['miter','round'])each(()=>{
+   g.lineCap=cap;g.lineJoin=join;for(const [r,w] of [[30,7],[30,2],[3,1.4],[90,3]]){circle(120,120,r,'rgba(0,0,0,.7)',w,false,.2,1.4);circle(120,120,r,gold,w)}
+   circle(120,120,4,gold,1,true);circle(120,120,40,'rgba(0,0,0,.3)',1,true);path([[20,20],[60,44],[100,22]],'rgba(0,0,0,.6)',4.6);path([[20,20],[60,44],[100,22]],white,1.5);path([[20,60],[60,84],[100,62]],red,1,true);g.setLineDash([6,5]);path([[10,200],[200,220]],gold,2);circle(120,120,60,gold,2);g.setLineDash([])
+   g.strokeStyle=gold;g.lineWidth=1;g.strokeRect(9.5,9.5,16,16)})
+  for(const head of [true,false])each(o=>{g.translate(40,250);g.scale(1+o*.3,1+o*.3);outlined('−47',0,0,head?31:13,'#ffe6bd','left',head);textAt('16 : 0',90,0,17,white,'right',true,head)})
+  for(const k of [.12,honorLand+.05,honorLand+.3])honorPlate({honors:[{id:'honorFirst',at:0}],time:k},350,280,220,60)
+  Look.lamp(300,60,22,'#ff7a35',.8);Look.strip(150,20,120,26);Look.bar(150,60,120,11,.5,red,4)
+  g.beginPath();g.arc(120,120,70,0,TAU);g.clip();each(()=>{g.drawImage(part,60,60,120,120);circle(120,120,66,ice,2);path([[60,120],[180,130]],red,2);path([[90,90],[150,92],[120,150]],gold,1,true);textAt('N',120,120,12)})
+ }finally{ctx=main}
+ window.createImageBitmap?.(c).then(b=>b.close(),()=>{})
 }
 
 // ---------- Телефон ----------

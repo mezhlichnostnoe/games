@@ -482,6 +482,7 @@ function fellTrees(s, t) {
           p.at = s.time;
           t.v *= .83
           effect(s, 'tree', p, ground(p.x, p.z) + .6, .63)
+          tally(s, t, 'trees')
         }
       }
     }

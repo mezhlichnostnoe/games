@@ -257,7 +257,7 @@ const Sound=(()=>{
    }else if(page==='map'||screen==='map')play('page',.30,{bus:ui})
    screen=page
   }
-  if(page==='end'&&!s.demo&&!(s.after>0)&&!next.stamped){next.stamped=1;(s.honors||[]).forEach((h,i)=>play('token',.42,{bus:ui,wait:honorStamp+i*honorGap,rate:1-.06*i,wild:.02}))}
+  if(page==='end'&&!s.demo&&!(s.after>0)&&!next.stamped){next.stamped=1;(s.honors||[]).forEach((h,i)=>play('token',.42,{bus:ui,wait:honorStamp+i*honorGap,rate:1-.06*i,wild:.02}));(s.orders||[]).filter(o=>o.have>o.was).forEach((o,i)=>o.fresh&&play('token',.36,{bus:ui,wait:1.5+i*.16,rate:.86,wild:.02}))}
   const menu=page==='front'||page==='crew'||page==='help'&&helpPage==='front',over=page==='end'||page==='review'
   if(live)world.knob.to(1,.05);else if(!over)world.knob.to(0,.02)
   air.knob.to(live?1:menu?1.2:over?.8:0,live||menu?.2:.05);music.knob.to(live||menu||over?1:0,.06)

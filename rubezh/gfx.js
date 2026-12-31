@@ -186,25 +186,43 @@ const Gfx=(()=>{
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.46,.445,.42),bowl*.75);sMetal=mix(sMetal,.85,bowl);sRough=mix(sRough,.33,bowl);
       hitBump+=q/max(r,.001)*(r/R)*smoothstep(R*1.15,R*.85,r)*.62;hitGlow+=hot*hot*bowl*.4;
      }}}`
+ // Узоры камуфляжа (art/camo.py): плитка 5,2×5,2 м. Картинка раскрывается в стороне от игры и сразу уходит в видеокарту, иначе первый
+ // встречный в новом узоре стоил бы 12 мс посреди боя. Пока её нет, машина в ровной краске
+ const patterns=new Map(),plain=new T.Texture()
+ function pattern(name){
+  let t=patterns.get(name),i;if(t)return t
+  t=new T.Texture();t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;t.wait=new Set();patterns.set(name,t)
+  const u=ART_IMAGES['camo_'+name],n=quality?1024:512 // телефону хватит четверти: 1,4 МБ вместо 5,6
+  const on=q=>{t.image=q;t.needsUpdate=true;if(patterns.get(name)===t)renderer.initTexture(t);t.wait.forEach(d=>{if(d.pat.value===t)d.patOn.value=1});t.wait.clear()}
+  const plan=()=>{i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=c.height=n;c.getContext('2d').drawImage(i,0,0,n,n);on(c)};i.src=u} // старый браузер
+  if(window.createImageBitmap)createImageBitmap(new Blob([Look.bytes(u)],{type:'image/webp'}),{resizeWidth:n,resizeHeight:n,resizeQuality:'medium'}).then(on,plan);else plan()
+  return t
+ }
+ function dress(q,name){ // надеть узор на материал брони, без имени снять
+  const d=q.userData;if(!name){d.pat.value=plain;d.patOn.value=0;return}
+  let t=pattern(name);d.pat.value=t;d.patOn.value=+(t.version>0);if(!t.version)t.wait.add(d)
+ }
+ const undress=keep=>{for(let [n,t] of patterns)if(!keep.includes(n)){t.dispose();patterns.delete(n)}} // память видеокарты: чужие узоры прошлого боя
  function surfaceMaterial({armor=false,art=false,lift=0,tile=2,metal=0,snow=true}={}){
   let m=new T.MeshStandardMaterial({roughness:1,metalness:0,envMapIntensity:.75,vertexColors:armor||art})
   m.userData.camo={value:new T.Color(0x3c452e)};m.userData.burn={value:0};m.userData.base={value:new T.Color(0x5d6b3e)};m.userData.mark={value:new T.Color(0xf2b23c)}
+  if(armor){m.userData.pat={value:plain};m.userData.patOn={value:0};m.userData.ring={value:new T.Vector2()}}
   if(armor)Object.assign(m.userData,{hitN:{value:0},hit:{value:Array.from({length:HITS},()=>new T.Vector4())},hitDir:{value:Array.from({length:HITS},()=>new T.Vector4(0,0,-1,0))}})
   m.onBeforeCompile=s=>{
-   Object.assign(s.uniforms,{uSurf:{value:surf},uNoise:{value:noise},uZone:share.zone,uEdge:share.edge,uSnow:snow?share.snow:{value:0},uCamo:m.userData.camo,uBurn:m.userData.burn,uBase:m.userData.base,uMark:m.userData.mark},armor&&{uHit:m.userData.hit,uHitDir:m.userData.hitDir,uHitN:m.userData.hitN,uNow:share.now})
+   Object.assign(s.uniforms,{uSurf:{value:surf},uNoise:{value:noise},uZone:share.zone,uEdge:share.edge,uSnow:snow?share.snow:{value:0},uCamo:m.userData.camo,uBurn:m.userData.burn,uBase:m.userData.base,uMark:m.userData.mark},armor&&{uHit:m.userData.hit,uHitDir:m.userData.hitDir,uHitN:m.userData.hitN,uNow:share.now,uPat:m.userData.pat,uPatOn:m.userData.patOn,uRing:m.userData.ring})
    s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
     #ifdef USE_COLOR
     attribute float aSurf;attribute vec4 aData;uniform vec3 uBase,uMark;varying vec3 vArt;${art?'attribute vec4 iWall,iRoof,iTrim;':''}
     #endif
-    varying float vSurf;varying vec3 vLP,vLN,vWP;${armor?'varying float vHit;':''}`)
+    varying float vSurf;varying vec3 vLP,vLN,vWP;${armor?'varying float vHit,vTone;':''}`)
    .replace('#include <begin_vertex>',`#include <begin_vertex>
-    vSurf=0.;
+    vSurf=0.;${armor?'vTone=0.;':''}
     #ifdef USE_COLOR
      // aData: роль цвета, поверхность×10+глянец, кромка, затенение. У деталей из кода его нет, приходит (0,0,0,1)
      // Волокна дерева: +90 вдоль X, +180 вдоль Z, без прибавки вверх (art/kit.py, grain_of)
      vSurf=aSurf;vArt=vec3(aData.z/255.,1.,0.);
      if(aData.w>1.5){vArt.y=aData.w/255.;vArt.z=floor((aData.y+.5)/90.);float sk=aData.y-vArt.z*90.;vSurf=floor(sk*.1+.01)+mod(sk,10.)*.1;
-      vColor.rgb=aData.x<.5?pow(color.rgb,vec3(2.2)):aData.x<1.5?uBase:aData.x<2.5?uBase*.58:uMark;
+      vColor.rgb=aData.x<.5?pow(color.rgb,vec3(2.2)):aData.x<1.5?uBase:aData.x<2.5?uBase*.58:uMark;${armor?'vTone=aData.x<.5||aData.x>2.5?0.:aData.x<1.5?1.:.58;':''}
       ${art?'if(aData.x>3.5){vec4 q=aData.x<4.5?iWall:aData.x<5.5?iRoof:iTrim;vColor.rgb=q.rgb*pow(color.rgb,vec3(2.2));vSurf=q.w;}':''}}
     #endif
     vLP=position;vLN=normal;${armor?'vHit=1.;':''}
@@ -224,7 +242,7 @@ const Gfx=(()=>{
    s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
     precision highp sampler2DArray;
     uniform sampler2DArray uSurf;uniform sampler2D uNoise;uniform vec3 uCamo,uZone;uniform float uBurn,uEdge,uSnow;
-    varying float vSurf;varying vec3 vLP,vLN,vWP;float sGloss,sMetal,sRough,sAO=1.;${armor?scarHead:''}
+    varying float vSurf;varying vec3 vLP,vLN,vWP;float sGloss,sMetal,sRough,sAO=1.;${armor?scarHead+'uniform sampler2D uPat;uniform float uPatOn;uniform vec2 uRing;varying float vTone;':''}
     #ifdef USE_COLOR
     varying vec3 vArt;
     #endif`)
@@ -241,7 +259,11 @@ const Gfx=(()=>{
     vec3 lp=vLP+vec3(0.,${lift.toFixed(2)},0.);
     if(layer>6.5){
      float cn=texture2D(uNoise,lp.xz*.085+lp.yx*vec2(.11,.07)).r;
-     diffuseColor.rgb=mix(diffuseColor.rgb,uCamo*st.r*2.,smoothstep(.52,.56,cn)*.85);
+     // Узор кладётся одной наклонной проекцией: вдоль борта ровно, на крыше чуть скошен, зато нигде нет шва
+     vec3 pc=texture2D(uPat,vec2(lp.z+lp.x*.6,lp.y-abs(lp.x)*.8)/5.2).rgb*vTone;
+     diffuseColor.rgb=mix(mix(diffuseColor.rgb,uCamo*st.r*2.,smoothstep(.52,.56,cn)*.85),pc*st.r*2.,uPatOn*step(.3,vTone));
+     ${lift?`{ // белые кольца на стволе по числу подбитых, первое ближе к дулу. uRing: сколько и где срез ствола
+      float rq=(vLP.z+uRing.y-1.1)/.21,ri=floor(rq);if(ri>=0.&&ri<uRing.x)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.56,.54,.47)*st.r*2.,smoothstep(.29,.21,abs(fract(rq)-.5))*.92);}`:''}
      float worn=st.a*smoothstep(.35,.7,texture2D(uNoise,lp.zx*.21+lp.y*.13).g);
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.32,.29),worn*.45);sMetal=worn*.6;sRough=mix(sRough,.42,worn);
     }
@@ -636,5 +658,5 @@ const Gfx=(()=>{
   return out
  }
  setWeather(0)
- return {sunDir,share,tuft,flareGLSL,night,surf,noise,gravel,surfaceMaterial,leafMaterial,skyMaterial,environment,Puffs,Post,Kit,profile,loft,rounded,exposure,sky,weathers,setWeather,glsl:V}
+ return {sunDir,share,tuft,flareGLSL,night,surf,noise,gravel,surfaceMaterial,pattern,dress,undress,leafMaterial,skyMaterial,environment,Puffs,Post,Kit,profile,loft,rounded,exposure,sky,weathers,setWeather,glsl:V}
 })()
