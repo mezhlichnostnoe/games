@@ -266,9 +266,14 @@ const Gfx=(()=>{
     {float zd=length(vWP.xz-uZone.xy)-uZone.z;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.026,.023,.021)*(.5+st.r),.86*smoothstep(-2.,26.,zd+(wn.g-.5)*16.));}
     {// Мокрые потёки и сажа на стенах
      float wall=1.-abs(normalize(vLN).y),drip=texture2D(uNoise,vec2((vWP.x+vWP.z)*.31,vWP.y*.035)).g*.6+texture2D(uNoise,vec2((vWP.x-vWP.z)*.93,vWP.y*.06)).b*.4;
-     diffuseColor.rgb*=1.-wall*.55*smoothstep(.42,.70,drip);diffuseColor.rgb*=mix(.74,1.,smoothstep(.3,.6,wn.g));sRough*=.80;}
+     diffuseColor.rgb*=1.-wall*(layer>7.5?.16:.55)*smoothstep(.42,.70,drip);diffuseColor.rgb*=mix(.74,1.,smoothstep(.3,.6,wn.g));sRough*=.80;}
     if(layer>3.5&&layer<4.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.24,.11,.05)*st.r*2.,st.a*.7);
-    if(layer>7.5)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.076,.045)*st.r*2.,smoothstep(.55,.95,normalize(vLN).y)*smoothstep(.40,.62,wn.g)*.75);
+    if(layer>7.5){// Камень: слои породы на боках, тонкие трещины, светлый лишайник, мох сверху
+     float up=normalize(vLN).y;vec4 k1=texture2D(uNoise,vLP.xz*.083+vLP.y*vec2(.061,.047)),k2=texture2D(uNoise,suv*vec2(.055,.31)+.37),k3=texture2D(uNoise,suv*.29+k1.rg*.10);
+     diffuseColor.rgb*=1.-.42*(1.-abs(up))*smoothstep(.50,.66,k2.g);
+     diffuseColor.rgb*=1.-.50*(1.-smoothstep(.0,.028,abs(k3.g-.52)))*smoothstep(.40,.60,k1.r);
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.185,.190,.150)*(.45+st.r),smoothstep(.52,.76,k3.g*.5+k1.g*.5)*.58*smoothstep(-.35,.35,up));
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.076,.045)*st.r*2.,smoothstep(.55,.95,up)*smoothstep(.40,.62,wn.g)*.75);}
     if(layer>.5&&layer<3.5)diffuseColor.rgb*=1.-.22*smoothstep(.45,.8,st.a);
     if(uSnow>0.){// Снег лежит на том, что смотрит вверх. Возле пожара он тает
      vec4 s1=texture2D(uNoise,vWP.xz*.43+vWP.y*.11);float melt=1.-smoothstep(-24.,-6.,length(vWP.xz-uZone.xy)-uZone.z+(wn.g-.5)*10.);
@@ -303,6 +308,13 @@ const Gfx=(()=>{
   for(let y=0;y<c.width;y++)for(let x=0;x<c.width;x++){let k=(y*c.width+x)*4;if(p[k+3]<40){let f=y<H&&x<H;p[k]=f?72:128;p[k+1]=f?98:140;p[k+2]=f?66:74;p[k+3]=max(p[k+3],1)}}
   atlas.image={data:new Uint8Array(p.buffer),width:c.width,height:c.width};atlas.isDataTexture=true;atlas.flipY=true;atlas.generateMipmaps=true;atlas.minFilter=T.LinearMipmapLinearFilter;atlas.unpackAlignment=4;atlas.needsUpdate=true}
   addEventListener('DOMContentLoaded',()=>i.src=ART_IMAGES.leaves)}
+ // Пучки травы (art/grass.py): четыре по 512×256. Прозрачным точкам даём средний цвет, чтобы по краю не было каймы
+ const tuft=new T.Texture();tuft.colorSpace=T.SRGBColorSpace;tuft.anisotropy=4
+ {let i=new Image();i.onload=()=>{
+  let c=document.createElement('canvas');c.width=i.width;c.height=i.height;let g=c.getContext('2d',{willReadFrequently:true});g.drawImage(i,0,0);let p=g.getImageData(0,0,c.width,c.height).data
+  for(let k=0;k<p.length;k+=4)if(p[k+3]<40){p[k]=102;p[k+1]=91;p[k+2]=57;p[k+3]=max(p[k+3],1)}
+  tuft.image={data:new Uint8Array(p.buffer),width:c.width,height:c.height};tuft.isDataTexture=true;tuft.flipY=true;tuft.generateMipmaps=true;tuft.minFilter=T.LinearMipmapLinearFilter;tuft.unpackAlignment=4;tuft.needsUpdate=true}
+  addEventListener('DOMContentLoaded',()=>i.src=ART_IMAGES.grass)}
  function leafMaterial(fir){
   let m=new T.MeshStandardMaterial({map:atlas,alphaTest:.4,alphaToCoverage:true,side:T.DoubleSide,roughness:.86,envMapIntensity:.6})
   m.onBeforeCompile=s=>{
@@ -418,7 +430,7 @@ const Gfx=(()=>{
   }
   let t=new T.DataTexture(d,S,S);t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t
  }
- const MAX=700
+ const MAX=1000
  class Puffs{
   constructor(heightGLSL,heightTex){ // высоты земли нужны, чтобы дым мягко сходил на нет у самой земли, а не обрезался по линии
    let q=new T.PlaneGeometry(1,1),g=new T.InstancedBufferGeometry();g.index=q.index;g.attributes.position=q.attributes.position;g.attributes.uv=q.attributes.uv
@@ -624,5 +636,5 @@ const Gfx=(()=>{
   return out
  }
  setWeather(0)
- return {sunDir,share,flareGLSL,night,surf,noise,gravel,surfaceMaterial,leafMaterial,skyMaterial,environment,Puffs,Post,Kit,profile,loft,rounded,exposure,sky,weathers,setWeather,glsl:V}
+ return {sunDir,share,tuft,flareGLSL,night,surf,noise,gravel,surfaceMaterial,leafMaterial,skyMaterial,environment,Puffs,Post,Kit,profile,loft,rounded,exposure,sky,weathers,setWeather,glsl:V}
 })()

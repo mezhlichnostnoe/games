@@ -228,7 +228,7 @@ function sights(s,t,yaw,view,zoom){
   }
   if(t.feedback&&s.time-t.feedback.at<.6){let c=t.feedback.dmg?red:gold,k=clamp((s.time-t.feedback.at)*9,0,1),g=mix(4,9,k);for(let i of [-1,1])for(let j of [-1,1]){path([[a+g*i,b+g*j],[a+(g+8)*i,b+(g+8)*j]],'rgba(0,0,0,.6)',4.6);path([[a+g*i,b+g*j],[a+(g+7)*i,b+(g+7)*j]],c,2.4)}}
   // A confirmed hit takes priority over the next shot prediction.
-  let busy=t.charge>0||touchMode&&(s.notices.some(n=>n.end>s.time)||t.service||a<min(224,W*.32)||a>W-min(240,W*.34)||b+r+21>H-103)
+  let busy=t.charge>0||s.notices.some(o=>o.end-s.time>1.5&&shotNote(o))||touchMode&&(t.service||a<min(224,W*.32)||a>W-min(240,W*.34)||b+r+21>H-103)
   if(!busy&&shot.kind==='tank'){
    let {face,chance,glancing}=penetrationEstimate(t,shot),status=chance===1?L.willPen:chance===0?(glancing?L.ricochet:L.noPen):L.chance+clamp(round(chance*100),1,99)+'%'
    tag([L.front,L.side,L.rear][face]+' · '+status,a,b+r+23,chance===1?mint:gold,13)
@@ -240,10 +240,38 @@ function sights(s,t,yaw,view,zoom){
   let lead=intercept(t,lock),height=aimOffsets[t.aimHeight],hint=project(lead.x,ground(lead.x,lead.z)+height,lead.z),now=project(lock.x,ground(lock.x,lock.z)+height,lock.z)
   if(hint&&now&&dist(lead,lock)>1.5){let [u,v]=hint,d=[[u-6,v],[u,v-6],[u+6,v],[u,v+6],[u-6,v]];path([now,hint],'rgba(238,229,205,.45)',1);path(d,'rgba(0,0,0,.7)',4);path(d,white,1.5)}
  }
+ hitMarks(s,t,occupied)
  if(t.threat&&s.time-t.threat.at<3){ // откуда прилетело: рваный клин по краю круга
   let a=t.threat.a-yaw-PI/2,k=1-(s.time-t.threat.at)/3,c=t.threat.amount?'226,80,52':'233,176,98';let R=140*scale;ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.globalAlpha=k;ctx.drawImage(Look.sprite('wound'+c,R,R,g=>{for(let i=-24;i<=24;i++){let v=i/24,q=g.createLinearGradient(0,0,R,0),e=(1-v*v)**2*(.62+.38*cos(i*2.4)**2);q.addColorStop(.62,'rgba('+c+',0)');q.addColorStop(.68,'rgba('+c+','+e+')');q.addColorStop(.74+.20*e,'rgba('+c+',0)');g.save();g.translate(0,R/2);g.rotate(v*.36);g.fillStyle=q;g.fillRect(0,-R*.0085,R,R*.017);g.restore()}}),0,-R/2,R,R);ctx.restore();ctx.globalAlpha=1
  }
 }
+// Итог выстрела всплывает у самой цели: урон или отказ, ниже куда попали, сила снаряда и толщина брони
+const hitHold=2.4;let hitLog={list:[],at:[]},rowsEnd=0 // до какой высоты сверху заняты строки состояния
+const underRows=(x,y)=>abs(x-W/2)<(touchMode?130:165*scale)&&y-24<rowsEnd
+function outlined(str,x,y,size,c,align='left',head=true){
+ size=max(size,11/unit);ctx.font=font(size,true,head);ctx.textAlign=align;ctx.lineJoin='round';ctx.lineWidth=size*.17+1.8;ctx.strokeStyle='rgba(8,7,5,.80)';ctx.strokeText(str,x,y);ctx.fillStyle=c;ctx.fillText(str,x,y)
+}
+function hitMarks(s,t,labels){
+ if(hitLog.s!==s||hitLog.t!==t)hitLog={s,t,last:t.lastHit,list:[],at:[]}
+ if(t.lastHit&&t.lastHit!==hitLog.last){let h=hitLog.last=t.lastHit,u=s.tanks.find(v=>v.name===h.name);hitLog.at=[h.at,...hitLog.at].slice(0,6);if(u)hitLog.list.push({h,x:u.x,y:ground(u.x,u.z)+1.9,z:u.z})}
+ hitLog.list=hitLog.list.filter(e=>s.time-e.h.at<hitHold)
+ const K=touchMode?.80:scale,side=new THREE.Vector3(3.7,0,0).applyQuaternion(camera.quaternion);let top=1e9
+ for(const e of [...hitLog.list].reverse()){
+  const h=e.h,k=max(0,s.time-h.at),rise=1-(1-min(1,k/.9))**3,pop=1+.55*(1-min(1,k/.13))**2,v=project(e.x,e.y,e.z),p=v&&v[0]>20&&v[0]<W-20&&(v[0]<W*.80||v[1]<H*.52)?v:null,q=p&&project(e.x+side.x,e.y+side.y,e.z+side.z)
+  // Правее машины на её полдлины, чтобы не закрыть ни её, ни прицел. Вторая подряд встаёт выше первой
+  let x=p?p[0]+clamp(q?q[0]-p[0]:0,46*K,W*.2)+9*K:W/2+58*K,y=min(clamp((p?p[1]:H/2-20)-24*K*rise,H*.2,H*.72),top-46*K);top=y
+  for(const o of labels)if(x<o.x+o.half+8&&x+95*K>o.x-o.half&&y-32*K<o.y-6&&y+20*K>o.y-36)x=o.x+o.half+11*K // не на подпись цели
+  x=clamp(x,16,W-170*K)
+  ctx.globalAlpha=clamp((hitHold-k)/.5,0,1);ctx.save();ctx.translate(x,y);ctx.save();ctx.scale(pop,pop)
+  outlined(h.dmg?'−'+h.dmg:h.bounce?L.ricochet:L.blocked,0,0,(h.dmg?31:20)*K,h.dmg?(h.part?'#ffb866':'#ffe6bd'):'#c3c9c4');ctx.restore()
+  outlined([L.front,L.side,L.rear][h.face]+'  '+h.pen+(h.dmg?' › ':' ‹ ')+h.armor+(h.part?'   '+h.part:''),1,17*K,12.5*K,h.dmg?'#efe6cf':gold,'left',false);ctx.restore()
+ }
+ ctx.globalAlpha=1
+}
+// Свой урон виден у прочности. Сообщение о собственном выстреле в строки не идёт: оно уже стоит у цели
+const ownLoss=t=>t.lastDamage?.amount&&state.time-t.lastDamage.at<1.7?{n:'−'+t.lastDamage.amount,k:state.time-t.lastDamage.at}:null
+const shotNote=o=>o.msg===L.ricochet||o.msg===L.blocked||o.msg.startsWith(L.penetrated)
+const notice=(s,t)=>s.notices.find(o=>o.end>s.time&&!(shotNote(o)&&hitLog.at.some(a=>abs(o.end-2.8-a)<.02)))
 function nearbyDanger(s,t){return !!t.service||s.time-t.hurt<1.5}
 
 // ---------- Приборы ----------
@@ -278,10 +306,10 @@ function dropMarks(s,t,view){
   let far=dist(t,d),age=s.time-d.drop,down=s.time-d.land;if(down>30&&far>270||far<d.site?.r)continue
   let p=airlift.fall(d,min(age,dropRules.fall)),q=project(p.x,p.y+(down>0?4:11.5),p.z);if(!q)continue
   // Знак висит над куполом и показывает на него уголком: сам груз и дым остаются видны
-  let x=q[0],y=q[1]-27,aim=abs(x-W/2)<60&&abs(y-H/2)<60;ctx.globalAlpha=aim?.35:1
+  let x=q[0],y=q[1]-27,aim=abs(x-W/2)<60&&abs(y-H/2)<60||underRows(x,y);ctx.globalAlpha=aim?.35:1
   if(!aim&&down<30)circle(x,y,15+9*(s.time*.8%1),'rgba(255,132,80,'+(.75*(1-s.time*.8%1)).toFixed(2)+')',2)
   ctx.fillStyle=flare;ctx.beginPath();ctx.moveTo(x-5,y+17);ctx.lineTo(x+5,y+17);ctx.lineTo(x,y+23);ctx.fill()
-  siteIcon({kind:'drop'},x,y,1.25);if(!aim)tag(round(max(0,far-(d.site?.r||0)))+L.meters,x,y-23,flare,12);ctx.globalAlpha=1
+  siteIcon({kind:'drop'},x,y,1.25);if(!aim&&(touchMode||x<W-310*scale||y>345*scale))tag(round(max(0,far-(d.site?.r||0)))+L.meters,x,y-23,flare,12);ctx.globalAlpha=1
  }
 }
 function drawHUD(s,t,yaw,view,zoom,map,spectate){
@@ -292,7 +320,7 @@ function drawHUD(s,t,yaw,view,zoom,map,spectate){
   if(p.kind==='drop')continue
   let d=dist(t,p);if((d>116&&goal?.p!==p)||d>270||p.ready>s.time||d<8)continue
   let q=project(p.x,ground(p.x,p.z)+4.75,p.z);if(!q||!clearRay(s.world,t,p,3,5))continue
-  if(view.contacts.some(u=>abs(wrap(bearing(t,u)-bearing(t,p)))<.115)||abs(q[0]-x)<37&&abs(q[1]-H/2)<45)continue
+  if(view.contacts.some(u=>abs(wrap(bearing(t,u)-bearing(t,p)))<.115)||abs(q[0]-x)<37&&abs(q[1]-H/2)<45||underRows(...q))continue
   siteIcon(p,q[0],q[1],1.25)
   if(d<65&&W>900&&!view.contacts.length&&goal?.p!==p&&!t.service&&abs(q[0]-x)>100)tag(siteLabel(p)+'  '+(d<=p.r?L.inRange:ceil(d-p.r)+L.meters),q[0],q[1]-24,siteColor(p),12)
  }
@@ -305,19 +333,20 @@ function drawHUD(s,t,yaw,view,zoom,map,spectate){
  let near=z.closing||z.until<12;Look.plate(20,104,232,42);Look.lamp(41,125,26,z.closing?'#ff5a34':'#ffa63d',near?.55+.45*sin(s.time*6):.12);textAt((z.closing?L.closing:L.nextClose)+'  '+stamp(ceil(z.until)),60,131,15,z.closing?red:white);textAt(ceil(z.r)+L.meters,236,131,14,dim,'right')
  for(let i=0,y=170;i<4;i++){let e=s.feed[i];if(!e||s.time-e.at>7||s.offer)break;let mine=e.killer===t.id||e.type==='assist',text=e.type==='assist'?L.assist+'  '+e.name:e.by+'  ›  '+e.who;ctx.font=font(13);let w=ctx.measureText(text).width+34;tag(text,20+w/2,y+27*i,mine?gold:white,13)}
  compass(X,yaw,goal,t)
- if(cursorFreed&&!s.offer)tag(L.recapture,X,122,gold,13)
+ // Состояние идёт строками сверху вниз под целью, как на телефоне: посреди экрана надписи ложились на свой танк и на врага
+ let row=122;const line=(text,c,k=14,turn=null)=>{tag(text,X,row,c,k,turn);row+=k+21}
+ if(cursorFreed&&!s.offer)line(L.recapture,gold,13)
  coachHighlight(cue)
  if(power?.danger)tag(L.dangerShot,X,86,red,16,wrap(bearing(t,power.to)-yaw))
  else if(cue)coachLabel(cue,t,X,86,15)
  else if(goal&&(!goal.p.kind||dist(t,goal.p)>goal.p.r+12)){
   let d=dist(t,goal.p),a=wrap(bearing(t,goal.next||goal.p)-yaw);tag(goal.name+'   '+(d<=goal.p.r?L.inRange:ceil(d-(goal.p.r||0))+L.meters),X,86,goal.c,15,a)
-  if(!s.coach&&!spectate&&t.parts<2&&t.parts>0&&!t.service&&!view.contacts.length&&dist(t,z)<z.r-6&&goal.p.kind&&goal.p.kind!=='shop'){let diff=wrap(bearing(t,goal.next||goal.p)-t.yaw);tag((abs(diff)<.11?L.straight:diff>0?L.right:L.left)+L.oneMore,X,Y-96,gold,13)}
+  if(!s.coach&&!spectate&&t.parts<2&&t.parts>0&&!t.service&&!view.contacts.length&&dist(t,z)<z.r-6&&goal.p.kind&&goal.p.kind!=='shop'){let diff=wrap(bearing(t,goal.next||goal.p)-t.yaw);line((abs(diff)<.11?L.straight:diff>0?L.right:L.left)+L.oneMore,gold,13)}
  }
  let bot=Y-20
- if(t.lastHit&&!s.offer&&s.time-t.lastHit.at<3.1&&H>460){let h=t.lastHit;tag(h.name+'   '+[L.front,L.side,L.rear][h.face]+'   '+h.pen+' / '+h.armor,X,min(Y*.65,bot-174)+25,h.dmg?mint:gold,13)} // строкой ниже самого сообщения
  // Приборный щиток: скорость, прочность, путь к новой машине
  Look.plate(20,bot-124,356,124);Look.dial(84,bot-62,58,abs(t.v)*3.6,80,20,L.kmh.trim());let bad=t.hp/t.cap<.33,lx=152,rx=360
- textAt(frames[t.era].name,lx,bot-93,23,white,'left',true,true);textAt(ceil(t.hp),rx-38,bot-94,21,bad?red:white,'right',true,true);textAt('/ '+t.cap,rx,bot-94,13,dim,'right');Look.bar(lx,bot-84,rx-lx,15,t.hp/t.cap,bad?'#c4482f':t.hp/t.cap<.62?'#c08a3a':'#8d9d62',12)
+ textAt(frames[t.era].name,lx,bot-93,23,white,'left',true,true);textAt(ceil(t.hp),rx-38,bot-94,21,bad?red:white,'right',true,true);textAt('/ '+t.cap,rx,bot-94,13,dim,'right');let loss=ownLoss(t);if(loss){ctx.globalAlpha=clamp((1.7-loss.k)/.5,0,1);outlined(loss.n,rx,bot-130-9*min(1,loss.k*3),22,'#ff8468','right');ctx.globalAlpha=1}Look.bar(lx,bot-84,rx-lx,15,t.hp/t.cap,bad?'#c4482f':t.hp/t.cap<.62?'#c08a3a':'#8d9d62',12)
  if(t.era<2){let need=t.era?5:2;for(let i=0;i<need;i++){let q=lx+8+i*19,on=i<t.parts;ctx.drawImage(Look.sprite('nut'+on,18,18,g=>{g.translate(9,9);g.scale(1.15,1.15);g.fillStyle=on?gold:'rgba(238,229,205,.20)';glyphs.wreck(g)}),q-9,bot-60,18,18)}textAt(t.parts>=need?(t.era?L.otherWorkshop:L.toWorkshop):'› '+frames[t.era+1].name,lx+need*19+4,bot-46,13,gold)}else textAt(L.finalTank,lx,bot-46,13,gold)
  let mods=t.m.map((k,i)=>[k,i]).filter(q=>q[0]);if(!mods.length)textAt(L.basic,lx,bot-18,12,dim,'left',false)
  mods.forEach(([k,i],n)=>{let q=lx+n*35;Look.icon(['i_gun','i_plates','i_engine','i_drives','i_optics','i_tracks'][i],q-2,bot-39,28);for(let j=0;j<min(3,k);j++)rect(q+4+j*7,bot-12,5,2.4,gold)})
@@ -325,15 +354,16 @@ function drawHUD(s,t,yaw,view,zoom,map,spectate){
  // Боеукладка
  const w=82,h=96,ax=2*X-20-w*3-8;cell(ax,bot-h,w,h,t.useSpecial?'i_sabot':'i_ap','F',t.useSpecial?t.special:'∞',t.useSpecial?say('Подкалиб.','APCR'):L.ap,t.useSpecial,0);cell(ax+w+4,bot-h,w,h,'i_kit','R',t.kits,L.repair,false,t.repairCd);cell(ax+2*(w+4),bot-h,w,h,'i_smoke','Q',t.smokes,L.smoke,false,t.smokeCd)
  hull(2*X-150,bot-h-104,208,t,yaw,s.time);if(abs(wrap(t.yaw-yaw))>.7)textAt(L.forward,2*X-150,bot-h-10,12,white,'center')
- if(!s.coach&&!spectate&&view.contacts.length&&!nearbyDanger(s,t)&&!zoom&&s.time<75&&t.fired<4)tag(tracked?L.locked:L.holdTarget,X,bot-50,tracked?mint:white,13)
- let hurtParts=['track','engine','breech'].map((k,i)=>t[k]>0?[L.track,L.engine,L.breech][i]+' '+ceil(t[k])+L.seconds:'').filter(Boolean);if(hurtParts.length)tag(hurtParts.join('   '),X,bot-142,red,15)
- if(dist(t,z)>z.r)tag(L.outside,X,122,red,16)
+ let hurtParts=['track','engine','breech'].map((k,i)=>t[k]>0?[L.track,L.engine,L.breech][i]+' '+ceil(t[k])+L.seconds:'').filter(Boolean);if(dist(t,z)>z.r)line(L.outside,red,16)
+ if(hurtParts.length)line(hurtParts.join('   '),red,15)
  let nearby=serviceInfo(s,t)
  if(nearby&&!spectate){
-  let {p,status,portion}=nearby;tag(siteLabel(p)+'   '+siteHint(t,p,s.time),X,bot-100,siteColor(p),W<900?12:14)
-  if(status){tag(status===L.brake?L.brakeKey:status,X,bot-70);if(portion>0)Look.bar(X-120,bot-58,240,12,portion,'#c08a3a',8)}
- }else if(!s.coach&&!s.offer&&!spectate&&s.time<22&&!t.parts)tag(L.driveKey,X,bot-85,gold,14)
- let notice=s.notices.find(o=>o.end>s.time);if(notice&&!spectate)tag(notice.msg,X,min(Y*.65,bot-174),notice.kind==='bad'?red:notice.kind==='good'?mint:white,17)
+  let {p,status,portion}=nearby;line(siteLabel(p)+'   '+siteHint(t,p,s.time),siteColor(p))
+  if(status){line(status===L.brake?L.brakeKey:status,white,15);if(portion>0){Look.bar(X-120,row-25,240,12,portion,'#c08a3a',8);row+=15}}
+ }else if(!s.coach&&!s.offer&&!spectate&&s.time<22&&!t.parts)line(L.driveKey,gold)
+ let note=notice(s,t);if(note&&!spectate)line(note.msg,note.kind==='bad'?red:note.kind==='good'?mint:white,16)
+ if(!s.coach&&!spectate&&view.contacts.length&&!nearbyDanger(s,t)&&!zoom&&s.time<75&&t.fired<4)line(tracked?L.locked:L.holdTarget,tracked?mint:white,13)
+ rowsEnd=(row-14)*scale
  // Казённик: полоса заряжания или готовность
  if(spectate)tag(L.spectate+t.name+'   '+styles[t.ai.type].name+'   '+t.ai.task+L.switchKey,X,bot-45)
  else if(s.time<8)tag(L.ceasefire+ceil(8-s.time),X,bot-12,gold,14)
@@ -378,8 +408,10 @@ function touchHUD(s,t,goal,spectate){
  let row=85;const line=(text,c,k=12)=>{tag(text,x,row,c,k);row+=29}
  if(dist(t,s.zone)>s.zone.r)line(L.outsideCaps,red,13)
  if(s.time<8)line(L.ceasefire+ceil(8-s.time),gold)
- if(near){let status=near.status===L.brake?L.release:near.status;line(status||siteHint(t,near.p,s.time),siteColor(near.p));if(near.portion>0)Look.bar(x-80,row-19,160,10,near.portion,'#c08a3a',8)}
+ if(near){let status=near.status===L.brake?L.release:near.status;line(status||siteHint(t,near.p,s.time),siteColor(near.p));if(near.portion>0){Look.bar(x-80,row-19,160,10,near.portion,'#c08a3a',8);row+=13}}
  honorPlate(s,W-7,56,186,42)
- let note=s.notices.find(v=>v.end>s.time);if(note)tag(note.msg,x,min(H*.62,y-94),note.kind==='bad'?red:mint,13)
+ let note=notice(s,t),loss=ownLoss(t);if(note)line(note.msg,note.kind==='bad'?red:note.kind==='good'?mint:white,13)
+ rowsEnd=row-14
+ if(loss){ctx.globalAlpha=clamp((1.7-loss.k)/.5,0,1);outlined(loss.n,203,30-6*min(1,loss.k*3),18,'#ff8468');ctx.globalAlpha=1}
  touchLabel('shell',t.useSpecial?L.special+t.special:L.apShort,t.useSpecial);touchLabel('smoke',t.smokeCd?L.smokeLeft+ceil(t.smokeCd)+L.sec:L.smokeLeft+t.smokes);touchLabel('kit',t.repairCd?L.kitLeft+ceil(t.repairCd)+L.sec:L.kitLeft+t.kits);touchLabel('lock',tracked?L.tracking:L.target,softLock);touchLabel('zoom',L.zoom,zoom);touchLabel('height',aimZones[t.aimHeight])
 }

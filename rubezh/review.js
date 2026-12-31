@@ -264,12 +264,12 @@ function drillHUD(s,t,angle,view){
   Look.bar(18,36,small?144:192,14,t.hp/t.cap,t.hp<t.cap*.36?red:mint,10)
   tag(L.drillTitle+'  ·  '+stamp(left),x,22,left<=5?red:gold,size)
   tag(L.drillGoal+'  '+t.penetrations+' / '+d.goal,x,small?49:55,white,size)
-  const note=s.notices.find(n=>n.end>s.time)
-  if(note)tag(note.msg,x,touchMode?H-105:H*.64,note.kind==='bad'?red:mint,size)
+  const note=notice(s,t) // итог своего выстрела стоит у цели (hud.js, hitMarks)
+  if(note)tag(note.msg,x,small?76:90,note.kind==='bad'?red:mint,size)
   const status=t.cd?L.loading+t.cd.toFixed(1):L.ready
   const shell=t.useSpecial?L.special+t.special:L.apShort
   tag(status+(touchMode?'':'   ·   '+shell+'   ·   '+aimZones[t.aimHeight]),x,H-(touchMode?74:34),t.cd?gold:mint,size)
-  if(ready>0&&(!touchMode||!note))tag(L.drillWait+ready+L.seconds,x,H-(touchMode?101:68),white,size)
+  if(ready>0)tag(L.drillWait+ready+L.seconds,x,H-(touchMode?101:68),white,size)
   if(touchMode){
     const cx=stick.id==null?87:stick.x,cy=stick.id==null?H-87:stick.y
     circle(cx,cy,56,'rgba(12,14,10,.52)',1,true)

@@ -324,6 +324,7 @@ function impact(s, q, u, hit) {
     pen: round(pen),
     dmg,
     face,
+    bounce,
     at: s.time
   }
   const finish=u.toss&&q.power>=.6?L.turretOff+' · ':L.eliminated

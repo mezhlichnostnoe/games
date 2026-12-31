@@ -128,7 +128,7 @@ function updateFlocks(cam,yaw,zoom){
  if(!moved&&!flocks.some(f=>f.dirty))return
  // Мельница и флаги меняются каждый кадр: пересчитываем только их, остальное ждёт, пока сдвинется камера
  if(moved)flockView=[p.x,p.z,yaw,zoom]
- for(let f of flocks)if(moved||f.dirty)f.update(p.x,p.z,sin(yaw),-cos(yaw),quality?f.range*(zoom?2.1:1)*[.45,.7,1][tier-1]:0,(quality?[130,170,220][tier-1]:90)*(zoom?2.1:1),quality?720:340)
+ for(let f of flocks)if(moved||f.dirty)f.update(p.x,p.z,sin(yaw),-cos(yaw),quality?f.range*(zoom?2.1:1)*[.45,.7,1][tier-1]:f.lite||0,(quality?[130,170,220][tier-1]:90)*(zoom?2.1:1),quality?720:340)
 }
 const shapes={box:new T.BoxGeometry()}
 const artMat=Gfx.surfaceMaterial({art:true}),leafy=Gfx.leafMaterial(0),needles=Gfx.leafMaterial(1)
@@ -174,8 +174,9 @@ function groundMaterial(){
    // Межа между полями
    vec2 cell=abs(fract(vec2((pj.x+700.)/84.,(pj.y+700.)/114.))-.5)*vec2(84.,114.);
    float edge=max(smoothstep(40.2,41.6,cell.x),smoothstep(55.2,56.6,cell.y));
-   float rows=sin((id%2==0?p.x:p.y)*(id==6?5.2:3.1)+n2.r*1.5);
-   float rowK=(id==6?.38:id==0||id==5||id==3?.2:.07)*smoothstep(170.,30.,far);
+   // Борозды тают, когда становятся уже трёх точек экрана: иначе пашня вдали заштрихована карандашом
+   float rowP=(id%2==0?p.x:p.y)*(id==6?5.2:3.1)+n2.r*1.5,rows=sin(rowP),rowF=1.-smoothstep(.45,2.1,fwidth(rowP));
+   float rowK=(id==6?.38:id==0||id==5||id==3?.2:.07)*smoothstep(170.,30.,far)*rowF;
    c*=1.+rows*rowK*(1.-edge);
    vec3 meadow=mix(vec3(.060,.060,.035),vec3(.135,.118,.066),n1.r*.65+n2.g*.45);
    c=mix(c,meadow,edge*.8);
@@ -229,7 +230,9 @@ function groundMaterial(){
     vec4 w1=texture2D(uNoise,vec2(p.x*.021+p.y*.009,p.y*.083-p.x*.030));
     // Вокруг воронки по снегу лучами разбросана земля, вода внутри замёрзла и припорошена
     float fling=cy*smoothstep(.70,1.,cd)*(1.-smoothstep(1.02,1.20+1.7*ray*ray*ray*(.4+n3.r),cd)),ice=gPool*hole;
-    float lie=n2.r*.42+n3.g*.26+n1.b*.32+.20-rows*rowK*.62*(1.-edge)*(1.-road)*(1.-verge)-rut*(.34+.2*road)-road*(.13+.10*n2.g)+.17*road*exp(-pow(o*1.15,2.))-hole*(.34+.34*n3.g)-fling*(.34+.5*n3.r)-yard*.10-bare*.16,sn=uSnow*smoothstep(.40,.60,lie)*(1.-smoothstep(-24.,-7.,zd+(n3.g-.5)*9.))*(1.-gPool+ice*smoothstep(.46,.58,n3.r*.6+n2.b*.4));
+    // Пашня: снег то засыпал борозды целиком, то лежит только на дне, а земля между ними припорошена
+    float till=(1.-edge)*(1.-road)*(1.-verge),plow=(id==6?1.:0.)*till*smoothstep(104.,150.,hub),
+     lie=n2.r*.42+n3.g*.26+n1.b*.32+.20-rows*rowK*till*mix(.16,.58,smoothstep(.40,.60,n1.g*.6+n2.b*.4))*(.45+1.1*n3.r)-rut*(.34+.2*road)-road*(.13+.10*n2.g)+.17*road*exp(-pow(o*1.15,2.))-hole*(.34+.34*n3.g)-fling*(.34+.5*n3.r)-yard*.10-bare*.16,sn=uSnow*max(smoothstep(.38,.64,lie)*(1.-.16*plow*(1.-rowF)),plow*(.26+.30*n3.b))*(1.-smoothstep(-24.,-7.,zd+(n3.g-.5)*9.))*(1.-gPool+ice*smoothstep(.46,.58,n3.r*.6+n2.b*.4));
     c=mix(c,vec3(.070,.084,.096)*(.7+.6*n3.g),ice);gRough=mix(gRough,.26,ice);gWave*=1.-ice;
     vec3 cold=vec3(.45,.48,.53)*(.74+.30*w1.g+.18*n2.g)*(.88+.24*gG.a);c=mix(c*mix(1.,.72,uSnow),cold,sn);gRough=mix(gRough,.84,sn);gK*=1.-.72*sn;gWave+=(w1.rb-.5)*vec2(.20,.55)*sn;gSnow=sn;
    }
@@ -316,10 +319,11 @@ function structures(w){
   else if(sign==='windmill'){put(mark(sign),b,0,h/18,none);mills.push(put(kind('windmill',140,'sail'),b,0,1,none,16.3*h/18,7))}
   else if(sign)put(mark(sign),b,0,sign==='tower'?h/22:1,none)
   else if(b.kind==='rocks'){
-   let stone=(v,px,py,pz,sx,sy,sz,ry,c)=>{let f=set['r'+v]??=new Flock('rock',[[['rock'+v],artMat]],[[['rock'+v+'~'],artMat]],60,[],1e4,[[['rock'+v+'~~'],artMat]]);tmp.position.set(px,py,pz);tmp.scale.set(sx,sy,sz);tmp.rotation.set(0,ry,0);tmp.updateMatrix();f.add(px,pz,10,tmp.matrix.clone(),c)}
-   let y=b.y,v=floor(R()*3),c=[0x8d8f90,0x86837a,0x7f8386][floor(R()*3)]
-   stone(v,x,y+h*.22,z,wid*2.35,h*1.65,l*2.35,floor(R()*2)*PI,c);stone((v+1)%3,x+wid*.62,y+h*.10,z-l*.55,wid*1.2,h*1.0,l*1.2,R()*6,c);stone((v+2)%3,x-wid*.66,y+h*.06,z+l*.55,wid*1.0,h*.8,l*1.0,R()*6,c)
-   for(let i=0;i<5;i++){let a=R()*TAU,px=x+cos(a)*(wid+1.4),pz=z+sin(a)*(l+1.4),s=.7+R()*1.1;stone(i%3,px,ground(px,pz)+s*.1,pz,s,s*.8,s,R()*6,c)}
+   // Скальный выход 15×13×5,6 м (art/rock.py) растянут точно под коробку для снарядов, вокруг осыпь
+   let stone=(k,px,py,pz,sx,sy,sz,rx,ry,c)=>{let big=k[0]==='r',f=set[k]??=new Flock('rock',[[[k],artMat]],[[[k+'~'],artMat]],big?84:40,[],big?1e4:300,[[[k+'~~'],artMat]]);tmp.position.set(px,py,pz);tmp.scale.set(sx,sy,sz);tmp.rotation.set(rx,ry,0);tmp.updateMatrix();if(big)f.lite=42;f.add(px,pz,big?10:2,tmp.matrix.clone(),c)}
+   let v=floor(R()*3),c=[0xe2e4e6,0xdad6ca,0xcfd4d8][floor(R()*3)]
+   stone('rock'+v,x,b.y,z,wid/7.5,h/5.6,l/6.5,0,floor(R()*2)*PI,c)
+   for(let i=0;i<13;i++){let a=R()*TAU,q=max(abs(cos(a)),abs(sin(a))),o=R()*R()*(i<3?.8:3.6),px=x+cos(a)/q*(wid+.2+o),pz=z+sin(a)/q*(l+.2+o),s=(i<3?1.5+R()*1.1:i<7?.8+R()*.6:.35+R()*.4);stone('stone'+i%3,px,ground(px,pz)+s*.12,pz,s,s*(.7+R()*.5),s,(R()-.5)*.9,R()*6,c)}
    for(let i=0;i<4;i++){let a=R()*TAU,px=x+cos(a)*(wid+1),pz=z+sin(a)*(l+1);bush(0x767a5e,px,ground(px,pz)-.1,pz,2.6,1.8,a)}
   }
  }
@@ -493,24 +497,102 @@ function shatter(s,x,z,r,me){
  let w=s.world,p={x,z};for(let j=bucket(z-r);j<=bucket(z+r);j++)for(let i=bucket(x-r);i<=bucket(x+r);i++)
   for(let o of w.decorCells[j*BN+i])if(!o.down&&d2(o,p)<r*r)knock(s,o,bearing(p,o),me)
 }
+// ---------- Следы гусениц ----------
+// Лента из четырёхугольников, у соседних края общие, поэтому стыков нет. Шейдер не красит, а умножает землю под собой: её свет, тени и отсвет ракеты остаются.
+// Рисунок траков идёт по пройденному пути, рельеф считается от солнца. Та же колея приминает траву: мелкая карта trodTex едет вместе с камерой.
+// Машину, которую не видно, выдаёт только старый след: он проявляется через пять секунд
+const TROD=512,trodData=new Uint8Array(TROD*TROD),trodTex=new T.DataTexture(trodData,TROD,TROD,T.RedFormat);trodTex.wrapS=trodTex.wrapT=T.RepeatWrapping;trodTex.magFilter=trodTex.minFilter=T.LinearFilter
+const trails=(()=>{
+ const SEG=5200,FEW=2200,STEP=.62,HALF=.30,WIDE=1.5,SPAN=112,LATE=5
+ const n=SEG*4,P=new Float32Array(n*3),D=new Float32Array(n*4),H=new Float32Array(n*2),I=new Uint16Array(SEG*6),g=new T.BufferGeometry()
+ for(let i=0;i<SEG;i++)I.set([0,1,2,2,1,3].map(k=>i*4+k),i*6)
+ const pos=new T.BufferAttribute(P,3),way=new T.BufferAttribute(D,4),turn=new T.BufferAttribute(H,2);g.setIndex(new T.BufferAttribute(I,1));g.setAttribute('position',pos);g.setAttribute('aT',way);g.setAttribute('aU',turn)
+ const u={uNoise:{value:Gfx.noise},uHead:{value:0},uSize:{value:SEG},uNow:{value:0},uSun:{value:new T.Vector3(0,1,0)},uSky:Gfx.sky.uHaze,uSnow:Gfx.share.snow,uRain:Gfx.share.rain}
+ const m=new T.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,side:T.DoubleSide,blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.SrcAlphaFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,
+  vertexShader:`attribute vec4 aT;attribute vec2 aU;uniform float uHead,uSize,uNow;varying vec2 vT,vW,vDir;varying float vFade,vSmear;
+  void main(){vT=aT.xy;vW=position.xz;vDir=vec2(sin(aU.x),-cos(aU.x));vSmear=aU.y;vec4 p=modelViewMatrix*vec4(position,1.);
+   vFade=(1.-smoothstep(.84,1.,(uHead-aT.z)/uSize))*(1.-smoothstep(70.,150.,length(p.xyz)))*smoothstep(0.,2.5,uNow-aT.w+2.5);gl_Position=projectionMatrix*p;}`,
+  fragmentShader:`uniform sampler2D uNoise;uniform float uSnow,uRain;uniform vec3 uSun,uSky;varying vec2 vT,vW,vDir;varying float vFade,vSmear;
+  // Отпечаток трака: поперечный гребень, посередине разрыв от направляющих, по краям скошен
+  float link(vec2 t){float q=abs(fract(t.y/.172+.10*abs(t.x))-.5)*2.;return smoothstep(.30,.62,q)*mix(.25,1.,smoothstep(.05,.13,abs(t.x)))*(1.-smoothstep(.80,.98,abs(t.x)));}
+  void main(){
+   if(vFade<.01)discard;
+   vec4 a=texture2D(uNoise,vW*.31),b=texture2D(uNoise,vW*1.13),c=texture2D(uNoise,vW*.047);
+   float w=abs(vT.x)+(b.r-.5)*.22+(a.g-.5)*.14,bed=1.-smoothstep(.88,1.06,w),berm=smoothstep(.94,1.10,w)*(1.-smoothstep(1.16,1.46,w));
+   vec2 L=normalize(uSun.xz+1e-4),e=vec2(dot(L,vec2(-vDir.y,vDir.x))/.30,dot(L,vDir))*.030;
+   // Стенки колеи: ближняя к солнцу в тени, дальняя освещена
+   float wall=smoothstep(.86,1.08,abs(vT.x+e.x)+w-abs(vT.x))-(1.-bed);
+   float fine=1.-smoothstep(.16,.42,fwidth(vT.y)/.172),keep=smoothstep(.20,.52,a.r*.55+b.g*.35+c.g*.25)*(1.-.85*vSmear);
+   float k=link(vT),edge=(link(vT+e)-k)*fine*keep,mark=mix(.36,k,fine)*keep;
+   // Там, где машина разворачивалась, вместо траков бороздки вдоль движения
+   float drag=texture2D(uNoise,vec2(vT.x*.9+3.,vT.y*.035)).r;mark=mix(mark,smoothstep(.35,.7,drag),vSmear*.8);
+   float firm=mix(.62,1.,smoothstep(.25,.6,c.r*.6+a.b*.5));
+   // На снегу колея местами продавлена до грязи, местами это плотный серый снег
+   float mud=smoothstep(.40,.56,a.g*.45+c.r*.35+b.b*.25+.16*vSmear);
+   float dark=mix(mix(.44,.34,uRain),mix(.30,.70,mud),uSnow),deep=mix(.26,mix(.24,.17,mud),uSnow);
+   float f=1.-firm*(bed*(dark+deep*mark)+berm*mix(.10-.20*(b.g-.35),.04+.55*mud*smoothstep(.45,.62,b.g),uSnow));
+   f+=firm*(bed*edge*mix(.42,.55,uSnow)-wall*mix(.50,.85,uSnow)*smoothstep(150.,30.,fwidth(vT.x)*2e3)+berm*(b.r-.5)*mix(.35,.28,uSnow));
+   // Дождь стоит в отпечатках: они ловят небо
+   float wet=bed*uRain*(1.-uSnow)*smoothstep(.40,.62,a.b*.6+c.b*.5)*mix(.35,mark,fine);
+   vec3 add=uSky*wet*.16+vec3(.020,.015,.011)*max(bed,berm*.5)*mud*uSnow*firm;
+   #ifdef TONE_MAPPING
+   f=pow(max(f,.02),.55);add=pow(add,vec3(.6))*.35;
+   #endif
+   gl_FragColor=vec4(add*vFade,mix(1.,max(f,0.),vFade));
+  }`})
+ const mesh=new T.Mesh(g,m);mesh.frustumCulled=false;mesh.renderOrder=-.5
+ let head=0,now=0,last=new Map(),dirty=false,at=[1e9,1e9],sent=-9,box=new Float32Array(SEG*5)
+ // Примятая трава: клетки карты вдоль отрезка
+ function tread(i){
+  const x=box[i*5],z=box[i*5+1],X=box[i*5+2],Z=box[i*5+3];if(!box[i*5+4]||abs(x-at[0])>SPAN/2+1||abs(z-at[1])>SPAN/2+1)return
+  const l=max(.01,hypot(X-x,Z-z)),nx=-(Z-z)/l,nz=(X-x)/l,K=TROD/SPAN,M=TROD-1
+  for(let s=0;s<=l;s+=.17)for(let w=-.26;w<.3;w+=.17){const a=floor((x+(X-x)*s/l+nx*w)*K)&M,b=floor((z+(Z-z)*s/l+nz*w)*K)&M;trodData[b*TROD+a]=255}
+  dirty=true
+ }
+ function edge(c,yaw,half,k,q){const rx=cos(yaw),rz=sin(yaw);for(let j=0;j<2;j++){const s=(j*2-1)*half*WIDE,x=c.x+rx*s,z=c.z+rz*s;q[k+j*3]=x;q[k+j*3+1]=ground(x,z)+.03;q[k+j*3+2]=z}}
+ function move(t,late){ // каждый кадр для каждой живой машины рядом
+  const x=[1.86,1.86,1.84][t.era],half=[.29,.30,.32][t.era];let o=last.get(t)
+  if(!o){o={c:[{},{}],way:[0,0],yaw:[t.yaw,t.yaw],e:[new Float32Array(6),new Float32Array(6)]};for(let k=0;k<2;k++){o.c[k]=point(t,t.yaw+PI/2,(k*2-1)*x);edge(o.c[k],t.yaw,half,0,o.e[k])}last.set(t,o);return}
+  for(let k=0;k<2;k++){
+   const c=point(t,t.yaw+PI/2,(k*2-1)*x),p=o.c[k],d=hypot(c.x-p.x,c.z-p.z);if(d<STEP)continue
+   if(d<5){
+    const i=head%SEG,v=i*4,born=late?now+LATE:now-2.5,smear=clamp(abs(wrap(t.yaw-o.yaw[k]))/d*1.6-.25,0,1),q=o.e[k];P.set(q,v*3);edge(c,t.yaw,half,0,q);P.set(q,v*3+6)
+    for(let j=0;j<4;j++){const s=o.way[k]+(j>1?d:0);D.set([(j%2*2-1)*WIDE,s,head,born],(v+j)*4);H.set([t.yaw,j>1?smear:o.smear?.[k]||0],(v+j)*2)}
+    (o.smear??=[0,0])[k]=smear;o.way[k]+=d;if(o.way[k]>1720)o.way[k]-=1720
+    for(const [a,s] of [[pos,3],[way,4],[turn,2]]){a.addUpdateRange(v*s,4*s);a.needsUpdate=true}
+    box.set([p.x,p.z,c.x,c.z,1],i*5);if(!late)tread(i);head++;g.setDrawRange(0,min(head,SEG)*6)
+   }else edge(c,t.yaw,half,0,o.e[k])
+   o.c[k]=c;o.yaw[k]=t.yaw
+  }
+ }
+ function tick(time,cx,cz,sun){
+  now=time;u.uNow.value=time;u.uHead.value=head;u.uSize.value=quality?SEG:FEW;u.uSun.value.copy(sun);mesh.visible=head>0
+  if(hypot(cx-at[0],cz-at[1])>6){at=[cx,cz];trodData.fill(0);dirty=true;for(let i=0,e=min(head,SEG);i<e;i++)tread(i)}
+  if(dirty&&abs(time-sent)>.2){sent=time;dirty=false;trodTex.needsUpdate=true}
+ }
+ function reset(){head=0;last=new Map();at=[1e9,1e9];sent=-9;box.fill(0);trodData.fill(0);trodTex.needsUpdate=true;g.setDrawRange(0,0)}
+ return {mesh,move,tick,reset,get head(){return head}}
+})()
 // ---------- Трава вокруг камеры, считается на видеокарте ----------
 let grassMesh=null
 const GRASS=56
 function grassField(){
- let R=rng(61),P=[],C=[],M=[],n=9
- for(let i=0;i<n;i++){
-  let a=R()*TAU,r=Math.sqrt(R())*.62,x=cos(a)*r,z=sin(a)*r,b=R()*TAU,w=.028+R()*.022,l=(R()-.5)*.5,k=(R()-.5)*.5,h=.6+R()*.5
-  P.push(x-cos(b)*w,0,z-sin(b)*w,x+cos(b)*w,0,z+sin(b)*w,x+l*h,h,z+k*h);C.push(0,0,1);for(let j=0;j<3;j++)M.push(0,1,0)
+ // Пучок: три карточки разной длины треугольником (звездой сверху читались звёздочки), верх отклонён наружу. Былинки сняты в Blender (art/grass.py)
+ let R=rng(61),P=[],C=[],M=[],I=[]
+ for(let i=0;i<3;i++){
+  let a=[.3,1.25,2.55][i],x=cos(a),z=sin(a),o=[.05,.21,-.24][i],w=[.66,.47,.40][i]
+  for(let j=0;j<4;j++){let s=j%2*2-1,h=j>>1;P.push(x*s*w-z*(o+h*(o<0?-.15:.15)),h,z*s*w+x*(o+h*(o<0?-.15:.15)));C.push(.008+j%2*.984,h?.985:.004);M.push(0,1,0)}
+  I.push(...[0,1,2,2,1,3].map(k=>i*4+k))
  }
- let g=new T.InstancedBufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(M,3))
- let count=15000,o=new Float32Array(count*4);for(let i=0;i<o.length;i++)o[i]=R()
+ let g=new T.InstancedBufferGeometry();g.setIndex(I);g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(M,3));g.setAttribute('aLeaf',new T.Float32BufferAttribute(C,2))
+ let count=20000,o=new Float32Array(count*4);for(let i=0;i<o.length;i++)o[i]=R()
  g.setAttribute('off',new T.InstancedBufferAttribute(o,4));g.instanceCount=count
- let m=new T.MeshLambertMaterial({side:T.DoubleSide,color:0xffffff})
+ let m=new T.MeshLambertMaterial({side:T.DoubleSide,color:0xffffff,alphaTest:.4,alphaToCoverage:true})
  m.userData={cam:{value:new T.Vector2()},span:{value:GRASS*2},press:{value:Array.from({length:6},()=>new T.Vector3(1e5,1e5,0))}}
  m.onBeforeCompile=s=>{
-  Object.assign(s.uniforms,{uNoise:{value:Gfx.noise},uH:{value:heightTex},uCam:m.userData.cam,uSpan:m.userData.span,uPress:m.userData.press,uTime:Gfx.share.time,uZone:Gfx.share.zone,uSnow:Gfx.share.snow})
+  Object.assign(s.uniforms,{uNoise:{value:Gfx.noise},uH:{value:heightTex},uCam:m.userData.cam,uSpan:m.userData.span,uPress:m.userData.press,uTrod:{value:trodTex},uTuft:{value:Gfx.tuft},uTime:Gfx.share.time,uZone:Gfx.share.zone,uSnow:Gfx.share.snow})
   s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
-   attribute vec4 off;uniform vec2 uCam;uniform vec3 uPress[6],uZone;uniform float uTime,uSpan,uSnow;varying vec3 vGr;
+   attribute vec4 off;attribute vec2 aLeaf;varying vec2 vTu;uniform sampler2D uTrod;uniform vec2 uCam;uniform vec3 uPress[6],uZone;uniform float uTime,uSpan,uSnow;varying vec3 vGr;
    ${landGLSL}${heightGLSL}`)
   .replace('#include <begin_vertex>',`
    float S=uSpan;vec2 c=mod(off.xy*S-uCam,S)-S*.5+uCam;
@@ -522,17 +604,27 @@ function grassField(){
    vec3 cw=crater(c);if(cw.z>.1)k*=smoothstep(1.05,2.1,length(cw.xy)/cw.z);
    k*=1.-smoothstep(S*.36,S*.5,length(c-uCam));
    for(int i=0;i<6;i++)k*=mix(.16,1.,smoothstep(2.6,4.,length(c-uPress[i].xy)));
+   k*=1.-.92*smoothstep(.25,.7,texture2D(uTrod,c/112.).r); // колея примята
    if(max(abs(c.x),abs(c.y))>718.)k=0.;k*=1.-smoothstep(-2.5,1.5,length(c-uZone.xy)-uZone.z);
    float a=off.w*6.283;mat2 rot=mat2(cos(a),-sin(a),sin(a),cos(a));
-   vec3 transformed=vec3(rot*position.xz*(.7+.3*min(k,1.)),position.y*k*.62).xzy;
+   vec3 transformed=vec3(rot*position.xz*(.17+.83*min(k*1.25,1.1)),position.y*(.09+k*.60)).xzy;
    float wv=sin(uTime*1.7+c.x*.16+c.y*.11)*.5+sin(uTime*3.1+c.x*.7)*.18;
    transformed.xz+=vec2(.11,.07)*wv*position.y*k;
-   transformed+=vec3(c.x,gy(c)-.03,c.y);if(k<.14)transformed=vec3(c.x,-900.,c.y); // выродившиеся травинки мерцали точками
+   transformed+=vec3(c.x,gy(c)-.03,c.y);if(k<.21)transformed=vec3(c.x,-900.,c.y); // выродившиеся травинки мерцали точками
+   // На лугу трава с бурьяном, на высоких хлебах метёлки, на низких полях стерня
+   float pick=fract(off.w*7.31+off.z*3.7),tall=mix(cropH(id),.8,max(hub,1.-smoothstep(7.,11.,rd)));
+   int sort=k<.42?(tall<.6&&pick<.7?2:0):tall>1.3?(pick<.60?1:0):tall<.6?(pick<.60?2:0):(pick<.12?3:pick<.24?1:0);
+   vTu=(vec2(fract(off.w*13.7)<.5?aLeaf.x:1.-aLeaf.x,aLeaf.y)+vec2(sort&1,sort>>1))*.5;
    vec3 mead=mix(vec3(.060,.060,.035),vec3(.135,.118,.066),n1.r*.65+n2.g*.45);
-   vGr=mix(cropC(id)*1.1,mead*1.12,max(hub,1.-smoothstep(7.,11.,rd)))*(.75+.55*off.z)*mix(.5,1.75,step(.1,position.y));
+   vGr=mix(cropC(id)*1.1,mead*1.12,max(hub,1.-smoothstep(7.,11.,rd)))*(.75+.55*off.z)*mix(.80,1.28,position.y);
    // Из-под снега торчит сухой бурый стебель, у земли он в снегу
-   if(uSnow>0.)vGr=mix(vec3(.15,.145,.14),vec3(.185,.122,.062)*(.6+.8*off.z),step(.1,position.y));`)
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vGr;').replace('#include <color_fragment>','diffuseColor.rgb*=vGr;')
+   if(uSnow>0.)vGr=mix(vec3(.40,.42,.46),vec3(.150,.112,.070)*(.55+.8*off.z),smoothstep(-.05,.30,position.y));`)
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#undef OPAQUE\n#include <common>\nvarying vec3 vGr;varying vec2 vTu;uniform sampler2D uTuft;')
+  // Рисунок делим на его средний цвет: тон задаёт поле. Дальние уровни текстуры теряют плотность, возвращаем её
+  .replace('#include <color_fragment>','vec4 tf=texture2D(uTuft,vTu);float tl=dot(tf.rgb,vec3(.3,.6,.1))/.107;tl/=1.+max(0.,tl-1.3)*.55;diffuseColor.rgb*=vGr*mix(vec3(tl),tf.rgb/vec3(.133,.105,.041),.30);')
+  .replace('#include <alphatest_fragment>',`vec2 mt=vTu*vec2(1024.,512.);float ml=max(0.,.5*log2(max(dot(dFdx(mt),dFdx(mt)),dot(dFdy(mt),dFdy(mt)))));
+   vec3 fn=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));float ga=tf.a*(1.+ml*.34)*smoothstep(.06,.30,abs(dot(fn,normalize(vViewPosition))));
+   diffuseColor.a=clamp((ga-.4)/max(fwidth(ga),.02)+.5,0.,1.);if(diffuseColor.a<.02)discard;`)
   .replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0','1.0'))
  }
  let mesh=new T.Mesh(g,m);mesh.frustumCulled=false;mesh.receiveShadow=true

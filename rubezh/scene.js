@@ -63,8 +63,7 @@ const post=new Gfx.Post(renderer),puffs=new Gfx.Puffs(heightGLSL,heightTex),airs
 const skyDome=new T.Mesh(new T.SphereGeometry(1100,32,20),Gfx.skyMaterial())
 const tracerMat=new T.MeshBasicMaterial({color:new T.Color(14,6.5,2),toneMapped:true,fog:false}),flashLight=new T.PointLight(0xffa049,0,70,1.7)
 // Один материал на всю игру: если пересоздавать его в каждом бою, шейдер собирается заново
-const trackMat=new T.MeshLambertMaterial({color:0x2e261b,transparent:true,opacity:.46,depthWrite:false})
-let tracks,trackCursor,trailLast,hiddenCrowns,tracers=[],visualTime=0
+let hiddenCrowns,tracers=[],visualTime=0
 let scene,wall,sun,fill,actors,props,quality=1,focus=0
 // Погоду выбирает номер карты. Учебная карта всегда под дождём. Для проверок: pickSky=1 ставит грозу, 2 туман, 3 закат, 4 снег, 5 ночь, 0 дождь
 let pickSky=null
@@ -163,16 +162,14 @@ function initScene(s){
  let kind=skyOf(s.seed),w=Gfx.setWeather(kind),air=(w.haze[0]+w.haze[1]+w.haze[2])/3;puffs.mesh.material.uniforms.uAir.value.set(...w.haze.map(v=>v/air*(w.night?.20:.40+.60*air/.243)));flares.reset(mode!=='play');Gfx.share.smoke.value=0;bolt.at=-9;bolt.next=visualTime+rnd(5,14)
  scene.fog=new T.FogExp2(0,w.thick+w.ember);scene.fog.color.copy(Gfx.sky.uHaze.value);scene.environment=airs[kind]??=Gfx.environment(renderer)
  fill=new T.HemisphereLight(w.top,w.under,w.fill);scene.add(fill);zoneMat.uniforms.uThick.value=w.thick;glintNow()
- sun=new T.DirectionalLight(w.sun,w.power);scene.add(sun,sun.target);rain.material.uniforms.uGust.value=w.gust;trackMat.color.setHex(w.snow?0x2b2a2b:0x2e261b);trackMat.opacity=w.snow?.62:.46
+ sun=new T.DirectionalLight(w.sun,w.power);scene.add(sun,sun.target);rain.material.uniforms.uGust.value=w.gust
  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.05
  Object.assign(sun.shadow.camera,{left:-68,right:68,top:68,bottom:-68,near:4,far:330})
  sun.shadow.camera.updateProjectionMatrix()
- scene.add(crows.mesh,skyDome,puffs.mesh,flashLight,rain,serviceRing.mesh,strikes.mesh,blobs.mesh);flashLight.intensity=0;serviceRing.reset();strikes.reset();crash.reset();crows.reset(s)
+ scene.add(crows.mesh,skyDome,puffs.mesh,flashLight,rain,serviceRing.mesh,strikes.mesh,blobs.mesh);flashLight.intensity=0;serviceRing.reset();plume=[];strikes.reset();crash.reset();crows.reset(s)
  landscape(scene,s.world);addDetail(scene,s.world);wall=new T.Mesh(zoneGeo[0],zoneMat);wall.frustumCulled=false;wall.renderOrder=2;scene.add(wall)
  actors=new Map();props=new Map()
- tracks=new T.InstancedMesh(shapes.box,trackMat,900)
- tracks.receiveShadow=true;tracks.setMatrixAt(0,new T.Matrix4().makeScale(0,0,0));tracks.count=1;tracks.frustumCulled=false;trackCursor=0;trailLast=new Map();hiddenCrowns=new Set()
- scene.add(tracks)
+ hiddenCrowns=new Set();trails.reset();scene.add(trails.mesh)
  tracers=Array.from({length:12},()=>{let o=new T.Mesh(shapes.box,tracerMat);o.visible=false;scene.add(o);return o})
  applyQuality()
 }
@@ -293,11 +290,12 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
   let off=dist(camera.position,s.zone)-s.zone.r,out=menu?0:clamp(max((off+4)/34,(28-s.zone.r)/22),0,1);wall.geometry=zoneGeo[quality?+(off>4.5):2];out*=out*(3-2*out);Gfx.share.smoke.value=out;scene.fog.density=mix(Gfx.sky.now.thick,.0072,out)+Gfx.sky.now.ember;scene.fog.color.copy(Gfx.sky.uHaze.value).lerp(smokeColor,out*.92);lightning()
  }
  rain.visible=!zoom&&(!quality||tier>1);rain.geometry.instanceCount=round((quality?4200:1100)*(Gfx.sky.now.rain||(Gfx.sky.now.snow||0)*.8));blobs.begin(!quality||tier<2)
- if(grassMesh){grassMesh.visible=(!!quality||lite>1)&&!zoom;grassMesh.geometry.instanceCount=quality?[4500,8500,15000][tier-1]:[0,1800,3000,4200][lite-1]}
+ if(grassMesh){grassMesh.visible=(!!quality||lite>1)&&!zoom;grassMesh.geometry.instanceCount=quality?[5000,10500,20000][tier-1]:[0,1800,3400,4800][lite-1]}
  for(let original of s.tanks){
   let u=menu&&original.id===0?t:original
   let m=actors.get(original)
   let show=menu?u.id===0:u.hp>0&&(u===t?(!zoom&&back>1.5):contacts.includes(u))
+  if(!menu&&u.hp>0&&d2(u,t)<260)trails.move(u,!show&&u!==t)
   if(!show){if(m)m.g.visible=false;continue}
   if(!m||m.key!==vehicleKey(u)){
    // Новая модель берёт общие детали раньше, чем старая их отпустит
@@ -307,24 +305,11 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
   m.tint(u.paint)
   m.g.visible=true;m.detail(u===t?quality?0:1:farness(d2(u,t),zoom,42,120))
   m.g.position.set(u.x,ground(u.x,u.z),u.z)
-  if(!menu&&quality&&abs(u.v)>.7){
-   let old=trailLast.get(u)
-   if(!old||d2(u,old)>1.35){
-    for(let side of [-1,1]){
-     let pos=point(u,u.yaw+PI/2,side*1.87),p=point(pos,u.yaw,1),q=point(pos,u.yaw,-1)
-     tmp.position.set(pos.x,ground(pos.x,pos.z)+.035,pos.z)
-     tmp.rotation.set(Math.atan((ground(p.x,p.z)-ground(q.x,q.z))*.5),-u.yaw,0,'YXZ')
-     tmp.scale.set(.60,.012,1.2);tmp.updateMatrix();tmp.rotation.order='XYZ';tracks.setMatrixAt(trackCursor,tmp.matrix)
-     trackCursor=(trackCursor+1)%900;tracks.count=min(900,tracks.count+1)
-    }
-    tracks.instanceMatrix.needsUpdate=true;trailLast.set(u,{x:u.x,z:u.z})
-   }
-  }
   let a=point(u,u.yaw,2),b=point(u,u.yaw,-2),c=point(u,u.yaw+PI/2,2),d=point(u,u.yaw-PI/2,2)
   m.g.rotation.set(Math.atan((ground(a.x,a.z)-ground(b.x,b.z))/4),-u.yaw,Math.atan((ground(c.x,c.z)-ground(d.x,d.z))/4),'YXZ')
   m.tower.rotation.y=u.yaw-u.gun
   // Гусеницы крутятся по реальной скорости бортов, корпус клюёт при разгоне и выстреле
-  let dt=min(delta,.1),spin=dt>0?wrap(u.yaw-(m.yaw??u.yaw))/dt:0,v0=m.v??u.v;m.v=mix(v0,u.v,1-Math.exp(-dt*14));m.yaw=u.yaw
+  let dt=min(delta,.1),spin=dt>0?wrap(u.yaw-(m.yaw??u.yaw))/dt:0,v0=m.v??u.v;m.v=mix(v0,u.v,1-Math.exp(-dt*14));m.yaw=u.yaw;m.spin=mix(m.spin||0,spin,1-Math.exp(-dt*10))
   let acc=dt>0?(m.v-v0)/dt:0
   if(dt>0){m.run.odo[0]+=(u.v+spin*1.86)*dt;m.run.odo[1]+=(u.v-spin*1.86)*dt;m.roll()}
   let hard=1+.8*(u.lastPower||0),kick=hard*max(0,1-(s.time-u.shot)*2.4/hard),rel=u.gun-u.yaw,rough=min(1,abs(u.v)/16)*.011
@@ -344,7 +329,7 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
   let m=props.get(p);m.visible=true;m.userData.toss?.update(s.time-p.at);m.userData.detail?.(farness(d2(p,t),zoom,34,95))
  }
  airlift.update(s,t,menu,delta);serviceRing.update(s,t,yaw,menu,delta)
- effects(s,t,contacts,menu);updateGrass(camera,t,contacts)
+ effects(s,t,contacts,menu);updateGrass(camera,t,contacts);trails.tick(visualTime,camera.position.x,camera.position.z,tmpVector.subVectors(sun.position,sun.target.position))
  let hurt=menu?0:clamp(1-(s.time-t.hurt)*1.6,0,.75)
  renderer.info.reset();let undo=cold&&warmUp()
  if(quality)post.render(scene,camera,hurt,visualTime)
@@ -369,7 +354,7 @@ function streak(P,x,y,z,vx,vy,vz,len,w,r,g,b,a){
  let sx=vx*viewRight.x+vy*viewRight.y+vz*viewRight.z,sy=vx*viewUp.x+vy*viewUp.y+vz*viewUp.z,l=hypot(sx,sy)
  // Тонкая, но не тоньше пикселя с четвертью: широкая и яркая похожа на палочку, слишком тонкая вдали мерцает
  w=max(w*.55,Gfx.share.px.value*1.25*hypot(x-camera.position.x,y-camera.position.y,z-camera.position.z))
- P.add(x,y,z,w,r*.62,g*.58,b*.5,a,atan2(-sx,sy),1,max(1,len*1.25*l/max(.01,hypot(vx,vy,vz))/w),1)
+ const h=quality?1:.17;P.add(x,y,z,w,r*.62*h,g*.58*h*(quality?1:.8),b*.5*h,a,atan2(-sx,sy),1,max(1,len*1.25*l/max(.01,hypot(vx,vy,vz))/w),1) // без свечения сверхбелая искра в лёгком режиме становилась лимонной палочкой
 }
 // Язык пламени из точки в сторону v: широкое основание у точки, рваное остриё впереди
 function jet(P,x,y,z,vx,vy,vz,len,w,heat,a){
@@ -389,8 +374,8 @@ function muzzleBlast(P,f,age,id,dx,dz,own,era){
  let far=clamp((hypot(x-camera.position.x,z-camera.position.z)-60)/200,0,1)*(aim?0:1),q=1-age/.085
  if(q>0){
   P.add(x+dx*.5,y,z+dz*.5,(1.0+age*8+far*3.4)*size,(15+9*far)*core(),(8+5*far)*core(),3*core(),q*q,0,1,1,1)
-  // Со спины огонь виден вдоль ствола, поэтому конус шире: иначе языки сливаются в свечку над башней
-  burst(P,x+dx*.1,y,z+dz*.1,dx,.04,dz,own?.60:.36,quality?8:5,3.9*(.45+.55*go)*size*(1+far),.95*size*(1+far),(5+5*q)*(1+far)*core(.45),min(1,q*1.7),id)
+  // Со спины огонь виден вдоль ствола, поэтому языки короче, шире и гаснут раньше клуба: длинные торчали из него рогами
+  let l=own&&!aim?.50:1;burst(P,x+dx*.1,y,z+dz*.1,dx,.04,dz,own?.52:.36,quality?own?12:8:5,3.9*(.45+.55*go)*size*(1+far)*l,.95*size*(1+far)*(l<1?1.30:1),(5+5*q)*(1+far)*core(.45),min(1,l<1?q*q*1.5:q*1.7),id)
   for(let s of [-1,1])for(let i=0;i<(era||hard>.2?2:1);i++){let r=wob(id+i*13+s),c=.22+r*.35,g=cos(c),b=-.35+i*.45;jet(P,x-dx*.35,y,z-dz*.35,(dx*sin(b)-dz*s*cos(b))*g,sin(c)*.6,(dz*sin(b)+dx*s*cos(b))*g,(1.0+r*1.5+hard*1.3)*(.4+.6*go)*size,(.5+r*.3)*size,(10+6*q)*core(.45),min(1,q*1.5))}
  }
  for(let i=0,n=round(14*few);i<n;i++){ // клуб раскалённых газов: у среза жарче, края темнеют первыми
@@ -464,6 +449,38 @@ function tossFire(P,age,o,x,y,z,id){
  return age<4?.62*e*(1+.18*sin(visualTime*31)):0
 }
 const k2=(i,v)=>i*1.7+v*1.2
+// Из-под гусениц: клубы остаются там, где машина прошла, поэтому за ней тянется шлейф. Мокрая земля даёт низкую бурую взвесь, брызги и комья,
+// первый снег белую пыль столбом, сухая погода серую. Разворот на месте сгребает грязь вбок. В лёгком режиме только своя машина
+let plume=[],plumeAt=0,plumeN=0
+function trackSpray(P,s,t,see){
+ const now=visualTime,dt=clamp(now-plumeAt,0,.1),w=Gfx.sky.now,snow=w.snow||0,wet=snow?0:min(1,(w.rain||0)*1.6),ex=camera.position.x,ey=camera.position.y,ez=camera.position.z;plumeAt=now
+ for(const u of s.tanks){
+  const m=actors.get(u),far=d2(u,t);if(!m||u.hp<=0||!see(u)||u!==t&&(!quality||far>32400||plume.length>240))continue
+  const spin=clamp(m.spin||0,-1.6,1.6),scrape=clamp(abs(spin)-.35,0,1)*max(0,1-abs(u.v)/9)
+  for(let i=0;i<2;i++){
+   const side=i*2-1,run=u.v-side*spin*1.86,speed=max(abs(run),scrape*3.4);if(speed<1.7)continue
+   m.mud??=[0,0];m.mud[i]+=speed*dt;const gap=(quality?1.05:2.3)*(far>8100?1.7:1);let guard=4
+   while(m.mud[i]>gap&&guard--){
+    m.mud[i]-=gap;const n=++plumeN,r=wob(n*1.31),q=wob(n*2.17),h=wob(n*3.7),back=-Math.sign(run||1),along=scrape>.2?(r-.5)*5.4:back*(2.7+r*.5),p=point(point(u,u.yaw+PI/2,side*(1.85+scrape*.5)),u.yaw,along),out=u.yaw+PI/2*side,push=scrape*2.6+(q-.5)*1.3,f=max(min(1,abs(run)/13),scrape*.55),drag=run*.16
+    const born=now-r*dt,base={x:p.x,z:p.z,y:ground(p.x,p.z),vx:sin(u.yaw)*drag+sin(out)*push,vz:-cos(u.yaw)*drag-cos(out)*push,born,f,r,q,h,own:u===t}
+    plume.push({...base,life:(snow?1.55:wet>.3?.95:1.3)*(.8+.5*h),ash:dist(p,s.zone)>s.zone.r-3,road:roadDist(p.x,p.z)<5})
+    if(quality&&far<8100)for(let c=0;c<(h>.5?2:1);c++){const v=(1.6+abs(run)*.30)*(c?.6:1);plume.push({...base,clod:1,vx:sin(u.yaw)*back*v*(.5+q)+sin(out)*(push+(r-.5)*2.4),vz:-cos(u.yaw)*back*v*(.5+q)-cos(out)*(push+(r-.5)*2.4),vy:(2.2+(c?q:h)*3.6)*(.45+.55*f),r:c?h:r,q:c?r:q,life:1.1})}
+   }
+  }
+ }
+ plume=plume.filter(e=>now-e.born<e.life&&now>=e.born-.2)
+ for(const e of plume){
+  const a=max(0,now-e.born),v=a/e.life
+  if(e.clod){ // комок по дуге: зимой половина из снега, в дождь рядом с ним летят капли
+   const y=e.y+.35+e.vy*a-6.5*a*a;if(y<e.y)continue;const white=snow&&e.q>.68,c=white?[.42,.45,.50]:snow?[.050,.041,.032]:wet?[.034,.027,.021]:[.052,.042,.032]
+   P.add(e.x+e.vx*a,y,e.z+e.vz*a,.30+e.r*.46,...c,1,e.q*6+a*9,0,1+e.h*.8,1)
+   if(wet)P.add(e.x+e.vx*a*1.25+(e.r-.5)*.8*a,y+.25+(e.h-.4)*a,e.z+e.vz*a*1.25+(e.q-.5)*.8*a,.11+e.h*.07,.30,.31,.32,.65*(1-v),0,0,2.4,1);continue
+  }
+  const go=(1-Math.exp(-a*2.6))/2.6,x=e.x+e.vx*go+a*a*.35,z=e.z+e.vz*go-a*a*.15,rise=snow?1.15:wet>.3?.50:.85,size=(.85+(snow?3.3:wet>.3?2.0:2.8)*Math.sqrt(v)*(.75+e.r*.5))*(.55+.45*e.f)
+  const c=e.ash?[.058,.055,.052]:snow?[.47,.495,.54]:wet>.3?[.172,.154,.130]:[.215,.190,.158],near=clamp((hypot(x-ex,e.y+1-ey,z-ez)-4)/7,0,1)
+  P.add(x,e.y+.25+size*.22+rise*v*(.6+e.h),z,size,c[0],c[1],c[2],(snow?.58:wet>.3?.60:.50)*(e.road&&!snow?1.25:1)*(.25+.75*e.f)*(1-v)*(1-v)*min(1,a*11)*near*(e.own?.62:1),e.q*6+a*(e.h-.5)*1.2,0,.78+e.q*.3)
+ }
+}
 function effects(s,t,contacts,menu){
  let P=puffs,light=0,lp=null;P.begin();viewRight.setFromMatrixColumn(camera.matrixWorld,0);viewUp.setFromMatrixColumn(camera.matrixWorld,1)
  let see=u=>u===t||contacts.includes(u)
@@ -489,6 +506,7 @@ function effects(s,t,contacts,menu){
   for(let i=0;i<4;i++){let q=wob(id+i*3),a=i*1.6+q*2,g=1-Math.exp(-age*4);P.add(o.x+cos(a)*(.6+g*1.5)+dx*g,y+.4+q*.6+g*.8,o.z+sin(a)*(.6+g*1.5)+dz*g,1.0+g*2.3+q*.7,c[0],c[1],c[2],(soft?.55:.34)*(1-v)*(1-v)*min(1,age*18+.3),q*6+age)}
   if(far<6400)for(let i=0;i<(soft?7:12);i++){let q=wob(id+i*7),e=wob(id+i*11),a=e*TAU,h=y+.6+(2.2+q*3.4)*age-6.5*age*age;if(h>y)P.add(o.x+(e-.5)*2.4+(cos(a)*1.8+dx*3.2)*age,h,o.z+(q-.5)*2.4+(sin(a)*1.8+dz*3.2)*age,.10+q*.11,c[0]*.75,c[1]*.75,c[2]*.75,.95,a+age*(7+q*9),0,3.6,1)}
  }
+ if(!menu)trackSpray(P,s,t,see)
  let n=0
  for(let q of s.shells){let o=tracers[n++];if(!o)break;o.visible=true;o.position.set(q.x,q.y,q.z);o.rotation.set(0,-q.a,0);let hot=1+.9*(q.power||0);o.scale.set(.10*hot,.10*hot,4.6*hot)
   P.add(q.x,q.y,q.z,.9*hot,10*hot,4.6*hot,1.4*hot,.8,0,1,1,1)
@@ -501,14 +519,6 @@ function effects(s,t,contacts,menu){
    let c=u.charge,m=point(u,u.gun,4.7+u.era),h=y+2.4,beat=c<1?1:1+.22*sin(visualTime*31);P.add(m.x,h,m.z,(.30+.22*c)*beat,2.6*c*c*core(.5),.55*c*c*core(.5),.09*c*c*core(.5),.85*c,0,1,1,1)
    for(let i=0;i<4;i++){let v=(visualTime*(1.1+i*.13)+i/4)%1,r=wob(floor(visualTime*(1.1+i*.13)+i/4)*3+i);P.add(m.x+(r-.5)*.4+v*.5,h+.1+v*1.5,m.z+(r-.5)*.4-v*.2,.16+v*.7,.34,.33,.32,.30*c*(1-v)*min(1,v*6),r*6+v)}
   }
-  // Земля мокрая: из-под гусениц низкая грязная взвесь и комья, сухой пыли нет
-  if(quality&&abs(u.v)>3){let f=min(1,abs(u.v)/16),dir=-Math.sign(u.v),near=d2(u,t)<8100;for(let side of [-1,1]){
-   let rear=point(point(u,u.yaw+PI/2,side*1.9),u.yaw,dir*3)
-   for(let k=0;k<4;k++){let v=(visualTime*1.15+k*.25+side*.07)%1,p=point(rear,u.yaw,dir*abs(u.v)*.34*v)
-    P.add(p.x+sin(k*5+u.id)*v*.8,y+.35+v*.9,p.z+cos(k*5)*v*.8,1.1+v*3.0,.235,.210,.178,f*.44*(1-v)*min(1,v*6),k*2+v)}
-   if(near)for(let k=0;k<6;k++){let w=visualTime*1.7+k/6+side*.11,v=w%1,r=wob(floor(w)*3.1+k*7+side),q=wob(floor(w)*5.3+k*11+side),a=v*.62,p=point(point(rear,u.yaw+PI/2,(r-.5)*3.2*a),u.yaw,dir*(1.5+abs(u.v)*.30)*a)
-    P.add(p.x,y+.3+(2.6+q*3.2)*f*a-6.5*a*a,p.z,.20+q*.26,.085,.070,.052,v<.92?1:0,0,0,1,1)}
-  }}
   // Выхлоп
   {let q=point(u,u.yaw,-3.3);for(let k=0;k<3;k++){let v=(visualTime*(.9+abs(u.v)*.05)+k/3)%1;P.add(q.x-sin(u.yaw)*v*1.3,y+1.35+v*1.2,q.z+cos(u.yaw)*v*1.3,.28+v*1.0,.16,.155,.15,.26*(1-v),k+v*2)}}
   let ratio=u.hp/u.cap
