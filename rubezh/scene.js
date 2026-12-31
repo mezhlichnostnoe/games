@@ -278,7 +278,8 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  // Начало боя: камера плавно спускается к машине сверху, и видно, куда попал. Ехать и целиться можно сразу
  let fall=menu||!s.human||s.time>2.7||t.hp<=0?0:1-s.time/2.7;fall*=fall*(3-2*fall)
  camera.position.set(eye.x-x*23*fall+near*near*.30*sin(since*53),eyeY+23*fall+shake*.2+jolt*jolt*.30*sin((s.time-t.hurt)*48)+near*near*.42*sin(since*41)+rig.strain**3*.022*sin(visualTime*71),eye.z-z*23*fall) // тряска начинается с нуля, а не рывком
- clearSightline(w,t,eye,s.time);animateNature(s,[t,...contacts]);crows.update(s,t,yaw,menu,delta);updateFlocks(camera,yaw,!!zoom)
+ clearSightline(w,t,eye,s.time);animateNature(s,[t,...contacts]);crows.update(s,t,yaw,menu,delta)
+ waterway.update(s,t,contacts);updateFlocks(camera,yaw,!!zoom) // пролёты моста двигаются до выгрузки копий, иначе картинка отстаёт на кадр
  camera.fov=menu?44:mix(53,23,scope)*(1-.085*rig.strain)+shake
  camera.setViewOffset(innerWidth,innerHeight,menu?-innerWidth*.188:0,0,innerWidth,innerHeight);camera.lookAt(t.x+x*focusDist,targetY,t.z+z*focusDist);camera.updateProjectionMatrix();camera.updateMatrixWorld()
  Gfx.share.now.value=s.time;Gfx.share.px.value=2*Math.tan(camera.fov*PI/360)/max(1,renderer.domElement.height)
@@ -306,7 +307,9 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
   m.g.visible=true;m.detail(u===t?quality?0:1:farness(d2(u,t),zoom,42,120))
   m.g.position.set(u.x,ground(u.x,u.z),u.z)
   let a=point(u,u.yaw,2),b=point(u,u.yaw,-2),c=point(u,u.yaw+PI/2,2),d=point(u,u.yaw-PI/2,2)
-  m.g.rotation.set(Math.atan((ground(a.x,a.z)-ground(b.x,b.z))/4),-u.yaw,Math.atan((ground(c.x,c.z)-ground(d.x,d.z))/4),'YXZ')
+  // На мосту гусеница может свисать за настил: дно реки ей не опора, иначе машину кренит на 40 градусов (нашёл Codex)
+  const deck=w.river&&bridgeAt(w,u.x,u.z),rest=deck?.hp>0?p=>abs(deck.yaw?p.x-deck.x:p.z-deck.z)<=deck.l?deck.y:landHeight(p.x,p.z):p=>ground(p.x,p.z)
+  m.g.rotation.set(Math.atan((rest(a)-rest(b))/4),-u.yaw,Math.atan((rest(c)-rest(d))/4),'YXZ')
   m.tower.rotation.y=u.yaw-u.gun
   // Гусеницы крутятся по реальной скорости бортов, корпус клюёт при разгоне и выстреле
   let dt=min(delta,.1),spin=dt>0?wrap(u.yaw-(m.yaw??u.yaw))/dt:0,v0=m.v??u.v;m.v=mix(v0,u.v,1-Math.exp(-dt*14));m.yaw=u.yaw;m.spin=mix(m.spin||0,spin,1-Math.exp(-dt*10))
@@ -328,7 +331,7 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
   if(!props.has(p)){let u=p.kind==='scrap'&&s.tanks.find(u=>u.name===p.owner);if(u&&!scars.has(p))scars.set(p,Object.assign(scarsOf(u),{gun:u.m[0],plates:u.m[1]>0}));let g=siteModel(p);g.userData.born=s.time;scene.add(g);props.set(p,g)}
   let m=props.get(p);m.visible=true;m.userData.toss?.update(s.time-p.at);m.userData.detail?.(farness(d2(p,t),zoom,34,95))
  }
- waterway.update(s,t,contacts);airlift.update(s,t,menu,delta);serviceRing.update(s,t,yaw,menu,delta)
+ airlift.update(s,t,menu,delta);serviceRing.update(s,t,yaw,menu,delta)
  effects(s,t,contacts,menu);updateGrass(camera,t,contacts);trails.tick(visualTime,camera.position.x,camera.position.z,tmpVector.subVectors(sun.position,sun.target.position))
  let hurt=menu?0:clamp(1-(s.time-t.hurt)*1.6,0,.75)
  renderer.info.reset();let undo=cold&&warmUp()
