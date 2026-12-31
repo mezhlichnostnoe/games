@@ -73,6 +73,7 @@ nav button{margin:0;min-width:11.5rem}
 /* Главная доска */
 .crowd{display:flex;align-items:center;gap:.6rem;font:500 1.12rem/1 var(--head);letter-spacing:.14em;text-transform:uppercase;color:#d9cfb5;margin:-.1rem 0 .55rem -.35rem}
 .crowd>span{white-space:nowrap}.crowd>span:first-of-type{margin-right:auto}.crowd em{margin-left:.7em;font-style:normal;letter-spacing:.06em;color:var(--gold)}
+.big.wait span{font-size:.7em;letter-spacing:.06em}@media(prefers-reduced-motion:no-preference){.wait span{animation:pulse .8s ease-in-out infinite alternate}}
 .board .big{display:block;width:100%;height:5.1rem;margin:0 0 .55rem;font-size:2.05rem;letter-spacing:.14em;border-width:0 1.75rem;border-image-width:0 1.75rem}
 .levels{display:flex;gap:.35rem;margin:0 0 .55rem}
 .levels button{flex:1 1 0;min-width:0;height:auto;margin:0;padding:0;border:.75rem solid transparent;background:#20231f;font:500 1rem/1 var(--head);letter-spacing:.03em;color:var(--dim);text-shadow:0 -1px 0 #000c}
@@ -268,36 +269,45 @@ kbd{font:500 .95rem/1 var(--head);color:var(--gold);padding:.36rem .6rem .42rem;
 <script>
 // Полоса загрузки: на отметках встаёт точно, между ними ползёт к следующей. Без WebGL вместо неё появляется объяснение
 const booting=(from,to)=>{let bar=document.querySelector('.boot .experience i');if(!bar)return;bar.style.transition='none';bar.style.transform='scaleX('+from/100+')';bar.offsetWidth;bar.style.transition='transform 9s cubic-bezier(.1,.6,.2,1)';bar.style.transform='scaleX('+to/100+')'}
-window.addEventListener('error',()=>{let text=document.querySelector('#loading');if(!text||typeof renderer!=='undefined'&&renderer)return;text.dataset.fail=1;text.textContent=typeof L==='undefined'?'WebGL':L.noGL;document.querySelector('.boot').classList.add('dead')})
-booting(0,6)
+window.addEventListener('error',e=>{
+ const s=e.target,text=document.querySelector('#loading'),say=t=>{text.dataset.fail=1;text.textContent=t;document.querySelector('.boot').classList.add('dead')}
+ if(s.tagName==='SCRIPT'){ // файл не скачался. Модели и звуки (async) просим снова, пауза растёт. Без остальных игры нет: открываем страницу заново, но не больше трёх раз
+  const n=+(s.dataset.again||0);if(s.async){setTimeout(()=>{const q=document.createElement('script');q.src=s.src;q.dataset.again=n+1;document.body.append(q)},Math.min(30000,1500*2**n));return}
+  let k=9;try{k=+sessionStorage.getItem('rubezh.again')||0;sessionStorage.setItem('rubezh.again',k+1)}catch(e){}
+  if(text&&!text.dataset.fail){say(typeof L==='undefined'?'Нет связи · No connection':L.noNet);if(k<3)setTimeout(()=>location.reload(),2000+3000*k)}return
+ }
+ if(!text||text.dataset.fail||typeof renderer!=='undefined'&&renderer)return
+ say(typeof L==='undefined'?'WebGL':L.noGL)
+},true)
+window.addEventListener('rubezh:ready',()=>{try{sessionStorage.removeItem('rubezh.again')}catch(e){}})
+booting(0,50)
 </script>
-<script src="skin.js?v=48e7f0eb0c"></script>
-<script src="look.js?v=48e7f0eb0c"></script>
-<script src="locale.js?v=48e7f0eb0c"></script>
-<script>booting(6,14)</script>
-<script src="three.min.js?v=48e7f0eb0c"></script>
-<script>booting(14,88)</script>
-<script src="world.js?v=48e7f0eb0c"></script>
-<script src="sim.js?v=48e7f0eb0c"></script>
-<script src="combat.js?v=48e7f0eb0c"></script>
-<script src="bots.js?v=48e7f0eb0c"></script>
-<script src="gfx.js?v=48e7f0eb0c"></script>
-<script src="art.js?v=48e7f0eb0c"></script>
-<script>booting(88,100)</script>
-<script src="landscape.js?v=48e7f0eb0c"></script>
-<script src="river.js?v=48e7f0eb0c"></script>
-<script src="models.js?v=48e7f0eb0c"></script>
-<script src="scene.js?v=48e7f0eb0c"></script>
-<script src="drop.js?v=48e7f0eb0c"></script>
-<script src="hud.js?v=48e7f0eb0c"></script>
-<script src="platform.js?v=48e7f0eb0c"></script>
-<script src="audio.js?v=48e7f0eb0c"></script>
-<script src="bank.js?v=48e7f0eb0c" type="later"></script>
-<script src="planner.js?v=48e7f0eb0c"></script>
-<script src="review.js?v=48e7f0eb0c"></script>
-<script src="touch.js?v=48e7f0eb0c"></script>
-<script src="crew.js?v=48e7f0eb0c"></script>
-<script src="menu.js?v=48e7f0eb0c"></script>
-<script src="coach.js?v=48e7f0eb0c"></script>
-<script src="game.js?v=48e7f0eb0c"></script>
+<script src="skin.js?v=ab8a974ba4"></script>
+<script src="look.js?v=ab8a974ba4"></script>
+<script src="locale.js?v=ab8a974ba4"></script>
+<script>booting(52,72)</script>
+<script src="three.min.js?v=ab8a974ba4"></script>
+<script>booting(73,97)</script>
+<script src="world.js?v=ab8a974ba4"></script>
+<script src="sim.js?v=ab8a974ba4"></script>
+<script src="combat.js?v=ab8a974ba4"></script>
+<script src="bots.js?v=ab8a974ba4"></script>
+<script src="gfx.js?v=ab8a974ba4"></script>
+<script src="art.js?v=ab8a974ba4" async></script>
+<script src="landscape.js?v=ab8a974ba4"></script>
+<script src="river.js?v=ab8a974ba4"></script>
+<script src="models.js?v=ab8a974ba4"></script>
+<script src="scene.js?v=ab8a974ba4"></script>
+<script src="drop.js?v=ab8a974ba4"></script>
+<script src="hud.js?v=ab8a974ba4"></script>
+<script src="platform.js?v=ab8a974ba4"></script>
+<script src="audio.js?v=ab8a974ba4"></script>
+<script src="bank.js?v=ab8a974ba4" type="later"></script>
+<script src="planner.js?v=ab8a974ba4"></script>
+<script src="review.js?v=ab8a974ba4"></script>
+<script src="touch.js?v=ab8a974ba4"></script>
+<script src="crew.js?v=ab8a974ba4"></script>
+<script src="menu.js?v=ab8a974ba4"></script>
+<script src="coach.js?v=ab8a974ba4"></script>
+<script src="game.js?v=ab8a974ba4"></script>
 </body></html>

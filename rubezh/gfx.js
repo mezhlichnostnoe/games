@@ -6,6 +6,15 @@ const SURF={paint:0,plaster:1,planks:2,shingle:3,sheet:4,bark:5,brick:6,steel:7}
 const Gfx=(()=>{
  const sunDir=new T.Vector3(-.70,.46,.52).normalize()
  const share={time:{value:0},wind:{value:1},glint:{value:1e3},rain:{value:0},snow:{value:0},px:{value:.0013},zone:{value:new T.Vector3(0,0,1e5)},smoke:{value:0},edge:{value:.42},now:{value:0},yard:new Float32Array(4),turn:new Float32Array(4),flare:new Float32Array(4),lamp:new Float32Array(4),beam:new Float32Array(4)}
+ // ---------- Дела, которые меню не ждёт ----------
+ // Меню появляется сразу, а мир готовится за ним порциями (raise в scene.js). bake: фактуры, которые считает сама страница.
+ // whenArt: дела, которым нужен файл моделей art.js, он едет отдельно от остального кода
+ const oven=[],queue=[],artHere=()=>typeof ART_DATA!=='undefined',whenArt=f=>{if(artHere())f();else queue.push(f)}
+ function openArt(){while(queue.length)queue.shift()()}
+ addEventListener('rubezh:art',openArt)
+ function* bake(){while(oven.length){yield;if(oven[0].next().done)oven.shift()}} // начатое доделает следующий мир, если этот бросили
+ // Пустая текстура с повтором, точки в неё кладёт отложенная работа
+ const blank=(d,S)=>{const t=new T.DataTexture(d,S,S);t.wrapS=t.wrapT=T.RepeatWrapping;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=8;return t}
  // ---------- Шум с бесшовным повтором ----------
  function tileNoise(size,cells,seed){
   let R=rng(seed),g=new Float32Array(cells*cells),out=new Float32Array(size*size)
@@ -27,12 +36,12 @@ const Gfx=(()=>{
   return out
  }
  // R — яркость (0,5 нейтрально), G — высота для рельефа, B — шероховатость, A — потёртость
- function surfaces(){
-  const S=256,L=9,data=new Uint8Array(S*S*4*L)
+ function* surfaces(tex){
+  const S=256,L=9,data=tex.image.data
   let soft=fbm(S,4,11),fine=fbm(S,32,23,3),grain=fbm(S,8,37,5),spots=fbm(S,12,71,3)
   let stretched=(x,y,kx,ky,src)=>src[((y*ky)%S)*S+((x*kx)%S)]
   let hash=n=>{let v=sin(n*127.1+31.7)*43758.5453;return v-floor(v)}
-  for(let l=0;l<L;l++)for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+  for(let l=0;l<L;l++){yield;for(let y=0;y<S;y++)for(let x=0;x<S;x++){
    let i=y*S+x,c=.5,h=.5,r=.8,w=0,s=soft[i]-.5,f=fine[i]-.5
    if(l===0){c+=s*.14+f*.06;h+=f*.1;r=.62+s*.2;w=spots[i]}
    if(l===1){
@@ -75,21 +84,18 @@ const Gfx=(()=>{
    }
    let o=(l*S*S+i)*4
    data[o]=clamp(c,0,1)*255;data[o+1]=clamp(h,0,1)*255;data[o+2]=clamp(r,0,1)*255;data[o+3]=clamp(w,0,1)*255
-  }
-  let tex=new T.DataArrayTexture(data,S,S,L)
-  tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter
-  tex.generateMipmaps=true;tex.anisotropy=8;tex.needsUpdate=true
-  return tex
+  }}
+  tex.needsUpdate=true
  }
- function noiseMap(){
-  const S=256,d=new Uint8Array(S*S*4),a=fbm(S,4,5,6),b=fbm(S,8,91,5),c=fbm(S,32,131,3),e=fbm(S,4,211,3)
+ function* noiseMap(t){
+  const S=256,d=t.image.data,a=fbm(S,4,5,6),b=fbm(S,8,91,5),c=fbm(S,32,131,3),e=fbm(S,4,211,3)
   let st=n=>clamp((n-.5)*1.7+.5,0,1)*255
   for(let i=0;i<S*S;i++){d[i*4]=st(a[i]);d[i*4+1]=st(b[i]);d[i*4+2]=st(c[i]);d[i*4+3]=st(e[i])}
-  let t=new T.DataTexture(d,S,S);t.wrapS=t.wrapT=T.RepeatWrapping
-  t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true
-  return t
+  t.needsUpdate=true
  }
- const surf=surfaces(),noise=noiseMap()
+ const surf=new T.DataArrayTexture(new Uint8Array(256*256*4*9),256,256,9),noise=blank(new Uint8Array(256*256*4),256)
+ surf.wrapS=surf.wrapT=T.RepeatWrapping;surf.minFilter=T.LinearMipmapLinearFilter;surf.magFilter=T.LinearFilter;surf.generateMipmaps=true;surf.anisotropy=8
+ oven.push(noiseMap(noise),surfaces(surf))
 
  // ---------- Туман: расстояние, высота, подсветка у солнца ----------
  const haze=new T.Color(.232,.246,.250)
@@ -320,26 +326,17 @@ const Gfx=(()=>{
  }
 
  // ---------- Листва ----------
- const atlas=new T.Texture();atlas.colorSpace=T.SRGBColorSpace;atlas.anisotropy=4
- {let i=new Image();i.onload=()=>{
-  // Прозрачным точкам даём цвет листа, чтобы по краю не было каймы
-  let c=document.createElement('canvas');c.width=c.height=i.width;let g=c.getContext('2d',{willReadFrequently:true});g.drawImage(i,0,0)
-  let d=g.getImageData(0,0,c.width,c.height),p=d.data,H=c.width/2
-  // У дуба и берёзы голые стебли сходятся в точку, внутри кроны это выглядит чёрной пальмой. Стираем основание веера
-  for(let y=H;y<c.width;y++)for(let x=0;x<c.width;x++){let q=hypot((x%H)-H/2,y-H*1.86)/H;if(q<.27)p[(y*c.width+x)*4+3]*=clamp((q-.20)/.07,0,1)}
-  for(let y=0;y<c.width;y++)for(let x=0;x<c.width;x++){let k=(y*c.width+x)*4;if(p[k+3]<40){let f=y<H&&x<H;p[k]=f?72:128;p[k+1]=f?98:140;p[k+2]=f?66:74;p[k+3]=max(p[k+3],1)}}
-  atlas.image={data:new Uint8Array(p.buffer),width:c.width,height:c.width};atlas.isDataTexture=true;atlas.flipY=true;atlas.generateMipmaps=true;atlas.minFilter=T.LinearMipmapLinearFilter;atlas.unpackAlignment=4;atlas.needsUpdate=true}
-  addEventListener('DOMContentLoaded',()=>i.src=ART_IMAGES.leaves)}
- // Карточки травы (art/grass.py, четыре пучка по 512×256) и камыша (art/reed.py, две по 512×512). Прозрачным точкам даём средний цвет, чтобы по краю не было каймы
- function cards(name,r,g,b){
-  const t=new T.Texture(),i=new Image();t.colorSpace=T.SRGBColorSpace;t.anisotropy=4
-  i.onload=()=>{
-   let c=document.createElement('canvas');c.width=i.width;c.height=i.height;let k=c.getContext('2d',{willReadFrequently:true});k.drawImage(i,0,0);let p=k.getImageData(0,0,c.width,c.height).data
-   for(let j=0;j<p.length;j+=4)if(p[j+3]<40){p[j]=r;p[j+1]=g;p[j+2]=b;p[j+3]=max(p[j+3],1)}
-   t.image={data:new Uint8Array(p.buffer),width:c.width,height:c.height};t.isDataTexture=true;t.flipY=true;t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.unpackAlignment=4;t.needsUpdate=true}
-  addEventListener('DOMContentLoaded',()=>i.src=ART_IMAGES[name]);return t
+ // Картинки листвы, травы и камыша запечены под видеокарту (art/cards.py): уже перевёрнуты, у прозрачных точек цвет листа, поэтому по краю нет каймы.
+ // Разворачивает их браузер в стороне от игры. coming: сколько ещё в пути, без них мир не показываем
+ let coming=0
+ function card(name){
+  const t=new T.Texture();t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;t.flipY=false;coming++
+  whenArt(()=>{
+   const on=i=>{t.image=i;t.needsUpdate=true;coming--},u=ART_IMAGES[name],plan=()=>{const i=new Image();i.onload=()=>on(i);i.onerror=()=>coming--;i.src=u} // старый браузер
+   if(window.createImageBitmap)createImageBitmap(new Blob([Look.bytes(u)],{type:'image/webp'}),{premultiplyAlpha:'none',colorSpaceConversion:'none'}).then(on,plan);else plan()
+  });return t
  }
- const tuft=cards('grass',102,91,57),reeds=cards('reeds',104,90,58)
+ const atlas=card('leaves'),tuft=card('grass'),reeds=card('reeds')
  function leafMaterial(fir){
   let m=new T.MeshStandardMaterial({map:atlas,alphaTest:.4,alphaToCoverage:true,side:T.DoubleSide,roughness:.86,envMapIntensity:.6})
   m.onBeforeCompile=s=>{
@@ -377,8 +374,8 @@ const Gfx=(()=>{
  }
 
  // Гравий и земля: нормаль (RG), высота, яркость. Камни штампуются один раз при запуске
- function gravelMap(){
-  const S=512,h=new Float32Array(S*S),c=new Float32Array(S*S),d=new Uint8Array(S*S*4),n=fbm(S,8,401,5),q=fbm(S,32,433,3),R=rng(77)
+ function* gravelMap(t){
+  const S=512,h=new Float32Array(S*S),c=new Float32Array(S*S),d=t.image.data,n=fbm(S,8,401,5);yield;const q=fbm(S,32,433,3),R=rng(77);yield
   for(let i=0;i<h.length;i++){h[i]=n[i]*2.4+q[i]*1.3;c[i]=.5+(n[i]-.5)*.5+(q[i]-.5)*.35}
   for(let k=0;k<2300;k++){
    let x=R()*S,y=R()*S,r=2.2+Math.pow(R(),3)*9,a=R()*PI,e=.6+R()*.4,t=(R()-.5)*.42+.04,b=h[(y|0)*S+(x|0)]
@@ -391,9 +388,9 @@ const Gfx=(()=>{
    let o=y*S+x,dx=h[y*S+(x+1)%S]-h[y*S+(x+S-1)%S],dy=h[((y+1)%S)*S+x]-h[((y+S-1)%S)*S+x],l=1/Math.sqrt(dx*dx+dy*dy+1.4)
    d[o*4]=(-dx*l*.5+.5)*255;d[o*4+1]=(-dy*l*.5+.5)*255;d[o*4+2]=clamp(h[o]/6,0,1)*255;d[o*4+3]=clamp(c[o],0,1)*255
   }
-  let t=new T.DataTexture(d,S,S);t.wrapS=t.wrapT=T.RepeatWrapping;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true;return t
+  t.needsUpdate=true
  }
- const gravel=gravelMap()
+ const gravel=blank(new Uint8Array(512*512*4),512);oven.push(gravelMap(gravel))
 
  // ---------- Небо ----------
  function skyMaterial(){
@@ -433,19 +430,29 @@ const Gfx=(()=>{
  }
  // Отражения и рассеянный свет снимаются с неба текущей погоды. Сцена и шейдер живут всю игру: повторная съёмка занимает миллисекунды
  let studio=null
- function environment(renderer){
+ function room(renderer){
   if(!studio){
    let s=new T.Scene(),earth=new T.Mesh(new T.CircleGeometry(49,32).rotateX(-PI/2),new T.MeshBasicMaterial({color:0x2e2a22}));earth.position.y=-2
    s.add(new T.Mesh(new T.SphereGeometry(50,32,20),skyMaterial()),earth);studio={s,earth,g:new T.PMREMGenerator(renderer)}
   }
+  return studio
+ }
+ // Шейдеры для съёмки неба драйвер собирает заранее и в стороне. Фон библиотека каждый раз создаёт и выбрасывает, поэтому держим его двойника: программа не умирает
+ function inhale(renderer){
+  const {s,g}=room(renderer),cam=new T.PerspectiveCamera(),tm=renderer.toneMapping;g._setSize(256);const t=g._allocateTargets()
+  renderer.toneMapping=T.NoToneMapping;renderer.setRenderTarget(t);renderer.compile(s,cam);renderer.compile(studio.back=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({name:'PMREM.Background',side:T.BackSide,depthWrite:false,depthTest:false})),cam);g._compileMaterial(g._blurMaterial)
+  renderer.setRenderTarget(null);t.dispose();renderer.toneMapping=tm
+ }
+ function environment(renderer){
+  room(renderer)
   let tm=renderer.toneMapping;renderer.toneMapping=T.NoToneMapping;studio.earth.material.color.setHex(sky.now.snow?0x868b92:0x2e2a22)
   let rt=studio.g.fromScene(studio.s,.02);renderer.toneMapping=tm
   return rt.texture
  }
 
  // ---------- Частицы: один вызов отрисовки ----------
- function puffTexture(){
-  const S=128,d=new Uint8Array(S*S*4),n=fbm(S,4,301,5)
+ function* puffTexture(t){
+  const S=128,d=t.image.data,n=fbm(S,4,301,5)
   for(let y=0;y<S;y++)for(let x=0;x<S;x++){
    let u=x/S*2-1,v=y/S*2-1,r=hypot(u,v),i=y*S+x
    let a=clamp((1-r)*1.7+(n[i]-.5)*1.5-.12,0,1)*clamp((1-r)*5,0,1)
@@ -453,7 +460,7 @@ const Gfx=(()=>{
    let h=y/S,bend=(n[(y>>1)*S+17]-.5)*1.1*h,w=.62*Math.sqrt(min(1,h/.16))*Math.pow(1-h,.75)*(1+.25*h),f=clamp((w-abs(u+bend))*(3.4-h*1.2)-(n[i]-.36)*h*2.1,0,1)*clamp((1-abs(u))*7,0,1)*clamp((1-h)*9,0,1)
    d[i*4]=clamp(.55+(n[i]-.5)*.9-v*.22,0,1)*255;d[i*4+1]=Math.pow(clamp(1-r,0,1),2.2)*255;d[i*4+2]=f*255;d[i*4+3]=a*255
   }
-  let t=new T.DataTexture(d,S,S);t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter;t.generateMipmaps=true;t.needsUpdate=true;return t
+  t.needsUpdate=true
  }
  const MAX=1000
  class Puffs{
@@ -517,7 +524,7 @@ const Gfx=(()=>{
       gl_FragColor.a=max(gl_FragColor.a,vV.y*(camp?.92:fire?.40:0.)*smoothstep(.22,.80,gl_FragColor.g));
      #endif
      }`}))
-   this.mesh.material.uniforms.uH={value:heightTex};this.mesh.material.uniforms.map.value=puffTexture();this.mesh.material.uniforms.uNoise={value:noise};this.mesh.material.uniforms.uT=share.time;this.mesh.frustumCulled=false;this.mesh.renderOrder=5;this.list=[]
+   this.mesh.material.uniforms.uH={value:heightTex};const puff=blank(new Uint8Array(128*128*4),128);puff.wrapS=puff.wrapT=T.ClampToEdgeWrapping;puff.anisotropy=1;oven.push(puffTexture(puff));this.mesh.material.uniforms.map.value=puff;this.mesh.material.uniforms.uNoise={value:noise};this.mesh.material.uniforms.uT=share.time;this.mesh.frustumCulled=false;this.mesh.renderOrder=5;this.list=[]
   }
   begin(){this.n=0}
   add(x,y,z,size,r,g,b,a,rot=0,glow=0,stretch=1,dot=0){
@@ -661,5 +668,5 @@ const Gfx=(()=>{
   return out
  }
  setWeather(0)
- return {sunDir,share,tuft,reeds,flareGLSL,night,surf,noise,gravel,surfaceMaterial,pattern,dress,undress,leafMaterial,skyMaterial,environment,Puffs,Post,Kit,profile,loft,rounded,exposure,sky,weathers,setWeather,glsl:V}
+ return {bake,artHere,whenArt,coming:()=>coming,cards:()=>[atlas,tuft,reeds],inhale,sunDir,share,tuft,reeds,flareGLSL,night,surf,noise,gravel,surfaceMaterial,pattern,dress,undress,leafMaterial,skyMaterial,environment,Puffs,Post,Kit,profile,loft,rounded,exposure,sky,weathers,setWeather,glsl:V}
 })()

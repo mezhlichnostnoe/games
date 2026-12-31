@@ -70,7 +70,7 @@ function wearScars(l){
 const vehicleKey=t=>t.era+':'+t.m.join(),GEAR=['wheel','idler','sprocket','link'],farGear=[]
 // still: машина брошена и не двигается, вдали она склеена целиком
 function vehicle(t,own,burnt=0,open=false,still=false){
- let era=t.era,e=eras[era],m=t.m,M='tank'+era,g=new T.Group(),body=new T.Group(),tower=new T.Group(),barrel=new T.Group()
+ let first=quality?0:1,era=t.era,e=eras[era],m=t.m,M='tank'+era,g=new T.Group(),body=new T.Group(),tower=new T.Group(),barrel=new T.Group()
  let wear=own?t.paint||0:still?undefined:foeWear(t.id),[col,camo]=wear===undefined?paints.foe[t.id%5]:ownPaint(wear,era)
  let up=(p,k)=>{let l=[];for(let i=1;i<=min(3,m[k]);i++)l.push(p+k+'_'+i);return l}
  let sets={hull:['hull',...up('h',1),...up('h',2),...up('h',5)],turret:['turret',...up('t',1),...up('t',3),...up('t',4)],gun:['gun'+min(3,m[0])],wheel:['wheel'],idler:['idler'],sprocket:['sprocket'],link:['link']}
@@ -84,15 +84,15 @@ function vehicle(t,own,burnt=0,open=false,still=false){
  g.userData.release=()=>{for(let q of [mat,top,tm])Gfx.dress(q);for(let q of held)if(!--q.userData.refs)q.dispose();held.clear();marked.on.delete(self);armorPool.push(mat,top);tubePool.push(tm);g.userData.release=null}
  tm.userData.hitN.value=0;tm.userData.ring.value.set(0,Art.meta(M).muzzle[min(3,m[0])])
  for(let q of [mat,top,tm]){Gfx.dress(q,tankPaints[wear]?.pat);q.userData.camo.value.set(camo);q.userData.base.value.set(col);q.userData.burn.value=burnt;q.userData.mark.value.set(own?0xf2b23c:[0xd9cfae,0xb9c7cf,0xc8b46a,0xd08a62,0x9fc7b2][t.id%5])}
- let mesh=(k,q,p)=>{let o=new T.Mesh(geo(k,0),q);o.castShadow=o.receiveShadow=true;p.add(o);return o}
+ let mesh=(k,q,p)=>{let o=new T.Mesh(geo(k,first),q);o.castShadow=o.receiveShadow=true;p.add(o);return o}
  let parts={hull:mesh('hull',mat,body)};if(!open){parts.turret=mesh('turret',top,tower);parts.gun=mesh('gun',tm,barrel)}
  // Сорванная башня: на корпусе пустой погон, у башни видно днище. Модель одна на все эпохи, высота и ширина подгоняются
  if(t.toss)for(let [n,p] of [['pit',body],['under',tower]]){sets[n]=[n];let o=parts[n]=mesh(n,p===body?mat:top,p);o.scale.set(era===2?1.10:1,1,era===2?1.10:1);o.position.y=[0,-.12,-.23][era]}
  barrel.position.y=2.4;tower.add(barrel);body.add(tower);g.add(body)
  // Катки и звенья остаются на земле, корпус качается над ними
- let inst=(k,n)=>{let o=new T.InstancedMesh(geo(k,0),mat,n);o.castShadow=o.receiveShadow=true;o.frustumCulled=false;g.add(o);return o}
+ let inst=(k,n)=>{let o=new T.InstancedMesh(geo(k,first),mat,n);o.castShadow=o.receiveShadow=true;o.frustumCulled=false;g.add(o);return o}
  let P=trackPath[era],run={wheel:inst('wheel',e.wheels*2),idler:inst('idler',2),sprocket:inst('sprocket',2),link:inst('link',P.n*2),at:[NaN,NaN],odo:[t.id*.37,t.id*.21]}
- let wide=e.track+m[5]*.035,shownFar=0
+ let wide=e.track+m[5]*.035,shownFar=first // в лёгком режиме подробной ступени нет
  function roll(){
   if(shownFar===2)return
   let dirty=false
@@ -169,7 +169,7 @@ function lieOn(p,yaw,l=2,w=2){let h=(a,d)=>{let q=point(p,a,d);return ground(q.x
 function siteModel(p){
  let g=new T.Group(),R=rng(p.id*71+9),park=p.park||p,up=0
  if(p.kind==='shop'||p.kind==='repair'||p.kind==='depot'){
-  let o=new T.Mesh(Art.geo('site',[p.kind]),artMat),shown=0;o.castShadow=o.receiveShadow=true;g.add(o)
+  let shown=quality?0:1,o=new T.Mesh(Art.geo('site',[p.kind+['','~'][shown]]),artMat);o.castShadow=o.receiveShadow=true;g.add(o)
   if(p.kind==='depot'){ // грузовик стоит на колёсах, а не висит над склоном. Его середина в трёх метрах от начала модели
    let yaw=p.yaw||0,[a,b]=lieOn(park,yaw,3,1.2),c=new T.Vector3(3,0,0),f=point(park,yaw,3),e=point(park,yaw,-3);o.rotation.set(a,0,b);o.position.copy(c).sub(tmpVector.copy(c).applyEuler(o.rotation));up=(ground(f.x,f.z)+ground(e.x,e.z))/2-ground(park.x,park.z)
   }

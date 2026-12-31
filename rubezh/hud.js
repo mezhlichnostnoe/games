@@ -450,7 +450,10 @@ function placeTitle(s,x,y,k,show=s.human&&!s.demo&&!s.drill&&!s.recorded&&!s.coa
 
 // Каждый новый приём рисования видеодрайвер собирает при первой встрече, это 50–280 мс посреди боя: рана на краю прицела, отсвет
 // жетона, повёрнутая башенка. Показываем их ему заранее, на отдельном холсте, пока открывается меню
+// Зовёт scene.js, когда видеопроцесс свободен, а мира за меню ещё нет
+let rehearsed=false
 function rehearse(){
+ if(rehearsed)return;rehearsed=true
  const main=ctx,c=document.createElement('canvas');c.width=c.height=360;ctx=c.getContext('2d')
  try{
   const g=ctx,part=Look.sprite('part',64,64,g=>{g.fillStyle='#777';g.fillRect(8,8,48,48)}),each=f=>{for(const o of [1,.5]){g.save();g.globalAlpha=o;f(o);g.restore()}}
@@ -466,6 +469,16 @@ function rehearse(){
   g.beginPath();g.arc(120,120,70,0,TAU);g.clip();each(()=>{g.drawImage(part,60,60,120,120);circle(120,120,66,ice,2);path([[60,120],[180,130]],red,2);path([[90,90],[150,92],[120,150]],gold,1,true);textAt('N',120,120,12)})
  }finally{ctx=main}
  window.createImageBitmap?.(c).then(b=>b.close(),()=>{})
+ // Карточки улучшений и пауза состоят из железных рамок, теней и подсветки, и первая карточка задерживала бой на 50–130 мс.
+ // Их почти прозрачная копия секунду стоит под меню: глазом не видно, а видеокарта всё уже собрала
+ const box=document.createElement('div'),cards=loot.cloneNode(),page=document.createElement('div')
+ box.style.cssText='position:fixed;inset:0;opacity:.01;pointer-events:none';box.setAttribute('aria-hidden',true)
+ cards.hidden=false;cards.classList.toggle('tiles',touchMode);cards.innerHTML=offerHTML({p:{kind:'scrap',model:'',owner:'',lost:[1]},choices:[0,1,6]});page.id='overlay';page.innerHTML='<main class="pause">'+menuPage('pause')+'</main>'
+ for(const q of [cards,page])for(const e of q.querySelectorAll('[data-action],[data-choice]')){delete e.dataset.action;delete e.dataset.choice}
+ box.inert=true // это только картинка: ни нажать, ни найти её нельзя
+ box.append(cards,page);document.body.append(box);setTimeout(()=>box.remove(),1500)
+ // Полоска времени убывает дробной шириной, её край видеокарта рисует отдельным приёмом: он и был главной заминкой
+ const bar=cards.querySelector('div i'),shrink=n=>{bar.style.transform='scaleX('+(.993-n*.0171)+')';if(n<40)requestAnimationFrame(()=>shrink(n+1))};shrink(0)
 }
 
 // ---------- Телефон ----------

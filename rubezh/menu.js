@@ -29,12 +29,22 @@ for(const e of ['pointerover','click','focusin'])document.addEventListener(e,v=>
 
 // Приказ на день: лист на главной и полоски на итогах. Задания и счёт в crew.js, табличку в бою рисует hud.js
 const paintLook=p=>p.pat?'--camo:var(--camo_'+p.pat+')':'background-color:'+p.css
-for(const p of tankPaints)if(p.pat)document.documentElement.style.setProperty('--camo_'+p.pat,'url("'+Look.link(ART_IMAGES['camo_'+p.pat])+'")')
+Gfx.whenArt(()=>{for(const p of tankPaints)if(p.pat)document.documentElement.style.setProperty('--camo_'+p.pat,'url("'+Look.link(ART_IMAGES['camo_'+p.pat])+'")')})
 function ordersPaper(){
  const list=dailyOrders(),all=list.every(o=>o.done)
  return '<section class="orders"><h4>'+L.ordersTitle+'</h4>'+list.map(o=>'<div class="'+(o.done?'done':'')+'"><i></i><span>'+L['order_'+o.id]+'<u><s style="width:'+round(o.have/o.need*100)+'%"></s></u></span><b>'+(o.done?'':o.have+'/'+o.need)+'<em>+'+o.xp+'</em></b></div>').join('')+'<p>'+(all?L.ordersAll:L.ordersNote)+'</p></section>'
 }
 const orderRow=s=>{const l=(s.orders||[]).filter(o=>o.have>o.was);return l.length?'<div class="slips">'+l.map((o,i)=>'<span class="'+(o.fresh?'fresh':'')+'" style="--i:'+i+'"><i></i>'+L['order_'+o.id]+'<b>'+(o.fresh?'+'+o.xp+L.xp:o.have+'/'+o.need)+'</b></span>').join('')+'</div>':''}
+
+// Мир ещё строится (scene.js, raise): кнопка запоминает нажатие и сама начинает бой, когда всё готово. Второе нажатие отменяет
+let awaited=null
+const waits=a=>awaited===a?' wait':''
+function standBy(action){
+ if(worldShown||action!=='go'&&action!=='demo')return false
+ awaited=awaited===action?null:action;panel('front');return true
+}
+// Сначала репетиция прицела и карточек (hud.js), потом бой, иначе она придётся на его первые секунды
+window.addEventListener('rubezh:world',()=>setTimeout(()=>{const a=awaited;awaited=null;if(a&&mode==='front')act(a)},260),{once:true})
 
 const pages={
  front(){
@@ -42,9 +52,9 @@ const pages={
   let crowd=bare(L.valley16.split('/')[1]),fresh=!profile.matches,sky=L['sky_'+Gfx.sky.now?.name]
   return key(L.switchTo,'language','locale alt',' aria-label="'+L.lang+'"')+'<h1>'+L.title+'</h1><h3>'+L.subtitle+'</h3><div class="board">'+
    '<div class="crowd">'+lampHTML(1)+'<span>'+(state.world.river?L.crossing:L.valley)+(sky?'<em>'+sky+'</em>':'')+'</span>'+drumHTML(parseInt(crowd),2)+'<span>'+crowd.replace(/^\d+\s*/,'')+'</span></div>'+
-   key(bare(L.play),'go','big')+
+   key(awaited==='go'?L.preparing:bare(L.play),'go','big'+waits('go'))+
    '<div class="levels" aria-label="'+L.level+'">'+difficultyNames.map((name,k)=>'<button data-action="level'+k+'" aria-pressed="'+(profile.level===k)+'">'+lampHTML(profile.level===k)+'<span>'+name+'</span></button>').join('')+'</div>'+
-   '<div class="pair">'+key(L.how,'help')+key(L.demo,'demo')+'</div>'+
+   '<div class="pair">'+key(L.how,'help')+key(L.demo,'demo','alt'+waits('demo'))+'</div>'+
    '<button class="alt garage" data-action="crew"><span>'+bare(L.garage)+'</span><em>'+ranks[crewRank(profile.xp)]+'</em></button>'+
    (fresh?'<p>'+L.startWith+frames[0].name+L.findParts+'</p>':'<aside>'+[[L.battles,profile.matches],[L.wins,profile.wins],[L.record,profile.best]].map(([k,v])=>'<span>'+bare(k)+drumHTML(v||0,2)+'</span>').join('')+'</aside>')+'</div>'+(fresh?'':ordersPaper())
  },

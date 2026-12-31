@@ -6,7 +6,7 @@ const airlift=(()=>{
  let team=null,home=null,sets=new Map(),flat=new WeakMap()
  const ease=x=>x*x*(3-2*x),wind=[.91,-.41]
  const fresh=Gfx.surfaceMaterial({art:true,snow:false}) // то, что только что из самолёта, снегом не засыпано
- const mesh=(part,shadow=true)=>{let m=new T.Mesh(Art.geo('air',[part]),fresh);m.castShadow=m.receiveShadow=shadow;m.userData.part=part;return m}
+ const mesh=(part,shadow=true)=>{let now=!quality&&ART_INDEX.air.parts[part+'~']?part+'~':part,m=new T.Mesh(Art.geo('air',[now]),fresh);m.castShadow=m.receiveShadow=shadow;Object.assign(m.userData,{part,now});return m}
  const level=(m,far)=>{let n=m.userData.part+(far?'~':'');if(m.userData.now!==n&&ART_INDEX.air.parts[n]){m.userData.now=n;m.geometry=Art.geo('air',[n])}}
  function plane(){
   let g=new T.Group(),body=mesh('plane',false),props=[-1,1].map(k=>{let p=mesh('prop',false);p.position.set(k*2.95,-.62,-5.18);g.add(p);return p});g.add(body);g.rotation.order='YXZ';return {g,body,props}

@@ -93,7 +93,7 @@ function newBattle(n, observe = false, south = !profile.matches) {
   if (!observe) Object.assign(state.tanks[0],{name:L.you,paint:trialPaint??profile.paint})
   initReview(state)
   watch = 0;
-  cacheMap = mapBase(state.world)
+  cacheMap = null // рисует raise в scene.js вместе с миром, меню её не ждёт
   focus = 0;
   pin(state, state.tanks[0], null);
   mapHover = null
@@ -372,7 +372,7 @@ function cycle() {
 }
 
 function act(action) {
-  if(Platform.blocked()||!state)return
+  if(Platform.blocked()||!state||standBy(action))return
   rewardFailed=false
   if(action==='practice')return openDrill()
   if(action==='battleResult'||(state.drill&&action==='quit'))return leaveDrill()
@@ -789,7 +789,6 @@ Platform.start(remote=>{
   loadProfile(remote)
   newBattle(nextSeed())
   panel('front')
-  rehearse()
   requestAnimationFrame(frame)
   gameEvent('ready',{version:'0.4',platform:Platform.status})
 })

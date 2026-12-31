@@ -303,5 +303,5 @@ const Sound=(()=>{
 })()
 function unlockAudio(){Sound.unlock()}
 function soundFrame(s,t,yaw,playing){Sound.frame(s,t,yaw,playing)}
-// Записи весят 2,5 МБ и нужны только после первого нажатия, поэтому едут, когда меню уже на экране. В index.html они помечены type="later"
-window.addEventListener('rubezh:ready',()=>{const q=document.querySelector('script[type=later]');if(q){const s=document.createElement('script');s.src=q.src;document.body.append(s)}},{once:true})
+// Записи весят 2,5 МБ и нужны только после первого нажатия, поэтому едут последними: сначала меню, потом модели, потом звук. В index.html они помечены type="later"
+window.addEventListener('rubezh:ready',()=>Gfx.whenArt(()=>{const q=document.querySelector('script[type=later]');if(q){const s=document.createElement('script');s.src=q.src;document.body.append(s)}}),{once:true})

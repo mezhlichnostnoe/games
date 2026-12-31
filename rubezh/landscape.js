@@ -35,11 +35,12 @@ function inflate(s,size){
  return out
 }
 // Поверхность собрана обходом: новая грань приклеивается к краю готового куска, из файла идут только поправки к предсказанию. Те же шаги делает art/pack.cjs, сверяет их qa/unpack.cjs
-function unpackArt(){
- const t=atob(ART_DATA),s=new Uint8Array(t.length);for(let i=0;i<t.length;i++)s[i]=t.charCodeAt(i)
- const u=inflate(s,ART_PLANES.reduce((a,b)=>a+b)),raw=new Uint8Array(ART_SIZE),parts=Object.values(ART_INDEX).flatMap(m=>Object.values(m.parts))
- let z=0,V=0,I=0;const [acts,known,ref0,ref1,angle,deep,x0,x1,y0,y1,z0,z1,role,surf,nu,nv,wear,red,green,blue,shade]=ART_PLANES.map(n=>u.subarray(z,z+=n))
- for(const p of parts){V=max(V,p.v);I=max(I,p.i)}
+// Потоки разворачиваются по шагу на каждый, между шагами меню успевает нарисоваться. Модели потом по одной, когда понадобятся: part
+function* unpackArt(){
+ const raw=new Uint8Array(ART_SIZE),planes=[];let V=0,I=0
+ for(let i=0;i<ART_PLANES.length;i++){const t=atob(ART_DATA[i]),s=new Uint8Array(t.length);for(let k=0;k<t.length;k++)s[k]=t.charCodeAt(k);planes.push(inflate(s,ART_PLANES[i]));yield}
+ const [acts,known,ref0,ref1,angle,deep,x0,x1,y0,y1,z0,z1,role,surf,nu,nv,wear,red,green,blue,shade]=planes
+ for(const m of Object.values(ART_INDEX))for(const p of Object.values(m.parts)){V=max(V,p.v);I=max(I,p.i)}
  const ints=n=>new Int32Array(n),un=v=>v>>1^-(v&1)
  const X=ints(V),Y=ints(V),Z=ints(V),head=ints(V),link=ints(V),own=ints(V),U=new Int8Array(V),W=new Int8Array(V),rub=new Uint8Array(V),dim=new Uint8Array(V) // места и углы текущей части
  const A=ints(I+8),B=ints(I+8),C=ints(I+8),D=ints(I+8),O=ints(I+8),next=ints(I+8),prev=ints(I+8) // край куска: места концов A и B, их углы C и D, место напротив O
@@ -80,8 +81,8 @@ function unpackArt(){
    return x
   }
  }
- for(const {v,i:count,at,wide,fine} of parts){
-  M=fine?127:63;ball=fine?smooth:plain;b8=raw.subarray(at,at+v*16);n8=new Int8Array(raw.buffer,at,v*16);w16=new Int16Array(raw.buffer,at,v*8);const N=new(wide?Uint32Array:Uint16Array)(raw.buffer,at+v*16,count)
+ function part({v,i:count,at,wide,fine,s:from}){
+  [ra,rk,rr,rc,rd,rp,rw]=from;M=fine?127:63;ball=fine?smooth:plain;b8=raw.subarray(at,at+v*16);n8=new Int8Array(raw.buffer,at,v*16);w16=new Int16Array(raw.buffer,at,v*8);const N=new(wide?Uint32Array:Uint16Array)(raw.buffer,at+v*16,count)
   let g=-1,q=0,began=-1,bx=0,by=0,bz=0,hold=0,have=0;np=nw=ne=0
   while(q<count){
    if(!have){hold=acts[ra++];have=3}
@@ -103,16 +104,20 @@ function unpackArt(){
    else{const e=edge(a,s,x,w,b),h=edge(s,b,w,y,a);tie(e,h);if(d===g)tie(h,e);else{tie(d,e);tie(h,f)}g=act?zip(h):h}
   }
  }
- return raw
+ return {raw,part}
 }
 const Art=(()=>{
- let raw=null,cache={}
- const bytes=()=>raw||(raw=unpackArt())
+ let art=null,work=null,cache={}
+ const ready=new Set(),step=()=>{work??=unpackArt();const q=work.next();if(q.done){art=q.value;work=null}}
+ function* open(){while(!art){step();yield}} // то же, что в bytes, но порциями
+ const bytes=list=>{while(!art)step();for(const p of list)if(!ready.has(p)){ready.add(p);art.part(p)}return art.raw.buffer}
+ // Чего ещё не видели, разворачиваем, пока игрок в меню. Подробные ступени в лёгком режиме не нужны
+ function* rest(){for(const {parts} of Object.values(ART_INDEX))for(const k in parts)if(!ready.has(parts[k])&&(quality||k.includes('~')||!parts[k+'~'])){bytes([parts[k]]);yield}}
  // Несколько частей одной модели сливаются в одну геометрию и делятся между всеми машинами
  function geo(model,names){
   let M=ART_INDEX[model],list=names.filter(n=>M.parts[n]),key=model+':'+list.join()
   if(cache[key])return cache[key]
-  let B=bytes().buffer,n=0,m=0;for(let k of list){n+=M.parts[k].v;m+=M.parts[k].i}
+  let B=bytes(list.map(k=>M.parts[k])),n=0,m=0;for(let k of list){n+=M.parts[k].v;m+=M.parts[k].i}
   let P=new Float32Array(n*3),N=new Int8Array(n*4),C=new Uint8Array(n*4),D=new Uint8Array(n*4),I=n>65535?new Uint32Array(m):new Uint16Array(m),o=0,q=0
   for(let k of list){
    let {v,i,at,wide,scale}=M.parts[k],s16=new Int16Array(B,at,v*8),u=new Uint8Array(B,at,v*16),ib=wide?new Uint32Array(B,at+v*16,i):new Uint16Array(B,at+v*16,i)
@@ -144,7 +149,7 @@ const Art=(()=>{
   }
   let g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('normal',new T.BufferAttribute(N,4,true));g.setAttribute('color',new T.BufferAttribute(C,4,true));g.setAttribute('aData',new T.BufferAttribute(D,4));g.setIndex(new T.BufferAttribute(I,1));return g
  }
- return {geo,join,meta:m=>ART_INDEX[m].meta}
+ return {open,rest,geo,join,meta:m=>ART_INDEX[m].meta}
 })()
 // ---------- Рощи и дома: рядом подробная модель, дальше упрощённая, у горизонта самая простая, за спиной ничего ----------
 let flocks=[]
@@ -153,13 +158,21 @@ class Flock{
  // range: докуда подробно, limit: дальше этой границы мелочь не рисуется. Без last у горизонта остаётся far
  constructor(model,near,far,range,extra=[],limit=1e4,last=null){Object.assign(this,{model,near,far,last,range,extra,limit,items:[],dirty:true});flocks.push(this)}
  add(x,z,r,mat,color,ex){let i={x,z,r,mat,cur:mat,color:new T.Color(color),ex,hidden:false,flock:this};this.items.push(i);return i}
+ // Сетка ступени k. Подробной ступени в лёгком режиме не видно никогда (update), поэтому на её месте та же, что дальше: телефону втрое меньше памяти
+ form(k,j,E){
+  const name=[this.thin?this.far:this.near,this.far,this.last][k][j][0];let g=name.isBufferGeometry?name:Art.geo(this.model,name)
+  if(E.length){let q=new T.BufferGeometry();q.index=g.index;Object.assign(q.attributes,g.attributes);E.forEach((e,i)=>q.setAttribute(this.extra[i],e));g=q}
+  return g
+ }
+ fill(){ // качество подняли посреди игры
+  if(!this.thin)return;this.thin=false;const l=this.levels[0];l.ms.forEach((m,j)=>{const old=m.geometry;m.geometry=this.form(0,j,l.E);if(l.E.length)old.dispose()});this.dirty=true
+ }
  build(scene){
-  let n=max(1,this.items.length);this.levels=[this.near,this.far,...this.last?[this.last]:[]].map((parts,far)=>{
+  this.thin=!quality&&!this.lite;let n=max(1,this.items.length);this.levels=[this.near,this.far,...this.last?[this.last]:[]].map((parts,far)=>{
    let M=new T.InstancedBufferAttribute(new Float32Array(n*16),16),C=new T.InstancedBufferAttribute(new Float32Array(n*3),3),E=this.extra.map(()=>new T.InstancedBufferAttribute(new Float32Array(n*4),4))
    for(let a of [M,C,...E])a.setUsage(T.DynamicDrawUsage)
-   let ms=parts.map(([name,mat])=>{
-    let g=name.isBufferGeometry?name:Art.geo(this.model,name);if(E.length){let q=new T.BufferGeometry();q.index=g.index;Object.assign(q.attributes,g.attributes);E.forEach((e,k)=>q.setAttribute(this.extra[k],e));g=q}
-    let m=new T.InstancedMesh(g,mat,1);m.instanceMatrix=M;m.instanceColor=C;m.count=0;m.frustumCulled=false;m.castShadow=!far;m.receiveShadow=true;scene.add(m);return m
+   let ms=parts.map(([,mat],j)=>{
+    let m=new T.InstancedMesh(this.form(far,j,E),mat,1);m.instanceMatrix=M;m.instanceColor=C;m.count=0;m.frustumCulled=false;m.castShadow=!far;m.receiveShadow=true;scene.add(m);return m
    })
    return {M,C,E,ms,n:0}
   })
@@ -330,33 +343,36 @@ const landMat=groundMaterial()
 const heightTex=(()=>{let t=new T.DataTexture(heights,N,N,T.RedFormat,T.FloatType);t.needsUpdate=true;return t})()
 // Рельефов девять: сухой и восемь с рекой. Сетка строится однажды, при смене рельефа обновляются только высоты
 const TILES=4
-let land=null,landOf=null
+let land=null,landOf=null,flowOf=null
 const flood=(x,z,y)=>{ // река за краем карты течёт прямо, холмы перед ней расступаются
  for(const e of riverEnds){const v=e.dx?(x-e.x)*e.dx:(z-e.z)*e.dz,d=abs(e.dx?z-e.z:x-e.x);if(v>=0&&d<78){const k=clamp((d-24)/54,0,1);y=mix(d<12?riverU.uLevel.value-2.6*min(1,(12-d)/6):riverU.uLevel.value+2.25*min(1,(d-12)/12),y,k*k*(3-2*k))}}
  return y
 }
 let riverEnds=[]
-function terrain(scene,w){
- if(landOf===heights){scene.add(...land);return}
- landOf=heights;let r=w.river,fresh=!land
- riverU.uLevel.value=r?r.level:-99;riverEnds=r?[r.pts[0],r.pts[r.pts.length-1]].map(p=>({x:p.x,z:p.z,dx:abs(p.x)>719?Math.sign(p.x):0,dz:abs(p.x)>719?0:Math.sign(p.z)})):[]
+// Постройку могут бросить на полпути (сменили карту), поэтому landOf ставится в самом конце
+function* terrain(scene,w){
+ let r=w.river,parts=land
+ if(flowOf!==heights){
+ flowOf=heights;riverU.uLevel.value=r?r.level:-99;riverEnds=r?[r.pts[0],r.pts[r.pts.length-1]].map(p=>({x:p.x,z:p.z,dx:abs(p.x)>719?Math.sign(p.x):0,dz:abs(p.x)>719?0:Math.sign(p.z)})):[]
  riverU.uFord.value.forEach((v,i)=>r?v.set(r.fords[i].x,r.fords[i].z,r.fords[i].yaw?1:0):v.set(1e5,1e5,0))
  heightTex.image.data=heights;heightTex.needsUpdate=true
- if(r){let D=riverTex.image.data;for(let i=0;i<N*N;i++)D[i]=r.grid[i]===dryHeights[i]&&!r.near[i]?255:min(255,round(riverDist(cellPos(i).x,cellPos(i).z,r)*3.2));riverTex.needsUpdate=true}
- if(fresh){
-  land=[];land.sheet=new T.PlaneGeometry(1440,1440,N-1,N-1).rotateX(-PI/2)
+ if(r){let D=riverTex.image.data;for(let i=0;i<N*N;i++)D[i]=r.grid[i]===dryHeights[i]&&!r.near[i]?255:min(255,round(riverDist(cellPos(i).x,cellPos(i).z,r)*3.2));riverTex.needsUpdate=true}}
+ if(landOf===heights){scene.add(...land);return}
+ landOf=null;yield
+ if(!parts){
+  parts=[];parts.sheet=new T.PlaneGeometry(1440,1440,N-1,N-1).rotateX(-PI/2)
   // Земля одним куском рисовалась вся, даже за спиной. Плитки делят одни и те же вершины, видеокарта получает только те, что в кадре
   for(let j=0;j<TILES;j++)for(let i=0;i<TILES;i++){
-   let n=(N-1)/TILES,I=[],g=new T.BufferGeometry();Object.assign(g.attributes,land.sheet.attributes)
+   yield;let n=(N-1)/TILES,I=[],g=new T.BufferGeometry();Object.assign(g.attributes,parts.sheet.attributes)
    for(let b=j*n;b<j*n+n;b++)for(let a=i*n;a<i*n+n;a++){let k=b*N+a;I.push(k,k+N,k+1,k+N,k+N+1,k+1)}
    g.setIndex(I);let s=1440/TILES;g.boundingSphere=new T.Sphere(new T.Vector3((i+.5)*s-720,0,(j+.5)*s-720),1)
-   let m=new T.Mesh(g,landMat);m.receiveShadow=true;land.push(m)
+   let m=new T.Mesh(g,landMat);m.receiveShadow=true;parts.push(m)
   }
-  land.push(new T.Mesh(new T.BufferGeometry(),landMat))
+  parts.push(new T.Mesh(new T.BufferGeometry(),landMat));yield
  }
- let p=land.sheet.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,heights[i])
- land.sheet.computeVertexNormals();p.needsUpdate=land.sheet.attributes.normal.needsUpdate=true
- for(let m of land.slice(0,-1)){let lo=1e9,hi=-1e9;for(let k of m.geometry.index.array){let h=heights[k];if(h<lo)lo=h;if(h>hi)hi=h}let b=m.geometry.boundingSphere;b.center.y=(lo+hi)/2;b.radius=hypot(1440/TILES*.708,(hi-lo)/2)}
+ let p=parts.sheet.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,heights[i])
+ parts.sheet.computeVertexNormals();p.needsUpdate=parts.sheet.attributes.normal.needsUpdate=true;yield
+ for(let m of parts.slice(0,-1)){let lo=1e9,hi=-1e9;for(let k of m.geometry.index.array){let h=heights[k];if(h<lo)lo=h;if(h>hi)hi=h}let b=m.geometry.boundingSphere;b.center.y=(lo+hi)/2;b.radius=hypot(1440/TILES*.708,(hi-lo)/2)}
  // Продолжение полей за краем карты и пологие холмы на горизонте. У выхода реки линии сетки ложатся вдоль русла
  let line=Array.from({length:85},(_,i)=>i*30-1260),X=line.slice(),Z=line.slice()
  for(let e of riverEnds)for(let d of [0,6,12,18,24,36,50,64,78]){let c=e.dx?e.z:e.x,L=e.dx?Z:X;L.push(c-d,c+d)}
@@ -367,7 +383,8 @@ function terrain(scene,w){
   P.push(x,o<=1?ground(x,z)-.06:flood(x,z,mix(ground(x,z),hill,k*k*(3-2*k))),z)
  }
  for(let j=0,n=X.length;j<Z.length-1;j++)for(let i=0;i<n-1;i++)if(max(abs(X[i]+X[i+1]),abs(Z[j]+Z[j+1]))>1440){let k=j*n+i;I.push(k,k+n,k+1,k+n,k+n+1,k+1)}
- let far=land[land.length-1],g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setIndex(I);g.computeVertexNormals();far.geometry.dispose();far.geometry=g;scene.add(...land)
+
+ let far=parts[parts.length-1],g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setIndex(I);g.computeVertexNormals();far.geometry.dispose();far.geometry=g;land=parts;landOf=heights;scene.add(...land)
 }
 // ---------- Дома ----------
 const walls=[[0x9a9385,PLASTER],[0x63503e,PLANK],[0x5b6460,PLANK],[0x8a7a68,PLASTER],[0x694638,BRICK],[0x7d7b72,PLASTER]]
@@ -484,8 +501,8 @@ function yards(w){
  }
  return clear
 }
-function landscape(scene,w){
- terrain(scene,w);waterway.build(scene,w)
+// Всё, что стоит на земле. Землю кладёт raise в scene.js. yield: здесь можно прерваться и дать меню нарисоваться
+function* landscape(scene,w){
  let R=rng(88)
  flocks=[];flockView=[1e9,0,0,0]
  let grove=(m,mat)=>new Flock(m,[[['wood'],artMat],[['leaf'],mat]],[[['wood~'],artMat],[['leaf~'],mat]],62)
@@ -493,15 +510,17 @@ function landscape(scene,w){
  let kinds={oak:[grove('oak0',leafy),grove('oak1',leafy)],birch:[grove('birch0',leafy),grove('birch1',leafy)],fir:[grove('fir0',needles),grove('fir1',needles)]}
  let bare=[0,1,2].map(i=>new Flock('dead'+i,[[['wood'],artMat]],[[['wood~'],artMat]],70))
  yardSet={};thicket.set.clear();w.decor=[];w.decorCells=Array.from({length:BN*BN},()=>[]);w.falling=[];w.lying=[];w.crunch=[]
- structures(w)
- let clear=yards(w);waterway.bridges(w)
+ structures(w);yield
+ let clear=yards(w);yield;waterway.bridges(w);yield
  for(let tr of w.trees){
+  if(!(tr.id%400))yield
   let {x,z,h}=tr,k=tr.kind<.34?'fir':tr.kind<.52?'birch':'oak',dry=k!=='fir'&&(tr.bare??(tr.id*7)%10<4),f=dry?bare[k==='birch'?2:tr.id%2]:kinds[k][tr.id%2],q=k==='fir'?1.12:k==='birch'?1.26:1.16,a=tr.id*2.4,lean=k==='fir'?.015:.05,wide=n=>k==='fir'?1:.88+.26*(tr.id*n%1) // одинаковых деревьев не бывает: своя ширина в каждую сторону и лёгкий наклон
   tmp.position.set(x,ground(x,z)-.12,z);tmp.rotation.set(lean*cos(a)*(.3+tr.id*.618%1),tr.kind*170,lean*sin(a)*(.3+tr.id*.618%1));tmp.scale.set(h*q*wide(.618),h*q*(.92+(tr.id%7)*.025),h*q*wide(.381));tmp.updateMatrix()
   let hue={fir:[0x74806f,0x687566,0x7d7f6c,0x6e7b6a,0x777c68,0xffffff],birch:[0x8f8a66,0x808666,0x967f56,0x788060,0x94764c],oak:[0x6f7659,0x787656,0x7e6d4f,0x667057,0x826848]}[k][tr.hue]
   tr.items=[f.add(x,z,h*.5,tmp.matrix.clone(),dry?0xffffff:hue)]
  }
  // Лес за границей поля боя: те же модели, четверть деревьев сухие
+ yield
  for(let i=0,R=rng(4853);i<620;i++){
   let a=R()*TAU,o=(748+R()*R()*260)/max(abs(cos(a)),abs(sin(a))),x=cos(a)*o,z=sin(a)*o,v=R(),t=R(),h=11+R()*8,ry=R()*6
   if(roadDist(x,z)<12&&max(abs(x),abs(z))<900||riverEnds.some(e=>(e.dx?(x-e.x)*e.dx:(z-e.z)*e.dz)>=0&&abs(e.dx?z-e.z:x-e.x)<21))continue
@@ -510,6 +529,7 @@ function landscape(scene,w){
   ;(dry?bare[i%3]:kinds[v<.5?'fir':'oak'][i%2]).add(x,z,h*.5,tmp.matrix.clone(),dry?0xffffff:v<.5?[0x687566,0x6e7b6a][i%2]:[0x6f7659,0x7e6d4f,0x667057][floor(t*3)])
  }
  for(let i=0;i<1950;i++){
+  if(!(i%300))yield
   let x=R()*1400-700,z=R()*1400-700,q=1.5+R()*1.5
   if(i%18===0){if(crops.indexOf(fieldColor(x,z))!==6&&clear(x,z,3))prop(w,'bale',x,z,R()*3)}
   else if(i%18===9){if(R()<.6&&clear(x,z,4))prop(w,'stump',x,z,R()*TAU)}
@@ -518,7 +538,7 @@ function landscape(scene,w){
  // Столбы ломаются под танком, как заборы. Провода соседних пролётов при этом ложатся на землю
  w.poles=[]
  for(let j=-690,n=0;j<690;j+=42,n++){let i=j;if(w.river&&riverDist(7.5,i)<17){let k=[2,-2,4,-4,6,-6,8,-8,10,-10,12,-12,14,-14,16,-16,18,-18,20,-20,22,-22].find(k=>riverDist(7.5,j+k)>=17);if(k)i+=k}w.poles.push(Object.assign(prop(w,n%4===2?'pole1':'pole0',7.5,i,0,{up:true}),{rate:1.3,wires:[]}))}
- for(let f of flocks)f.build(scene)
+ for(let f of flocks){yield;f.build(scene)}
 }
 const treeFall=new T.Matrix4(),treeLocal=new T.Matrix4(),treeAxis=new T.Vector3()
 function tilt(o,h,f,angle){
@@ -747,7 +767,6 @@ function addDetail(scene,w){
  }
  let m=new T.InstancedMesh(shapes.box,wireMat,list.length);for(let o of list){m.setMatrixAt(o.i,o.mat);o.mesh=m}
  m.renderOrder=-1;scene.add(m)
- scene.add(grassMesh??=grassField()) // рельеф у всех карт один, поле травы переживает бой
 }
 // ---------- Вороньё ----------
 // Две стаи сидят на полях впереди и взлетают от машин и выстрелов, третья кружит в небе между машиной и серединой круга. На бой не влияет, ночью птиц нет

@@ -304,5 +304,6 @@ const waterway=(()=>{
   for(const o of list)for(const p of o.spans)if(p.bad&&p.hitAt!=null&&s.time-p.hitAt<1.1){ // пролёт разбит: доски разлетаются
    const age=s.time-p.hitAt;for(let i=0;i<14;i++){const r=wob(p.z+i*3),q=wob(p.z+i*7),e=wob(p.hitAt+i*5),h=(2+e*4)*age-4.9*age*age,c=at(o.b,1.5+(q-.5)*4*(1+age*1.6),p.z+(r-.5)*3*(1+age*1.4));if(h<-2.2)continue;P.add(c.x,o.b.y+.1+h,c.z,.15+q*.16,.10,.082,.060,.95,r*6+age*(6+e*8),0,4.4,1)}}
  }
- return {build,update,under,ripple,bridges,take,hit,jolt,draw,get mesh(){return mesh},get list(){return list}}
+ const cloth=()=>[mat??=material(),reedMat??=reedMaterial()] // материалы воды и камыша: шейдеры собираются заранее
+ return {cloth,build,update,under,ripple,bridges,take,hit,jolt,draw,get mesh(){return mesh},get list(){return list}}
 })()

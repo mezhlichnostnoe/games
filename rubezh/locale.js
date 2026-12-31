@@ -259,6 +259,7 @@ const translations = {
   startWith: ["Твоя первая машина — «", "Start in the "],
   findParts: ["». Найди запчасти, смени машину в мастерской и останься последним в сужающемся круге.", ". Find parts, upgrade your tank at a workshop and be the last one standing as the circle shrinks."],
   play: ["В бой   ↗", "Battle   ↗"],
+  preparing: ["Готовим поле", "Getting ready"],
   how: ["Как играть", "How to play"],
   demo: ["Автобой", "Auto battle"],
   garage: ["Экипаж и окраски  ·  ", "Crew & paint  ·  "],
@@ -455,6 +456,7 @@ const translations = {
   wait: ["Загрузка карты", "Loading the map"],
   knockedOut: ["Машина подбита", "Tank destroyed"],
   burntOut: ["Машина сгорела", "Tank burned out"],
+  noNet: ["Файл игры не скачался. Проверь связь и открой страницу снова.", "A game file failed to download. Check your connection and reopen the page."],
   noGL: ["Нужен браузер с поддержкой WebGL. Включи аппаратное ускорение или открой игру в другом браузере.", "This game needs WebGL. Turn on hardware acceleration or try another browser."],
   level: ["Уровень ботов", "Bot difficulty"]
 }
@@ -482,7 +484,7 @@ function setLanguage(code,remember=false) {
   document.querySelector('#rotate').textContent=L.rotate
   document.querySelector('#loot').setAttribute('aria-label',L.choose)
   let loading=document.querySelector('#loading')
-  if (loading) loading.textContent=loading.dataset.fail?L.noGL:L.wait
+  if (loading) loading.textContent=!loading.dataset.fail?L.wait:/No conn/.test(loading.textContent)?L.noNet:L.noGL
 }
 function initialLanguage() {
   if (typeof document==='undefined') return 'ru'

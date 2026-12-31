@@ -2,6 +2,7 @@
 const renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'})
 renderer.domElement.id='game'
 document.body.prepend(renderer.domElement)
+renderer.capabilities.getMaxAnisotropy() // спросить сейчас: позже ответа пришлось бы ждать, пока видеопроцесс занят шейдерами
 const camera=new T.PerspectiveCamera(55,1,.25,1300)
 const tmpVector=new T.Vector3(),look=new T.Vector3(),smokeColor=new T.Color(.118,.086,.062)
 renderer.toneMapping=T.CustomToneMapping;renderer.toneMappingExposure=Gfx.exposure;renderer.info.autoReset=false
@@ -152,31 +153,110 @@ function disposeScene(){
  if(!scene)return
  sun.shadow.dispose()
  for(let m of [...actors.values(),...props.values()])freeInstances(m.g||m)
- for(let f of flocks)if(f.extra.length)for(let l of f.levels)for(let m of l.ms)m.geometry.dispose()
+ for(let f of flocks)if(f.extra.length)for(let l of f.levels||[])for(let m of l.ms)m.geometry.dispose()
  scene.remove(crows.mesh,skyDome,puffs.mesh,flashLight,rain,serviceRing.mesh,strikes.mesh,blobs.mesh,...demolish.meshes)
  scene.traverse(o=>{if(o.isInstancedMesh)o.dispose()})
 }
+// Пока мира нет, за меню стоит то же небо и та же земля, только пустые: цвета кадра сверху вниз для каждой погоды. Снимает их qa/tools/backdrop.cjs
+const BACK=['5c6064767a7e4a4d4e4143453739353e3e382a2a27','464c545b636b3b414635393e2f3433353836222424','7a7d7f83868862676a6065685055544344402c2c29','433f423f393d3c34353b3130372e2a42353029211f','7f83868a8d916b707653575d5a6068555b63434950','191e271a2029171c25171c231f26292d33371d2126']
+ .map(s=>'linear-gradient('+[0,18,34,42,50,70,100].map((y,i)=>'#'+s.substr(i*6,6)+' '+y+'%')+') fixed #0b0c0a')
+// Здесь только то, что нужно сразу: погода, свет, небо. Остальное строит raise
 function initScene(s){
  disposeScene();useTerrain(s.world)
  scene=new T.Scene()
- let kind=skyOf(s.seed),w=Gfx.setWeather(kind),air=(w.haze[0]+w.haze[1]+w.haze[2])/3;puffs.mesh.material.uniforms.uAir.value.set(...w.haze.map(v=>v/air*(w.night?.20:.40+.60*air/.243)));flares.reset(mode!=='play');Gfx.share.smoke.value=0;bolt.at=-9;bolt.next=visualTime+rnd(5,14)
- scene.fog=new T.FogExp2(0,w.thick+w.ember);scene.fog.color.copy(Gfx.sky.uHaze.value);scene.environment=airs[kind]??=Gfx.environment(renderer)
+ let kind=skyOf(s.seed),w=Gfx.setWeather(kind),air=(w.haze[0]+w.haze[1]+w.haze[2])/3;document.body.style.background=BACK[kind];puffs.mesh.material.uniforms.uAir.value.set(...w.haze.map(v=>v/air*(w.night?.20:.40+.60*air/.243)));flares.reset(mode!=='play');Gfx.share.smoke.value=0;bolt.at=-9;bolt.next=visualTime+rnd(5,14)
+ scene.fog=new T.FogExp2(0,w.thick+w.ember);scene.fog.color.copy(Gfx.sky.uHaze.value);scene.environment=airs[kind]||hollow
  fill=new T.HemisphereLight(w.top,w.under,w.fill);scene.add(fill);zoneMat.uniforms.uThick.value=w.thick;glintNow()
  sun=new T.DirectionalLight(w.sun,w.power);scene.add(sun,sun.target);rain.material.uniforms.uGust.value=w.gust
  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.05
  Object.assign(sun.shadow.camera,{left:-68,right:68,top:68,bottom:-68,near:4,far:330})
  sun.shadow.camera.updateProjectionMatrix()
  scene.add(crows.mesh,skyDome,puffs.mesh,flashLight,rain,serviceRing.mesh,strikes.mesh,blobs.mesh,...demolish.meshes);flashLight.intensity=0;serviceRing.reset();plume=[];strikes.reset();crash.reset();crows.reset(s)
- dressFoes(s.seed,kind,s.tanks[0].paint);landscape(scene,s.world);addDetail(scene,s.world);wall=new T.Mesh(zoneGeo[0],zoneMat);wall.frustumCulled=false;wall.renderOrder=2;scene.add(wall)
- actors=new Map();props=new Map()
- hiddenCrowns=new Set();trails.reset();scene.add(trails.mesh)
+ wall=new T.Mesh(zoneGeo[0],zoneMat);wall.frustumCulled=false;wall.renderOrder=2;trails.reset();scene.add(wall,trails.mesh,grassMesh??=grassField())
+ actors=new Map();props=new Map();hiddenCrowns=new Set()
  tracers=Array.from({length:12},()=>{let o=new T.Mesh(shapes.box,tracerMat);o.visible=false;scene.add(o);return o})
- applyQuality()
+ applyQuality();raising=raise(s,kind);if(begun&&Gfx.artHere())raiseFor(1e9);begun=true
+}
+// ---------- Мир порциями ----------
+// Первый мир строится за спиной меню, по 26 мс на кадр: сначала шейдеры и фактуры, потом земля, а модели, когда приедет art.js.
+// Следующие миры строятся сразу. Если бой начат раньше срока, доделываем не отвлекаясь. 'wait': делать пока нечего, ждём файл или драйвер
+let raising=null,parts=null,spare=null,hurry=false,begun=false,sketched=false,sized=false
+const hollow=Object.assign(new T.Texture(),{mapping:T.CubeUVReflectionMapping,image:{width:768,height:1024}}) // место для отражений: по нему шейдеры узнают размер
+const brewed=()=>!renderer.info.programs.some(p=>!p.isReady())
+function run(work,ms){ // закончена ли работа
+ const end=performance.now()+ms;for(;;){const q=work.next();if(q.done)return true;if(q.value==='wait'||performance.now()>end)return false}
+}
+function raiseFor(ms){hurry=ms>1e3;if(raising&&run(raising,ms))raising=null;return !raising}
+function* raise(s,kind){
+ const w=s.world,from=performance.now()
+ yield* Gfx.bake();yield* terrain(scene,w);waterway.build(scene,w);yield
+ if(!sketched){yield* settled();sized=true;fitCanvas();yield;yield* sketch(w);sketched=true} // меню рисуется тем же видеопроцессом: сначала пусть закончит его
+ while(!Gfx.artHere()){calm();yield 'wait'}
+ yield* Art.open()
+ dressFoes(s.seed,kind,s.tanks[0].paint);yield* landscape(scene,w);yield;addDetail(scene,w);yield;cacheMap??=mapBase(w);yield
+ while(!hurry&&performance.now()-from<20000&&(Gfx.coming()||chores)){calm();yield 'wait'}
+ scene.environment=airs[kind]??=Gfx.environment(renderer);spare??=later()
+}
+// Дела на время ожидания. Репетиция прицела и карточек (hud.js) занимает видеопроцесс на четверть секунды: пусть это будет, когда шейдеры почти собраны.
+// Список входов каждого шейдера спрашиваем до выгрузки моделей и когда видеопроцесс свободен: ответа ждут за всей его очередью
+let chores=(function*(){
+ while(renderer.info.programs.filter(p=>!p.isReady()).length>3)yield 'wait'
+ rehearse();for(let i=0;i<4;i++)yield 'wait'
+ while(!brewed())yield 'wait'
+ yield* settled();for(const p of renderer.info.programs){p.getUniforms();p.getAttributes();yield}
+})()
+const calm=()=>{if(sketched&&chores&&run(chores,14))chores=null}
+// Мир показан, игрок в меню. Понемногу готовим то, что понадобится в бою: остальные модели и шейдеры воды, если первая карта без реки
+function* later(){yield* Art.rest();for(const m of waterway.cloth()){brew(swatch(m,m.isMeshLambertMaterial,1));yield}}
+// Заготовка: пустая сетка с нужным материалом, по ней драйвер соберёт тот же шейдер, что у модели
+const swatch=(()=>{
+ const g=new T.BufferGeometry();for(const [k,n] of [['position',3],['normal',3],['color',4],['uv',2]])g.setAttribute(k,new T.BufferAttribute(new Float32Array(n*3),n))
+ return (m,many,tint)=>{const o=many?new T.InstancedMesh(g,m,1):new T.Mesh(g,m);if(many&&tint)o.instanceColor=new T.InstancedBufferAttribute(new Float32Array(3),3);return o}
+})()
+// Холст для сборки подставной: настоящий требует ответа видеопроцесса, а тот ещё занят меню, и страница стояла бы четверть секунды
+function brew(o,bare){
+ const f=scene.fog,real=renderer.getRenderTarget;if(bare)scene.fog=null;renderer.getRenderTarget=()=>quality?hollow:null
+ try{renderer.compile(o,camera,scene)}finally{renderer.getRenderTarget=real;scene.fog=f}
+}
+// Сборка шейдеров занимает у драйвера секунду-две, а на слабой машине и больше. Начинаем сразу, по пустым сеткам с теми же материалами, пока модели ещё едут.
+// Тяжёлые первыми. Полон ли набор, проверяет qa/tools/brew.cjs: при показе мира новых программ появляться не должно
+function* sketch(w){
+ yield
+ const one=m=>swatch(m),many=(m,tint)=>swatch(m,1,tint),armor=armorPool[0]||armorMat(),tube=tubePool[0]||tubeMat();if(!armorPool.length){armorPool.push(armor);tubePool.push(tube)}
+ for(const o of [one(armor),many(armor),one(tube),one(landMat),many(artMat,1),one(artMat),many(leafy,1),many(needles,1),...demolish.meshes,grassMesh,...w.river?waterway.cloth().map(m=>m.isMeshLambertMaterial?many(m,1):one(m)):[],many(wireMat),...scene.children.filter(o=>o.isMesh)]){brew(o);yield}
+ if(quality)post.warm();Gfx.inhale(renderer);yield
+ if(renderer.shadowMap.enabled)for(const [o,side,map] of [[one(),T.BackSide],[many(),T.BackSide],[many(null,1),T.BackSide],[many(null,1),T.DoubleSide,Gfx.cards()[0]]]){ // тень: те же настройки, что выбирает библиотека
+  o.material=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side,...map&&{map,alphaTest:.4}});brew(o,true);yield
+ }
+}
+// Видеокарта догнала страницу. Без этого главный поток убегает вперёд, а потом стоит и ждёт её всю сразу
+function* settled(){
+ const gl=renderer.getContext(),f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();while(!hurry&&gl.getSyncParameter(f,gl.SYNC_STATUS)!==gl.SIGNALED)yield 'wait';gl.deleteSync(f)
+}
+// Первая отрисовка отправляет в видеокарту 25 МБ. Делаем это частями, холст пока прозрачен
+function* unveil(){
+ for(const t of [Gfx.surf,Gfx.noise,Gfx.gravel,...Gfx.cards(),heightTex,riverTex,trodTex])renderer.initTexture(t)
+ yield* settled()
+ const all=[],PART=36;scene.traverse(o=>{if(o.isMesh&&o.visible)all.push([o,o.layers.mask])})
+ for(let i=0;i<all.length;i+=PART){
+  all.forEach(([o],k)=>{if(k<i||k>=i+PART)o.layers.mask=0});renderer.setRenderTarget(quality?post.main:null);renderer.render(scene,camera);renderer.setRenderTarget(null)
+  for(const [o,m] of all)o.layers.mask=m;yield* settled()
+ }
 }
 // Все шейдеры сцены собираем разом перед первым кадром: драйвер делает это параллельно, загрузка короче.
 // Скрытое (трассер, след попадания, граница зоны) тоже входит, иначе первый выстрел замирал на 150 мс.
 // Одной сборки мало: видеодрайвер доделывает программу при первой отрисовке. Поэтому рисуем их разок глубоко под землёй.
-let cold=true
+let cold=true,undo=null,brewing=0,worldShown=false
+// Меню мира не ждёт: оно уже на экране, а мир проступает за ним из темноты, когда всё готово.
+// В бою пустой кадр хуже остановки, поэтому там рисуем сразу, и ждёт уже драйвер
+function curtain(menu){ // поднят ли занавес
+ let look=renderer.domElement.style
+ if(cold){undo?.();undo=warmUp();brewing=performance.now();parts=menu&&!worldShown?unveil():null}
+ if(menu&&undo&&(performance.now()-brewing<15000&&!brewed()||parts&&!run(parts,20))){look.transition='none';look.opacity=0;return false}
+ parts=null;if(look.opacity==='0'){look.transition=menu?'opacity 1.1s ease-out':'none';look.opacity=1}
+ if(!worldShown){worldShown=true;window.dispatchEvent(new Event('rubezh:world'))}
+ return true
+}
 function warmUp(){
  cold=false
  if(quality)post.warm()
@@ -206,6 +286,7 @@ function watchPace(){
  pace.trial=lite>was;if(lite!==was){pace.skip=30;try{localStorage.setItem('rubezh.lite',lite)}catch(e){}fitCanvas()}
 }
 function fitCanvas(){
+ if(!sized)return // размер холста видеопроцесс меняет сразу, а он сначала должен нарисовать меню: см. raise
  renderer.setPixelRatio(quality?min([.8,1,1.35][tier-1],devicePixelRatio,[1100,1600,1920][tier-1]/innerWidth):min(devicePixelRatio,LITE[lite-1]/innerWidth))
  renderer.setSize(innerWidth,innerHeight)
 }
@@ -213,6 +294,7 @@ const glintNow=()=>{Gfx.share.glint.value=quality&&tier>1?Gfx.sky.now.glint:.10}
 function applyQuality(){
  let shadows=!!quality&&tier>1;renderer.shadowMap.enabled=shadows;sun.castShadow=shadows;glintNow();Gfx.share.edge.value=quality?.42:.20
  let size=tier>2?2048:1024;if(sun.shadow.mapSize.x!==size){sun.shadow.mapSize.set(size,size);sun.shadow.map?.dispose();sun.shadow.map=null}
+ if(quality)for(const f of flocks)if(f.levels)f.fill()
  post.samples=[0,2,4][tier-1];flockView[0]=1e9
  renderer.toneMappingExposure=Gfx.exposure*(quality?1:1.15) // в лёгком режиме нет ореолов, без прибавки тени на телефоне глухие
  fitCanvas();cold=true
@@ -241,6 +323,8 @@ function wallRoom(w,t,yaw,base,height,back){
  return back
 }
 function updateScene(s,t,yaw,zoom,pitch,menu,delta){
+ if(raising&&!raiseFor(menu?26:1e9)){renderer.domElement.style.opacity=0;return {contacts:[],lock:null}}
+ if(spare&&worldShown&&run(spare,menu?6:1e9))spare=null
  let w=s.world;let base=ground(t.x,t.z)
  demolish.update(s,t);if(!menu){watchPace();crash.update(s,t)}visualTime+=delta;Gfx.share.time.value=visualTime
  let x=sin(yaw),z=-cos(yaw),key=menu?'menu':t.id,vx=t.x-rig.x,vz=t.z-rig.z,snap=rig.key!==key||rig.world!==w||hypot(vx,vz)>8,to=(k,v,time)=>snap?(rig['~'+k]=0,rig[k]=v):spring(k,v,time,delta)
@@ -334,10 +418,10 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  airlift.update(s,t,menu,delta);serviceRing.update(s,t,yaw,menu,delta)
  effects(s,t,contacts,menu);updateGrass(camera,t,contacts);trails.tick(visualTime,camera.position.x,camera.position.z,tmpVector.subVectors(sun.position,sun.target.position))
  let hurt=menu?0:clamp(1-(s.time-t.hurt)*1.6,0,.75)
- renderer.info.reset();let undo=cold&&warmUp()
+ renderer.info.reset();if(!curtain(menu))return {contacts,lock}
  if(quality)post.render(scene,camera,hurt,visualTime)
  else{renderer.setRenderTarget(null);renderer.render(scene,camera)}
- if(undo)undo()
+ undo?.();undo=null
  return {contacts,lock}
 }
 // Дым, огонь, искры и пыль. Всё одним вызовом отрисовки.
@@ -1010,7 +1094,8 @@ const demolish=(()=>{
    }
    #include <project_vertex>`)
   }
-  let g=new T.BufferGeometry(),mesh=new T.InstancedMesh(g,m,1);mesh.instanceColor=white;mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.visible=false
+  let g=new T.BufferGeometry(),mesh=new T.InstancedMesh(g,m,1);g.setAttribute('color',new T.BufferAttribute(new Float32Array(12),4));mesh.instanceColor=white; // цвет с прозрачностью: иначе шейдер соберётся не тот
+  mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.visible=false
   return {mesh,g,fall,blow,until:-1}
  })
  // Пробоины: тёмная дыра со свежим сколом, лежит на стене
@@ -1129,8 +1214,11 @@ const demolish=(()=>{
     P.add(x,y,z,(.11+r*.18)*far,...(o.wood||i%2?[.110,.086,.062]:i%4===1?[.165,.076,.052]:[.26,.24,.21]),1,k*(4+q*10)+r*6,0,o.wood||i%2?1.8+e*4.6:1+e*.8,1)}
   }
  }
- // Для первой отрисовки под землёй нужна хоть какая-то сетка
- function warm(){if(!slots[0].g.attributes.aPiece&&world?.homes?.length){let l=world.homes[0].look,src=pieces(l.models[0]);for(let o of slots){for(let k in src.attributes)o.g.setAttribute(k,src.attributes[k]);['iWall','iRoof','iTrim'].forEach((k,i)=>o.g.setAttribute(k,new T.InstancedBufferAttribute(new Float32Array(l.q[i]),4)))}}return slots[0].g.attributes.aPiece?[hole,slots[0].mesh]:[hole]}
+ // Для первой отрисовки под землёй нужна хоть какая-то сетка с такими же данными: берём обломок
+ function warm(){
+  if(!slots[0].g.attributes.aPiece){const src=Art.geo('fall',['bit0~']).attributes,piece=new T.BufferAttribute(new Float32Array(src.position.count*4),4);for(const {g} of slots){for(const k in src)g.setAttribute(k,src[k]);g.setAttribute('aPiece',piece);for(const k of ['iWall','iRoof','iTrim'])g.setAttribute(k,new T.InstancedBufferAttribute(new Float32Array(4),4))}}
+  return [hole,slots[0].mesh]
+ }
  // Цвет пыли от попадания в эту стену
  const tint=(s,f)=>{let b=s.world.homes?.find(b=>abs(f.x-b.x)<=b.w+.05&&abs(f.z-b.z)<=b.l+.05);return b&&dust(b)}
  return {meshes,update,draw,hit,tint,jolt,pieces,carve,warm,list:()=>falls}
