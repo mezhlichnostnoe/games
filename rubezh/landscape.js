@@ -34,19 +34,74 @@ function inflate(s,size){
  }
  return out
 }
+// Поверхность собрана обходом: новая грань приклеивается к краю готового куска, из файла идут только поправки к предсказанию. Те же шаги делает art/pack.cjs, сверяет их qa/unpack.cjs
 function unpackArt(){
- let t=atob(ART_DATA),s=new Uint8Array(t.length);for(let i=0;i<t.length;i++)s[i]=t.charCodeAt(i)
- let total=0,parts=Object.values(ART_INDEX).flatMap(m=>Object.values(m.parts));for(let q of parts)total+=q.v*16+q.i*3
- let u=inflate(s,total),raw=new Uint8Array(ART_SIZE),a=0
- for(let {v,i,at,wide} of parts){
-  // Третья координата нормали следует из двух первых, зелёный и синий идут относительно красного, вершины треугольника относительно первой (art/pack.cjs)
-  for(let c=0;c<16;c++)for(let j=0,l=0,b=at+c;j<v;j++,b+=16){
-   if(c===10){let x=raw[b-2]<<24>>24,y=raw[b-1]<<24>>24,q=u[a++],r=round(sqrt(max(0,16129-x*x-y*y)))+(q>>2^-(q>>1&1));raw[b]=q&1?-r:r}
-   else{l=l+u[a++]&255;raw[b]=c===13||c===14?l+raw[b+12-c]:l}
+ const t=atob(ART_DATA),s=new Uint8Array(t.length);for(let i=0;i<t.length;i++)s[i]=t.charCodeAt(i)
+ const u=inflate(s,ART_PLANES.reduce((a,b)=>a+b)),raw=new Uint8Array(ART_SIZE),parts=Object.values(ART_INDEX).flatMap(m=>Object.values(m.parts))
+ let z=0,V=0,I=0;const [acts,known,ref0,ref1,angle,deep,x0,x1,y0,y1,z0,z1,role,surf,nu,nv,wear,red,green,blue,shade]=ART_PLANES.map(n=>u.subarray(z,z+=n))
+ for(const p of parts){V=max(V,p.v);I=max(I,p.i)}
+ const ints=n=>new Int32Array(n),un=v=>v>>1^-(v&1)
+ const X=ints(V),Y=ints(V),Z=ints(V),head=ints(V),link=ints(V),own=ints(V),U=new Int8Array(V),W=new Int8Array(V),rub=new Uint8Array(V),dim=new Uint8Array(V) // места и углы текущей части
+ const A=ints(I+8),B=ints(I+8),C=ints(I+8),D=ints(I+8),O=ints(I+8),next=ints(I+8),prev=ints(I+8) // край куска: места концов A и B, их углы C и D, место напротив O
+ // Все нормали, какие бывают, посчитаны заранее: таблица дешевле корня на каждый угол
+ const balls=M=>{const t=new Int8Array((2*M+1)**2*3);for(let u=-M,i=0;u<=M;u++)for(let v=-M;v<=M;v++,i+=3){let x=u/M,y=v/M;const z=1-abs(x)-abs(y);if(z<0){const c=(1-abs(y))*(x<0?-1:1);y=(1-abs(x))*(y<0?-1:1);x=c}const k=127/sqrt(x*x+y*y+z*z);t[i]=round(x*k);t[i+1]=round(y*k);t[i+2]=round(z*k)}return t}
+ const smooth=balls(127),plain=balls(63);let ball=plain
+ let ra=0,rk=0,rr=0,rc=0,rd=0,rp=0,rw=0,np=0,nw=0,ne=0,fx=0,fy=0,fz=0,ou=0,ov=0,M=63,b8,n8,w16
+ const place=(x,y,z)=>{X[np]=x+un(x0[rp]|x1[rp]<<8)<<16>>16;Y[np]=y+un(y0[rp]|y1[rp]<<8)<<16>>16;Z[np]=z+un(z0[rp]|z1[rp]<<8)<<16>>16;rp++;head[np]=-1;return np++}
+ const refer=()=>{const d=ref0[rr]|ref1[rr]<<8;rr++;return np-1-d}
+ const octa=(x,y,z)=>{const k=1/(abs(x)+abs(y)+abs(z)||1);let a=x*k,b=y*k;if(z<0){const c=(1-abs(b))*(a<0?-1:1);b=(1-abs(a))*(b<0?-1:1);a=c}ou=round(a*M);ov=round(b*M)}
+ const flat=(a,b,c)=>{const x=X[b]-X[a],y=Y[b]-Y[a],z=Z[b]-Z[a],u=X[c]-X[a],v=Y[c]-Y[a],w=Z[c]-Z[a],i=y*w-z*v,j=z*u-x*w,k=x*v-y*u,l=127/(sqrt(i*i+j*j+k*k)||1);fx=i*l;fy=j*l;fz=k*l}
+ // Нормаль на гладком месте: вдоль ребра одна и та же, значит плоскость или шаг цилиндра, иначе как у того конца, к которому ведёт образующая
+ function guess(i,j,s){
+  const a=i*16+8,b=j*16+8,x=n8[a],y=n8[a+1],z=n8[a+2],p=x-n8[b],q=y-n8[b+1],r=z-n8[b+2]
+  if(abs(p)+abs(q)+abs(r)<4){
+   if(abs(x-fx)+abs(y-fy)+abs(z-fz)<4){ou=U[i];ov=W[i];return}
+   const k=2*(x*fx+y*fy+z*fz)/16129;return octa(k*fx-x,k*fy-y,k*fz-z)
   }
-  let I=new(wide?Uint32Array:Uint16Array)(raw.buffer,at+v*16,i),n=i/3,d=k=>u[a+k*n]|u[a+k*n+n]<<8|u[a+k*n+2*n]<<16
-  for(let j=0,l=0;j<i;j+=3,a++){I[j]=l+=d(0);I[j+1]=l+d(3);I[j+2]=l+d(6)}
-  a+=n*8
+  const e=own[i],f=own[j],w=abs((X[s]-X[e])*p+(Y[s]-Y[e])*q+(Z[s]-Z[e])*r)<abs((X[s]-X[f])*p+(Y[s]-Y[f])*q+(Z[s]-Z[f])*r)?i:j;ou=U[w];ov=W[w]
+ }
+ // Новый угол на месте s. near: у кого взять свойства, by: откуда нормаль (0 соседи i и j, 1 грань, 2 угол j)
+ function wedge(s,near,by,i,j){
+  const w=nw++,b=w*16,q=near*16,on=near>=0;own[w]=s;link[w]=head[s];head[s]=w
+  if(by===1)octa(fx,fy,fz);else if(by){ou=U[j];ov=W[j]}else guess(i,j,s)
+  U[w]=ou+un(nu[rw]);W[w]=ov+un(nv[rw])
+  const k=((U[w]+M)*(2*M+1)+W[w]+M)*3,d=red[rw]
+  w16[w*8]=X[s];w16[w*8+1]=Y[s];w16[w*8+2]=Z[s];n8[b+8]=ball[k];n8[b+9]=ball[k+1];n8[b+10]=ball[k+2]
+  b8[b+6]=role[rw]+(on?b8[q+6]:0);b8[b+7]=surf[rw]+(on?b8[q+7]:0);b8[b+12]=d+(on?b8[q+12]:0);b8[b+13]=green[rw]+d+(on?b8[q+13]:0);b8[b+14]=blue[rw]+d+(on?b8[q+14]:0)
+  rub[w]=wear[rw]+(on?rub[near]:0);dim[w]=un(shade[rw])+(on?dim[near]:0);b8[b+11]=min(255,rub[w]*8);b8[b+15]=min(252,dim[w]*8);rw++;return w
+ }
+ const listed=s=>{let k=deep[rd++],w=head[s];while(k--)w=link[w];return w} // угол по списку на этом месте
+ const edge=(a,b,c,d,o)=>{A[ne]=a;B[ne]=b;C[ne]=c;D[ne]=d;O[ne]=o;return ne++},tie=(x,y)=>{next[x]=y;prev[y]=x}
+ function zip(x){ // встречные соседи на краю склеиваются сами
+  for(;;){
+   const y=next[x];if(y===x)return x
+   if(A[x]===B[y]&&B[x]===A[y]){const l=prev[x],r=next[y];if(l===y)return -1;tie(l,r);x=l;continue}
+   const w=prev[x];if(A[w]===B[x]&&B[w]===A[x]){const l=prev[w],r=next[x];if(l===x)return -1;tie(l,r);x=l;continue}
+   return x
+  }
+ }
+ for(const {v,i:count,at,wide,fine} of parts){
+  M=fine?127:63;ball=fine?smooth:plain;b8=raw.subarray(at,at+v*16);n8=new Int8Array(raw.buffer,at,v*16);w16=new Int16Array(raw.buffer,at,v*8);const N=new(wide?Uint32Array:Uint16Array)(raw.buffer,at+v*16,count)
+  let g=-1,q=0,began=-1,bx=0,by=0,bz=0,hold=0,have=0;np=nw=ne=0
+  while(q<count){
+   if(!have){hold=acts[ra++];have=3}
+   const act=hold%6;hold=hold/6|0;have--
+   if(act===5){ // новый кусок: первая грань
+    const old=known[rk++],a=old&1?refer():place(bx,by,bz);bx=X[a];by=Y[a];bz=Z[a]
+    const b=old&2?refer():place(bx,by,bz),c=old&4?refer():place(X[b],Y[b],Z[b]),k=old?angle[rc++]:21;flat(a,b,c)
+    const x=(k&3)===1?wedge(a,began,1,0,0):listed(a),y=(k>>2&3)===1?wedge(b,x,1,0,0):listed(b),w=(k>>4&3)===1?wedge(c,y,1,0,0):listed(c);began=x
+    N[q++]=x;N[q++]=y;N[q++]=w;const e=edge(a,b,x,y,c),f=edge(b,c,y,w,a),d=edge(c,a,w,x,b);tie(e,f);tie(f,d);tie(d,e);g=e;continue
+   }
+   const f=next[g],d=prev[g];if(act===4){tie(d,f);g=zip(f);continue} // дальше этого ребра ничего нет
+   const a=A[g],b=B[g],o=O[g],s=act===0?place(X[a]+X[b]-X[o],Y[a]+Y[b]-Y[o],Z[a]+Z[b]-Z[o]):act===1?B[f]:act===2?A[d]:refer()
+   const k=angle[rc++],ka=k&3,kb=k>>2&3,ks=act?k>>4&3:1;if(ka===1||kb===1||ks===1)flat(b,a,s) // нормаль грани нужна только новым углам
+   const x=ka===0?C[g]:ka===1?wedge(a,C[g],1,0,0):ka===2?D[d]:listed(a),y=kb===0?D[g]:kb===1?wedge(b,D[g],1,0,0):kb===2?C[f]:listed(b)
+   const w=ks===1?wedge(s,y,ka===1||kb===1?2:0,x,y):ks===0?act===1?D[f]:C[d]:listed(s)
+   N[q++]=y;N[q++]=x;N[q++]=w
+   if(act===1){const e=edge(a,s,x,w,b),r=next[f];if(d===f)tie(e,e);else{tie(d,e);tie(e,r)}g=zip(e)}
+   else if(act===2){const e=edge(s,b,w,y,a),l=prev[d];if(f===d)tie(e,e);else{tie(l,e);tie(e,f)}g=zip(e)}
+   else{const e=edge(a,s,x,w,b),h=edge(s,b,w,y,a);tie(e,h);if(d===g)tie(h,e);else{tie(d,e);tie(h,f)}g=act?zip(h):h}
+  }
  }
  return raw
 }
