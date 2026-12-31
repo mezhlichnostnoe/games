@@ -108,6 +108,19 @@ function proPosition(s, t, target) {
   return pick
 }
 
+// The house between a crew and the place where its rival was last seen.
+function shelter(w, t, p) {
+  let d = dist(t, p), a = bearing(t, p), shell = {},
+    from = ground(t.x, t.z) + 2.32, to = ground(p.x, p.z) + aimOffsets[0]
+  if (d > 140) return null
+  for (let k = 5; k < d; k += 1.5) {
+    let q = point(t, a, k)
+    if (cover(w, q.x, q.z, mix(from, to, k / d), q.x, q.z, undefined, shell))
+      return shell.block?.hp > 0 && dist(shell.block, p) < 26 ? shell.block : null
+  }
+  return null
+}
+
 function sense(s, t) {
   let a = t.ai,
     style = styles[a.type],
@@ -460,7 +473,23 @@ function pilot(s, t, dt) {
      s.time<(s.openingContact?.at??Infinity)+1){drive=turn=0}
   let u = a.target,
     aim = a.memory && s.time - a.lastSeen < 3 ? bearing(t, a.memory) : angle
-  let fire = false
+  let fire = false, knock = false
+  // A rival who slips behind a house is not safe there. Bold crews keep the
+  // gun on the spot for a while and knock the house down.
+  if (!u && a.memory && s.level > 0 && a.type > 0) {
+    if (a.lostAt !== a.lastSeen) {
+      a.lostAt = a.lastSeen
+      a.knocks = 0
+      a.wall = a.memoryId != null && shelter(s.world, t, a.memory)
+    }
+    if (a.wall?.hp > 0 && s.time - a.lastSeen < 14 && a.knocks < 6 && !t.progress && s.time - t.hurt > 1) {
+      aim = bearing(t, a.memory)
+      if (t.cd <= 0 && s.time > 14 && abs(wrap(aim - t.gun)) < .025 && shelter(s.world, t, a.memory) === a.wall) {
+        knock = true
+        a.knocks++
+      }
+    }
+  }
   if (u && u.hp > 0 && visible(s, t, u)) {
     let flight = dist(t, u) / velocity(t.charge)
     let lead = {
@@ -527,13 +556,18 @@ function pilot(s, t, dt) {
         aimHeight = 1
       } else if (abs(u.v) > 9 && u.safeUntil < s.time) aimHeight = 2
     } else if (s.R() < .16) aimHeight = abs(u.v) > 4 ? 2 : 1
+    // Only the turret shows over a collapsed house or a dead hull.
+    if (aimHeight !== 1 && !clearRay(s.world, t, u, 2.32, aimOffsets[aimHeight])) {
+      aimHeight = 1
+      armor = turret
+    }
     special = (s.level !== 0 || a.skill > .4) && armor > t.pen * (.98 - .00054 * dist(t, u))
   }
   return {
     aim,
     drive,
     turn,
-    fire, hold,
+    fire: fire || knock, hold,
     special,
     aimHeight,
     auto: true,

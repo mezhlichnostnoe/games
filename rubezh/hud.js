@@ -104,6 +104,7 @@ function mapView(s,t,yaw,contacts,big){
  let z=s.zone;ctx.beginPath();ctx.rect(ox,oy,size,size);ctx.arc(X(z.x),Y(z.z),z.r*k,0,TAU,true);ctx.fillStyle=hatch();ctx.fill('evenodd');pencil(X(z.x),Y(z.z),z.r*k,'#c23c16',2.8*U)
  ctx.setLineDash([6,5]);circle(X(z.next.x),Y(z.next.z),z.next.r*k,'#24506b',2*U);ctx.setLineDash([])
  rect(ox,oy,size,size,big?'rgba(16,14,9,.13)':'rgba(14,14,10,.30)')
+ for(let b of s.world.blocks)if(b.fallen!=null){let x=X(b.x-b.w),y=Y(b.z-b.l),a=b.w*2*k,c=b.l*2*k;rect(x,y,a,c,'rgba(186,170,132,.80)');if(a>5){ctx.strokeStyle='rgba(43,29,17,.75)';ctx.lineWidth=max(.8,a*.05);ctx.setLineDash([a*.16,a*.12]);ctx.strokeRect(x,y,a,c);ctx.setLineDash([])}} // дом рухнул: на карте остаётся пунктир
  for(let b of s.world.blocks){let m=landmark(s.world,b);if(m)landmarkIcon(m,X(b.x)-(m==='windmill'?(big?13:8*U):0),Y(b.z),big?(m==='millhouse'?.72:.96):(m==='millhouse'?.46:.60)*scale)}
  for(let p of s.world.sites){
   if(p.ready>s.time&&p.kind!=='shop'||p.kind==='scrap'&&dist(t,p)>t.spot)continue

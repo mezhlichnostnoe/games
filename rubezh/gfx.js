@@ -281,7 +281,7 @@ const Gfx=(()=>{
      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.47,.50,.55)*(.84+.32*s1.g),sn);sRough=mix(sRough,.86,sn);sMetal*=1.-sn;}`))
    .replace('#include <roughnessmap_fragment>','float roughnessFactor=clamp(sRough,.08,1.);')
    .replace('#include <metalnessmap_fragment>','float metalnessFactor=sMetal;')
-   .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=mix(.12,1.,sAO);reflectedLight.indirectSpecular*=sAO*sAO;reflectedLight.directDiffuse*=mix(.55,1.,sAO);reflectedLight.directSpecular*=sAO;'+(armor?`
+   .replace('#include <aomap_fragment>','reflectedLight.indirectDiffuse*=mix(.12,1.,sAO);reflectedLight.indirectSpecular*=sAO*sAO;reflectedLight.directDiffuse*=mix(.55,1.,sAO);reflectedLight.directSpecular*=sAO;'+(art?'reflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(.45));/* мокрый лист на просвет не искрит точками */':'')+(armor?`
     // Мокрая броня на просвет ловит небо: светлая кромка отделяет машину от тёмной земли
     {float rim=1.-saturate(dot(normal,normalize(vViewPosition)));rim*=rim;reflectedLight.indirectSpecular+=fogColor*(1.-uBurn)*sAO*uEdge*rim*rim*smoothstep(-.35,.55,normalize(vLN).y)*smoothstep(.35,1.1,lp.y);}`:''))
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>

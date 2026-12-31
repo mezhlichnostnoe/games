@@ -633,6 +633,13 @@ function destroy(s, t, by, power = 0) {
     killer: by?.id
   })
   effect(s, 'blast', t, ground(t.x, t.z) + 1, 2)
+  // Exploding ammunition shakes the walls next to it. They come down on the
+  // next flight step, so a kill in progress is always recorded first.
+  nearBlocks(s.world, t.x, t.z, 8, b => {
+    if (b.hp>0 && hypot(max(0,abs(t.x-b.x)-b.w),max(0,abs(t.z-b.z)-b.l))<7 &&
+        !(s.shaken??=[]).some(q => q[0]===b)) s.shaken.push([b,by])
+    return false
+  })
   if (t.id === 0) s.offer = null
   if (s.count === 1) {
     s.offer = null

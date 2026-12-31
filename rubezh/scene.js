@@ -153,7 +153,7 @@ function disposeScene(){
  sun.shadow.dispose()
  for(let m of [...actors.values(),...props.values()])freeInstances(m.g||m)
  for(let f of flocks)if(f.extra.length)for(let l of f.levels)for(let m of l.ms)m.geometry.dispose()
- scene.remove(crows.mesh,skyDome,puffs.mesh,flashLight,rain,serviceRing.mesh,strikes.mesh,blobs.mesh)
+ scene.remove(crows.mesh,skyDome,puffs.mesh,flashLight,rain,serviceRing.mesh,strikes.mesh,blobs.mesh,...demolish.meshes)
  scene.traverse(o=>{if(o.isInstancedMesh)o.dispose()})
 }
 function initScene(s){
@@ -166,7 +166,7 @@ function initScene(s){
  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.05
  Object.assign(sun.shadow.camera,{left:-68,right:68,top:68,bottom:-68,near:4,far:330})
  sun.shadow.camera.updateProjectionMatrix()
- scene.add(crows.mesh,skyDome,puffs.mesh,flashLight,rain,serviceRing.mesh,strikes.mesh,blobs.mesh);flashLight.intensity=0;serviceRing.reset();plume=[];strikes.reset();crash.reset();crows.reset(s)
+ scene.add(crows.mesh,skyDome,puffs.mesh,flashLight,rain,serviceRing.mesh,strikes.mesh,blobs.mesh,...demolish.meshes);flashLight.intensity=0;serviceRing.reset();plume=[];strikes.reset();crash.reset();crows.reset(s)
  landscape(scene,s.world);addDetail(scene,s.world);wall=new T.Mesh(zoneGeo[0],zoneMat);wall.frustumCulled=false;wall.renderOrder=2;scene.add(wall)
  actors=new Map();props=new Map()
  hiddenCrowns=new Set();trails.reset();scene.add(trails.mesh)
@@ -182,7 +182,7 @@ function warmUp(){
  if(quality)post.warm()
  renderer.setRenderTarget(quality?post.main:null);renderer.compile(scene,camera)
  let back=[]
- for(let o of [strikes.mesh,serviceRing.mesh,tracers[0],wall,rain])if(!o.visible){
+ for(let o of [strikes.mesh,serviceRing.mesh,tracers[0],wall,rain,...demolish.warm()])if(!o.visible){
   let y=o.position.y,cull=o.frustumCulled;back.push(()=>{o.visible=false;o.position.y=y;o.frustumCulled=cull})
   o.visible=true;o.frustumCulled=false;o.position.y=-900
  }
@@ -233,7 +233,7 @@ function boomRoom(w,t,yaw,base,top,back){ // сколько места за ма
  return back
 }
 // Высота крыши над точкой: конёк идёт вдоль длинной стороны
-const roofTop=(b,p)=>b.y+b.h+(/home|barn/.test(b.kind)?3.5*(1-min(1,b.w>=b.l?abs(p.z-b.z)/b.l:abs(p.x-b.x)/b.w)):b.kind==='hangar'?1.8:b.h<3.6?0:.6)
+const roofTop=(b,p)=>b.y+b.h+(b.fallen!=null?1:/home|barn/.test(b.kind)?3.5*(1-min(1,b.w>=b.l?abs(p.z-b.z)/b.l:abs(p.x-b.x)/b.w)):b.kind==='hangar'?1.8:b.h<3.6?0:.6)
 // Твёрдый предел: на этом расстоянии камера уже внутри стены или крыши. При резком развороте пружина не успевает, и без предела экран чернеет
 function wallRoom(w,t,yaw,base,height,back){
  const inside=d=>{let p=point(t,yaw,-d),y=base+rise(height,d);return nearBlocks(w,p.x,p.z,.5,b=>!b.shape&&abs(b.x-p.x)<b.w+.45&&abs(b.z-p.z)<b.l+.45&&(t.hp>0||hypot(b.x-t.x,b.z-t.z)>3.5)&&y<roofTop(b,p)+.35)}
@@ -242,7 +242,7 @@ function wallRoom(w,t,yaw,base,height,back){
 }
 function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  let w=s.world;let base=ground(t.x,t.z)
- if(!menu){watchPace();crash.update(s,t)}visualTime+=delta;Gfx.share.time.value=visualTime
+ demolish.update(s,t);if(!menu){watchPace();crash.update(s,t)}visualTime+=delta;Gfx.share.time.value=visualTime
  let x=sin(yaw),z=-cos(yaw),key=menu?'menu':t.id,vx=t.x-rig.x,vz=t.z-rig.z,snap=rig.key!==key||rig.world!==w||hypot(vx,vz)>8,to=(k,v,time)=>snap?(rig['~'+k]=0,rig[k]=v):spring(k,v,time,delta)
  let turn=snap||menu||delta<=0?0:clamp(wrap(yaw-(rig.yaw??yaw))/delta,-14,14);rig.turn=snap?0:mix(rig.turn||0,turn,.5) // как быстро крутят взгляд
  Object.assign(rig,{key,world:w,x:t.x,z:t.z,yaw})
@@ -273,7 +273,7 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  to('y',lift,.17);let eyeY=max(rig.y,ground(eye.x,eye.z)+1.1)
  let near=0,since=0;if(!menu)for(let f of s.fx)if(f.type==='blast'){let g=s.time-f.at,d=dist(f,t),q=d<90?max(0,1-g*1.9)*(1-d/90)**1.6:0;if(q>near){near=q;since=g}}
  if(!menu)for(let [p,g] of props)if(g.userData.toss){let q=s.time-p.at-g.userData.toss.T,d=dist(p,t),e=q>0&&q<.5&&d<45?.62*max(0,1-q*2.6)*(1-d/45):0;if(e>near){near=e;since=q}} // сорванная башня рухнула рядом
- if(!menu){let [e,q]=crash.jolt(s,t);if(e>near){near=e;since=q}} // упёрлись с ходу
+ if(!menu)for(let [e,q] of [crash.jolt(s,t),demolish.jolt(s,t)])if(e>near){near=e;since=q} // упёрлись с ходу, рядом рухнул дом
  let jolt=menu?0:max(0,1-(s.time-t.hurt)*4) // толчок при пробитии: в лёгком режиме красной виньетки нет
  // Начало боя: камера плавно спускается к машине сверху, и видно, куда попал. Ехать и целиться можно сразу
  let fall=menu||!s.human||s.time>2.7||t.hp<=0?0:1-s.time/2.7;fall*=fall*(3-2*fall)
@@ -494,10 +494,11 @@ function effects(s,t,contacts,menu){
    if(age<.3)shatter(s,f.x,f.z,6.5,t)
    let e=boom(P,f,age,id,dist(f,t),f.toss??=s.world.sites.some(p=>p.toss&&p.at===f.at&&d2(p,f)<60));if(e>light){light=e;lp=[f.x,f.y+2.6+age*4,f.z,900]}
   }else if(f.type==='hit'||f.type==='spark'||f.type==='dust'||f.type==='upgrade'||f.type==='tree')strikes.take(s,f,t) // рисует strikes, дольше самого события
+  else if(f.type==='collapse')continue // рисует demolish
   else if(f.type==='ram'){let e=max(0,1-age/.13);if(e*e*(.4+f.power)*.55>light){light=e*e*(.4+f.power)*.55;lp=[f.x,f.y+1.6,f.z,420]}} // искры рисует crash
   else for(let i=0;i<6;i++){let r=wob(id+i),a=r*TAU;P.add(f.x+cos(a)*k*1.7,f.y+k*(1.5+r*2),f.z+sin(a)*k*1.7,.9+k*3.2,.40,.31,.20,(1-k)*.62,r*6+k)}
  }
- crash.draw(s,t,P);airlift.draw(P,s);flares.draw(P);headlights(P,s,t,menu);lanterns(P,s,t)
+ crash.draw(s,t,P);demolish.draw(s,t,P);airlift.draw(P,s);flares.draw(P);headlights(P,s,t,menu);lanterns(P,s,t)
  {let e=strikes.draw(s,t,P);if(e&&(!lp||e[0]*e[1][3]>light*lp[3])){light=e[0];lp=e[1]}}
  // Щепки, солома и пыль от того, что смяли гусеницы или снесло взрывом
  for(let o of s.world.crunch){
@@ -740,10 +741,10 @@ const strikes=(()=>{
   // Снаряд остановился внутри брони или стены. Выносим вспышку навстречу выстрелу, иначе её закроет сам корпус
   let q=f.dx==null||f.dz==null?flying.find(q=>q.x===f.x&&q.z===f.z):f,dx=q?q.dx:0,dz=q?q.dz:0,out=kind==='soil'?.3:.9
   let x=f.x-dx*out,z=f.z-dz*out
-  list.push({kind,x,z,y:max(f.y,ground(x,z)+.12),dx,dz,at:f.at,id:f.x*7.3+f.z*3.1+f.at*11,u:kind==='upgrade'?s.tanks.find(u=>u.hp>0&&d2(u,f)<4):null})
+  list.push({kind,x,z,y:max(f.y,ground(x,z)+.12),dx,dz,at:f.at,id:f.x*7.3+f.z*3.1+f.at*11,tint:kind==='stone'&&demolish.tint(s,f),u:kind==='upgrade'?s.tanks.find(u=>u.hp>0&&d2(u,f)<4):null})
   if(list.length>12)list.shift()
   if(kind==='soil')burn(f.x,f.z,1.25+wob(f.x+f.z)*.55,f.at)
-  shatter(s,x,z,kind==='soil'?3:2.4,t)
+  shatter(s,x,z,kind==='soil'?3:2.4,t);if(kind==='stone')demolish.hit(s,f)
  }
  // Дерево рухнуло: с кроны сыплются листья и хвоя, зимой слетает снег, вдоль ствола по земле бежит пыль
  function timber(P,o,age){
@@ -813,9 +814,9 @@ const strikes=(()=>{
    }
    if(!armor&&age<.8)for(let i=0,n=round((kind==='soil'?13:7)*few);i<n;i++){ // комья земли или осколки камня
     let r=wob(id+i*3),q=wob(id+i*7),a=r*TAU,w=1.5+q*3.5,h=y+(kind==='soil'?6+q*6:4+q*5)*age-9.8*age*age;if(h<y-.3)continue
-    let c=kind==='soil'?.05:.26;P.add(x+(cos(a)*w-o.dx*2)*age,h,z+(sin(a)*w-o.dz*2)*age,(.2+q*.2)*far,c,c*.85,c*.7,.9,0,0,1,1)
+    let c=kind==='soil'?.05:.20;P.add(x+(cos(a)*w-o.dx*2)*age,h,z+(sin(a)*w-o.dz*2)*age,(.2+q*.2)*far,c,c*.85,c*.7,.9,0,0,1,1)
    }
-   let [n,size,c,al]={hit:[5,2.6,[.10,.095,.09],.72],spark:[2,1.5,[.34,.33,.31],.4],metal:[2,1.5,[.30,.27,.24],.45],stone:[6,3.2,[.32,.305,.285],.70],soil:[8,3.5,[.125,.102,.078],.80]}[kind]
+   let [n,size,c,al]={hit:[5,2.6,[.10,.095,.09],.72],spark:[2,1.5,[.34,.33,.31],.4],metal:[2,1.5,[.30,.27,.24],.45],stone:[6,3.2,o.tint||[.235,.220,.198],.70],soil:[8,3.5,[.125,.102,.078],.80]}[kind]
    n=max(2,round(n*(quality?1:.67)))
    for(let i=0;i<n;i++){
     let r=wob(id+i),q=wob(id+i*5),a=r*TAU,go=1-Math.exp(-age*4),up=(kind==='soil'?.4+i*.52:.3+q*.9)*go+age*.5
@@ -934,6 +935,199 @@ const crash=(()=>{
   }
  }
  return {update,draw,jolt,rock,marks,list:()=>list,rubs:()=>rubs,reset(){list=[];rubs=[];was=new WeakMap();taken=new WeakSet()}}
+})()
+// ---------- Дома рушатся ----------
+// Прочность и падение считает combat.js (batter): b.hp, b.struck, b.fallen. Здесь только вид: пробоины, полдома, обвал в пыли, завал и обломки вокруг.
+// Стадии дома лежат в b.look (landscape.js, structures): целый, полуразрушенный, завал. На экране всегда одна из них
+const demolish=(()=>{
+ const LIFE=8.5,HOLES=40,SLOTS=3,geos={},white=new T.InstancedBufferAttribute(new Float32Array([1,1,1]),3)
+ const breach=[[[6,4.6,4.5,3.9],[-2.6,5.25,-6,2.9]],[[6,7.36,4.5,4.6],[-2.6,8.4,-6,2.9]]] // откуда выбиты углы у ruin5 и ruin8 (art/building.py)
+ let falls=[],marks=[],cursor=0,litter=0,world=null
+ // Куски. Мелкая деталь (рама, балка, ставня) летит целиком, стена делится на клетки со сдвигом рядов, как в кладке, кровля падает крупными пластами
+ // Работа долгая (до 60 мс), поэтому идёт порциями в начале боя: prepare. Понадобилось раньше — доделывается сразу
+ const jobs=new Map()
+ function pieces(model,fine=true){
+  let key=model+(fine&&quality>0?'':'~');if(geos[key])return geos[key]
+  let it=jobs.get(key)||carve(key);while(!it.next().done);jobs.delete(key);return geos[key]
+ }
+ function prepare(ms){let end=performance.now()+ms;for(let [key,it] of jobs){while(performance.now()<end)if(it.next().done){jobs.delete(key);break}if(performance.now()>=end)return}}
+ function* carve(key){
+  let model=key.replace('~',''),src=Art.geo(model,[key===model?'m':'m~']),I=src.index.array,N=src.attributes.position.count,cap=N+50000,used=N,names=['position','normal','color','aData'],pool={}
+  for(let k of names){let a=src.attributes[k],A=pool[k]=new a.array.constructor(cap*a.itemSize);A.set(a.array)}
+  let p=pool.position,role=pool.aData,up=new Int32Array(N),seat=new Map(),top=0
+  // Какие грани срослись в одну деталь: вершины с общим местом
+  yield
+  for(let i=0;i<N;i++){if(!(i%3000))yield;let k=(round(p[i*3]*200)+4096)*67108864+(round(p[i*3+1]*200)+4096)*8192+round(p[i*3+2]*200)+4096,j=seat.get(k);if(j==null)seat.set(k,j=i);up[i]=j;top=max(top,p[i*3+1])}
+  let root=i=>{while(up[i]!==i)i=up[i]=up[up[i]];return i},lo=new Float32Array(N*3).fill(1e9),hi=new Float32Array(N*3).fill(-1e9),area=new Float32Array(N)
+  yield
+  for(let i=0;i<I.length;i+=3){if(!(i%12000))yield;let a=root(I[i]);up[root(I[i+1])]=a;up[root(I[i+2])]=a}
+  for(let i=0;i<I.length;i+=3){
+   if(!(i%9000))yield
+   let a=I[i]*3,b=I[i+1]*3,c=I[i+2]*3,r=root(I[i]),ux=p[b]-p[a],uy=p[b+1]-p[a+1],uz=p[b+2]-p[a+2],vx=p[c]-p[a],vy=p[c+1]-p[a+1],vz=p[c+2]-p[a+2]
+   area[r]+=hypot(uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx)/2;for(let v of [a,b,c])for(let j=0;j<3;j++){let q=p[v+j],o=r*3+j;if(q<lo[o])lo[o]=q;if(q>hi[o])hi[o]=q}
+  }
+  let size=r=>hypot(hi[r*3]-lo[r*3],hi[r*3+1]-lo[r*3+1],hi[r*3+2]-lo[r*3+2]),J=[],owner=[]
+  // Большие грани режем пополам, пока не станут меньше клетки: иначе торчат клиньями
+  let gap=(a,b)=>sq(p[a*3]-p[b*3])+sq(p[a*3+1]-p[b*3+1])+sq(p[a*3+2]-p[b*3+2]),mid=(i,j)=>{for(let k of names){let A=pool[k],z=k==='position'?3:4;for(let c=0;c<z;c++)A[used*z+c]=(A[i*z+c]+A[j*z+c])/2}return used++}
+  let split=(a,b,c,r,q)=>{
+   let u=gap(a,b),v=gap(b,c),w=gap(c,a),m=max(u,v,w);if(m<q||used>=cap){J.push(a,b,c);owner.push(r);return}
+   if(m===u){let k=mid(a,b);split(a,k,c,r,q);split(k,b,c,r,q)}else if(m===v){let k=mid(b,c);split(a,b,k,r,q);split(a,k,c,r,q)}else{let k=mid(c,a);split(a,b,k,r,q);split(k,b,c,r,q)}}
+  for(let i=0;i<I.length;i+=3){if(!(i%6000))yield;let r=root(I[i]),z=size(r),thin=area[r]<z*2.2;split(I[i],I[i+1],I[i+2],r,!thin?3.4:z<7?1e9:14)}
+  let n=J.length,g=new T.BufferGeometry(),C=new Float32Array(n*4)
+  for(let k of names){let a=src.attributes[k],z=a.itemSize,A=pool[k],Q=new A.constructor(n*z);for(let i=0,o=0;i<n;i++){if(!(i%30000))yield;for(let c=0,j=J[i]*z;c<z;c++)Q[o++]=A[j+c]}g.setAttribute(k,new T.BufferAttribute(Q,z,a.normalized))}
+  for(let i=0;i<n;i+=3){
+   if(!(i%6000))yield
+   let a=J[i]*3,b=J[i+1]*3,c=J[i+2]*3,r=owner[i/3],o=r*3,z0=size(r),whole=z0<7&&area[r]<z0*2.2
+   let x=whole?(lo[o]+hi[o])/2:(p[a]+p[b]+p[c])/3,y=whole?(lo[o+1]+hi[o+1])/2:(p[a+1]+p[b+1]+p[c+1])/3,z=whole?(lo[o+2]+hi[o+2])/2:(p[a+2]+p[b+2]+p[c+2])/3
+   let roof=role[J[i]*4]===5||y>top*.58,W=roof?2.7:1.45,H=roof?3.2:1.15,R=floor(y/H),e=(R&1)*.5,u=floor(x/W+e+.22*sin(z*1.7)),v=floor(z/W+e+.22*sin(x*1.7)),w=wob(u*3.1+v*7.7+R*13.3+(roof?5.1:0)),beam=whole&&z0>2.6
+   if(beam)w=wob(r*.37);if(roof||beam)w=(floor(w*17)+.5+(wob(w*91)-.5)*.42)/17.31 // большие куски почти не кувыркаются
+   for(let j=0;j<3;j++)C.set(beam?[x,y,z,w]:[(u+.5-e)*W,(R+.5)*H,(v+.5-e)*W,w],(i+j)*4)
+  }
+  g.setAttribute('aPiece',new T.BufferAttribute(C,4));geos[key]=g
+ }
+ // Три рассыпающихся дома сразу. Сетка постоянная, меняются только её части
+ const slots=Array.from({length:SLOTS},()=>{
+  let m=Gfx.surfaceMaterial({art:true}),base=m.onBeforeCompile,fall={value:0},blow={value:new T.Vector4()};m.side=T.DoubleSide;m.customProgramCacheKey=()=>'crumble-3'
+  m.onBeforeCompile=s=>{
+   base(s);s.uniforms.uFall=fall;s.uniforms.uBlow=blow
+   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aPiece;uniform float uFall;uniform vec4 uBlow;')
+   .replace('#include <project_vertex>',`{
+    vec3 pc=aPiece.xyz;float h1=aPiece.w,h2=fract(h1*17.31),h3=fract(h1*41.77),bd=length(pc-uBlow.xyz);
+    float own=uBlow.w>0.?step(bd,uBlow.w*(.85+.3*h2)):1.; // у полуразрушенного отваливается только угол
+    float ft=max(0.,uFall-.03-h1*.13-min(bd,12.)*.026),rest=.45+h2*.8,high=max(0.,pc.y-rest);
+    float down=min(4.2*ft*ft,high),q=min(1.,ft/sqrt(max(.02,high)/4.2));
+    vec2 away=normalize(pc.xz+vec2(.013))*(.10+h3*1.05)*down*.36;
+    float an=(h2-.5)*3.*q,ax=h3*6.283;vec3 k=vec3(cos(ax),0.,sin(ax)),v=transformed-pc;
+    v=v*cos(an)+cross(k,v)*sin(an)+k*dot(k,v)*(1.-cos(an));
+    float left=1.-smoothstep(1.3+h3*.5,2.0+h3*.5,uFall);
+    transformed=pc+v*left*own+vec3(away.x,-down-(1.-left)*.8,away.y);
+   }
+   #include <project_vertex>`)
+  }
+  let g=new T.BufferGeometry(),mesh=new T.InstancedMesh(g,m,1);mesh.instanceColor=white;mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.visible=false
+  return {mesh,g,fall,blow,until:-1}
+ })
+ // Пробоины: тёмная дыра со свежим сколом, лежит на стене
+ const hole=(()=>{
+  let m=new T.MeshLambertMaterial({color:0xffffff,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}),g=new T.PlaneGeometry(1,1)
+  m.customProgramCacheKey=()=>'hole-1'
+  m.onBeforeCompile=s=>{
+   s.uniforms.uNoise={value:Gfx.noise}
+   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vH;varying float vSeed;').replace('#include <begin_vertex>','#include <begin_vertex>\nvH=position.xy*2.;vSeed=dot(instanceMatrix[3].xyz,vec3(.37,.71,.53));')
+   s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vH;varying float vSeed;uniform sampler2D uNoise;')
+   .replace('#include <color_fragment>',`
+    float n1=texture2D(uNoise,vH*.11+vec2(vSeed,vSeed*1.7)).r-.5,n2=texture2D(uNoise,vH*.42+vec2(vSeed*2.3,vSeed)).g-.5,d=length(vH),r=d*(1.+n1*1.5+n2*.7);
+    float gap=1.-smoothstep(.30,.35,r),chip=(1.-smoothstep(.46,.62,r+n2*.35))*(1.-gap),soot=1.-smoothstep(.40,1.05,r);
+    vec3 raw=vColor.rgb*(.72+n2*1.1);
+    diffuseColor.rgb=mix(mix(vec3(.030,.026,.022),raw,chip),vec3(.006,.005,.005),gap);
+    diffuseColor.a=max(gap,max(chip*.92,soot*.55))*(1.-smoothstep(.86,1.,d));`)
+  }
+  let mesh=new T.InstancedMesh(g,m,HOLES);mesh.instanceColor=new T.InstancedBufferAttribute(new Float32Array(HOLES*3).fill(1),3);mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.renderOrder=-1;mesh.visible=false;return mesh
+ })()
+ const zero=new T.Matrix4().makeScale(0,0,0)
+ const meshes=[hole,...slots.map(o=>o.mesh)]
+ const wood=b=>b.look.q[0][3]>1.5&&b.look.q[0][3]<5
+ const raw=b=>wood(b)?b.look.q[0].slice(0,3).map((n,i)=>n*1.25+[.050,.036,.022][i]):b.look.q[0][3]>5?[.17,.070,.045]:[.16,.095,.070] // свежий скол: светлое дерево, кирпич под штукатуркой
+ const DUST={wood:[.132,.112,.089],wall:[.172,.155,.131]},dust=b=>DUST[wood(b)?'wood':'wall']
+ const stage=b=>b.fallen!=null?2:b.look.items[1]&&b.hp<=b.full*.5?1:0
+ function show(b,n){b.look.items.forEach((i,k)=>{if(i&&i.hidden!==(k!==n)){i.hidden=k!==n;i.flock.dirty=true}})}
+ // Точка дома в мире: x вправо, z к зрителю в осях модели
+ const spot3=(b,x,z)=>{let c=cos(b.look.yaw),s=sin(b.look.yaw);return [b.x+c*x+s*z,b.z-s*x+c*z]}
+ function wipe(b,test){marks.forEach((o,i)=>{if(o&&o.b===b&&test(o)){marks[i]=null;hole.setMatrixAt(i,zero);hole.instanceMatrix.needsUpdate=true}});hole.visible=marks.some(Boolean)}
+ // Снаряд попал в стену. Точку входа берём по прямой полёта: правила останавливают снаряд уже внутри коробки
+ function hit(s,f){
+  if(f.dx==null)return
+  let b=s.world.homes?.find(b=>abs(f.x-b.x)<=b.w+.05&&abs(f.z-b.z)<=b.l+.05);if(!b||b.fallen!=null)return
+  let u=f.dx?(f.x-b.x+Math.sign(f.dx)*b.w)/f.dx:99,v=f.dz?(f.z-b.z+Math.sign(f.dz)*b.l)/f.dz:99,side=u<v,q=min(u,v),x=f.x-f.dx*q,z=f.z-f.dz*q,y=f.y-b.y
+  let nx=side?-Math.sign(f.dx):0,nz=side?0:-Math.sign(f.dz),c=cos(b.look.yaw),o={b,x:c*(x-b.x)-sin(b.look.yaw)*(z-b.z),z:sin(b.look.yaw)*(x-b.x)+c*(z-b.z),y}
+  b.look.blow=o;b.look.hits.push({x,y:f.y,z,nx,nz,at:f.at,id:f.x*7.3+f.z*3.1+f.at*11});pieces(b.look.models[max(0,b.look.stage)],near(s,b))
+  if(y<.9||(b.look.stage===1||b.ruined)&&breach[+((b.tall||b.h)>=8)].some(k=>hypot(o.x-k[0],y-k[1],o.z-k[2])<k[3]+.5))return // там стены уже нет
+  let i=cursor++%HOLES,w=1.75+wob(f.at*3.7+f.x)*.55;marks[i]=o
+  tmp.position.set(x+nx*.045,min(f.y,b.y+b.h-.7),z+nz*.045);tmp.rotation.set(0,atan2(nx,nz),0);tmp.scale.set(w,w*.92,1);tmp.updateMatrix();hole.setMatrixAt(i,tmp.matrix)
+  hole.setColorAt(i,paint.setRGB(...raw(b)));hole.instanceMatrix.needsUpdate=hole.instanceColor.needsUpdate=true;hole.visible=true
+ }
+ const near=(s,b)=>dist(b,s.tanks[0])<70
+ function begin(s,b,to,t){
+  let l=b.look,from=l.models[l.stage]??l.models[0],item=l.items[l.stage]||l.items[0],p=l.blow||{x:0,y:2,z:b.l},slot=slots.reduce((a,o)=>o.until<a.until?o:a)
+  let part=to===1?breach[+(b.h>=8)].reduce((a,k)=>hypot(k[0]-p.x,k[2]-p.z)<hypot(a[0]-p.x,a[2]-p.z)?k:a):null
+  let src=pieces(from,near(s,b));for(let k in src.attributes)slot.g.setAttribute(k,src.attributes[k])
+  ;['iWall','iRoof','iTrim'].forEach((k,i)=>slot.g.setAttribute(k,new T.InstancedBufferAttribute(new Float32Array(item.ex[i]),4)))
+  slot.mesh.setMatrixAt(0,item.mat);slot.mesh.instanceMatrix.needsUpdate=true;slot.mesh.visible=true;slot.until=s.time+2.7
+  if(part)slot.blow.value.set(part[0],part[1],part[2],part[3]*1.05);else slot.blow.value.set(p.x,p.y,p.z,0)
+  let o={b,at:s.time,to,slot,part,id:b.x*3.7+b.z*1.9,tall:b.tall||b.h,wood:wood(b)};slot.owner=o;falls.push(o);if(falls.length>6)falls.shift()
+  if(to===1){show(b,1);wipe(b,m=>breach[+(b.h>=8)].some(k=>hypot(m.x-k[0],m.y-k[1],m.z-k[2])<k[3]+.5))}
+  else{show(b,3);wipe(b,()=>true);if(t)for(let i=0;i<12;i++){let a=i/12*TAU,q=1/max(abs(cos(a))/(b.w+1.2),abs(sin(a))/(b.l+1.2));shatter(s,b.x+cos(a)*q,b.z+sin(a)*q,2.4,t)}}
+ }
+ // Обломки разлетелись и легли по земле: у каждого своя высота и наклон
+ function scatter(s,b){
+  let pool=s.world.bits;if(!pool?.length)return
+  for(let i=0;i<16;i++){
+   let r=wob(b.x+i*3.1),q=wob(b.z+i*7.7),a=(i+r*.8)/16*TAU,e=1/max(abs(cos(a))/b.w,abs(sin(a))/b.l)+.5+q*q*4.4,x=b.x+cos(a)*e,z=b.z+sin(a)*e;if(obstruct(s.world,x,z,.4))continue
+   let o=pool[litter++%pool.length],h=ground(x,z);tmp.position.set(x,h-.03,z);tmp.scale.setScalar(.9+r*.6);tmp.rotation.set(Math.atan(ground(x,z+.7)-h),r*TAU,-Math.atan(ground(x+.7,z)-h),'XYZ');tmp.updateMatrix()
+   Object.assign(o,{x,z,hidden:false});o.mat.copy(tmp.matrix);o.cur=o.mat;o.flock.dirty=true
+  }
+ }
+ function update(s,t){
+  if(world!==s.world){world=s.world;falls=[];marks=[];cursor=litter=0;hole.visible=false;for(let i=0;i<HOLES;i++)hole.setMatrixAt(i,zero);hole.instanceMatrix.needsUpdate=true;for(let o of slots){o.mesh.visible=false;o.until=-1}
+   for(let b of world.homes||[])for(let m of b.look.models.slice(0,2))if(m)for(let key of quality?[m,m+'~']:[m+'~'])if(!geos[key]&&!jobs.has(key))jobs.set(key,carve(key))}
+  if(jobs.size&&s.time>2)prepare(1.5)
+  for(let b of s.world.homes||[]){
+   let n=stage(b),l=b.look;if(n===l.stage)continue
+   if(l.stage==null||n<l.stage||n===2&&s.time-b.fallen>2){show(b,n);if(n===2)scatter(s,b)}else begin(s,b,n,t)
+   l.stage=n
+  }
+  for(let o of falls){
+   let age=s.time-o.at
+   if(o.slot.owner===o){o.slot.fall.value=age;if(age>2.6||age<0)o.slot.mesh.visible=false}
+   if(o.to===2&&!o.laid&&age>.5){o.laid=true;show(o.b,2);scatter(s,o.b)}
+  }
+  falls=falls.filter(o=>s.time-o.at<LIFE&&s.time>=o.at)
+ }
+ // Земля вздрагивает, когда рухнуло рядом: [сила, секунд назад]
+ function jolt(s,t){let best=[0,0];for(let o of falls){let a=s.time-o.at-(o.to===2?.62:.45),d=dist(o.b,t),e=a>0&&d<80?(o.to===2?.72:.34)*max(0,1-a*1.7)*(1-d/80):0;if(e>best[0])best=[e,a]}return best}
+ function draw(s,t,P){
+  let few=quality?1:.45,snow=Gfx.share.snow.value>0
+  for(let b of s.world.homes||[])if(b.look.hits.length){ // от удара из-под крыши и со стены сыплется
+   b.look.hits=b.look.hits.filter(h=>s.time-h.at<1.5);if(b.fallen!=null||dist(b,t)>300)continue
+   let plank=wood(b),c=dust(b)
+   for(let h of b.look.hits){
+    let a=max(0,s.time-h.at),v=a/1.5,tx=-h.nz,tz=h.nx,far=1+clamp((dist(b,t)-60)/140,0,1)*.8
+    for(let i=0,n=round(12*few);i<n;i++){let r=wob(h.id+i*3+2),q=wob(h.id+i*7+2),g=(r-.5)*7,y=b.y+b.h-.1-a*(.8+q*1.4)-a*a*.8;if(y<b.y+.2)continue;P.add(h.x+tx*g+h.nx*(.3+a*.5*q),y,h.z+tz*g+h.nz*(.3+a*.5*q),(.45+a*(1.0+q))*far,...(snow&&i%2?[.36,.38,.41]:c),.46*(1-v)*(1-v)*min(1,a*12),r*6+a)}
+    for(let i=0,n=round(16*few);i<n;i++){ // щепа или кирпич из пробоины
+     let r=wob(h.id+i*3),q=wob(h.id+i*7),e=wob(h.id+i*11),out=1.5+q*5,sd=(r-.5)*6,y=h.y+(1.2+e*4.6)*a-4.9*a*a,x=h.x+(h.nx*out+tx*sd)*a,z=h.z+(h.nz*out+tz*sd)*a;if(y<ground(x,z)+.03)continue
+     P.add(x,y,z,(.09+q*.13)*far,...(plank?[.115,.088,.060]:i%2?[.155,.070,.048]:[.22,.20,.175]),1,a*(7+q*12)+r*6,0,plank?1.5+e*4.5:1+e,1)
+    }
+   }
+  }
+  for(let o of falls){
+   let b=o.b,a=max(0,s.time-o.at),d=dist(b,t);if(d>430)continue
+   let far=1+clamp((d-60)/140,0,1)*.7,id=o.id,g=b.y,c=dust(b),H=o.tall,full=o.to===2
+   if(!full){ // отвалился угол: пыль валит из пролома и бежит по крыше
+    let [cx,cz]=spot3(b,o.part[0]*1.05,o.part[2]*1.05),v=a/3.4;if(v>=1)continue
+    for(let i=0,n=round(20*few);i<n;i++){let r=wob(id+i*3),q=wob(id+i*7),A=r*TAU,go=1-Math.exp(-a*2.6),dn=min(1,a*1.1),y=max(g+.6,g+o.part[1]*(1-dn*(.35+.65*q))+go*(.4+r)),w=go*(1.4+q*3.0);P.add(cx+cos(A)*w+a*.4,y,cz+sin(A)*w,(1.2+go*(2.0+q*2.0))*far,c[0]*(.9+r*.2),c[1]*(.9+r*.2),c[2]*(.9+r*.2),.74*(1-v)*(1-v)*min(1,a*10+.1),r*6+a*.3)}
+    if(a<1.4)for(let i=0,n=round(12*few);i<n;i++){let r=wob(id+i*5),q=wob(id+i*9),[x,z]=spot3(b,(r-.5)*14,(q-.5)*9);P.add(x,g+H+1.4+q*1.2+a*.8,z,(1.0+a*2.4)*far,...(snow?[.36,.38,.41]:c),.40*(1-a/1.4)**2*min(1,a*10),r*6+a)}
+    for(let i=0,n=round(26*few);i<n;i++){let r=wob(id+i*3+1),q=wob(id+i*7+1),e=wob(id+i*11+1),A=r*TAU,w=1+q*4.5,y=g+o.part[1]*(.75+.4*e)+(e*3.2)*a-4.9*a*a,x=cx+cos(A)*w*a,z=cz+sin(A)*w*a;if(y<ground(x,z)+.03||a>1.8)continue
+     P.add(x,y,z,(.10+q*.17)*far,...(i%3?[.12,.092,.066]:o.wood?[.09,.07,.055]:[.17,.080,.056]),1,a*(5+q*10)+r*6,0,1+e*4,1)}
+    continue
+   }
+   let v=a/LIFE,edge=A=>1/max(abs(cos(A))/b.w,abs(sin(A))/b.l)
+   for(let i=0,n=round(30*few);i<n;i++){ // вал пыли бежит от стен во все стороны
+    let r=wob(id+i),q=wob(id+i*5),A=(i+r*.8)/n*TAU,k=max(0,a-.16-q*.2),go=1-Math.exp(-k*1.9),e=edge(A)*(.72+.28*min(1,k*2.4))+go*(2.2+q*5.2),x=b.x+cos(A)*e+a*.35,z=b.z+sin(A)*e;if(!k)continue
+    P.add(x,max(ground(x,z),g-1)+.75+go*(.35+r*1.9)+a*.10,z,(1.7+go*(2.7+r*2.0)+a*.20)*far,c[0]*(.84+q*.3),c[1]*(.84+q*.3),c[2]*(.84+q*.3),.78*(1-v)**2.3*min(1,k*8),r*6+a*.12)}
+   for(let i=0,n=round(24*few);i<n;i++){ // над домом встаёт столб
+    let r=wob(id+i*3+4),q=wob(id+i*7+4),k=max(0,a-r*.45),go=1-Math.exp(-k*1.25),[x,z]=spot3(b,(r-.5)*b.w*1.7,(q-.5)*b.l*1.7);if(!k)continue
+    P.add(x+a*.45+go*(r-.5)*3,g+1.2+(1-min(1,k*1.3))*H*.7+go*(1.4+q*H*.85)+a*.16,z+go*(q-.5)*3,(2.1+go*(2.6+r*2.2)+a*.24)*far,...(snow&&i%3===0?[.35,.37,.40]:c.map(n=>n*(.86+q*.28))),.72*(1-v)**2.1*min(1,k*5),r*6+a*.10)}
+   if(a<2.2)for(let i=0,n=round(54*few);i<n;i++){ // доски и кирпич разлетаются с верха стен
+    let r=wob(id+i*3+9),q=wob(id+i*7+9),e=wob(id+i*11+9),A=(i+r)/n*TAU,k=a-.05-q*.40;if(k<0)continue
+    let w=1.2+q*5.2,p=edge(A)*.92+w*k,y=g+H*(.45+.70*e)*(1-.0*k)+(e*3.4-.6)*k-4.9*k*k,x=b.x+cos(A)*p,z=b.z+sin(A)*p;if(y<ground(x,z)+.03)continue
+    P.add(x,y,z,(.11+r*.18)*far,...(o.wood||i%2?[.110,.086,.062]:i%4===1?[.165,.076,.052]:[.26,.24,.21]),1,k*(4+q*10)+r*6,0,o.wood||i%2?1.8+e*4.6:1+e*.8,1)}
+  }
+ }
+ // Для первой отрисовки под землёй нужна хоть какая-то сетка
+ function warm(){if(!slots[0].g.attributes.aPiece&&world?.homes?.length){let l=world.homes[0].look,src=pieces(l.models[0]);for(let o of slots){for(let k in src.attributes)o.g.setAttribute(k,src.attributes[k]);['iWall','iRoof','iTrim'].forEach((k,i)=>o.g.setAttribute(k,new T.InstancedBufferAttribute(new Float32Array(l.q[i]),4)))}}return slots[0].g.attributes.aPiece?[hole,slots[0].mesh]:[hole]}
+ // Цвет пыли от попадания в эту стену
+ const tint=(s,f)=>{let b=s.world.homes?.find(b=>abs(f.x-b.x)<=b.w+.05&&abs(f.z-b.z)<=b.l+.05);return b&&dust(b)}
+ return {meshes,update,draw,hit,tint,jolt,pieces,carve,warm,list:()=>falls}
 })()
 // Temporarily suppress foliage crossing the third-person camera arm.
 // This affects only rendering. Concealment uses the simulation's tree state.

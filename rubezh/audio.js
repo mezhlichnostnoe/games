@@ -162,6 +162,12 @@ const Sound=(()=>{
    play(o.kind==='metal'?'ram':'bump',min(.85,.42*p.g*k),{...p,rate:1.14-.2*k});if(own&&k>.45)dip(.55,.2)
    if(o.ram){play('slam',p.g*(.34+.4*o.ram),{...p,rate:1.22-.2*o.ram,wild:.05});if(own){play('block',.42+.4*o.ram,{pan:p.pan,rate:.82});dip(.22,.45);stun(.22+.5*o.ram)}} // таран с уроном
   }
+  // Дом рушится. Счёт ведёт картинка (demolish), звук идёт с ней в ногу: отвалившийся угол короче и тише
+  for(const o of demolish.list()){
+   if(heard.has(o))continue;heard.add(o);if(s.time-o.at>.5)continue
+   const whole=o.to===2,k=max(0,1-(o.b.w+2)/max(1,dist(me,o.b))),p=place({x:mix(me.x,o.b.x,k),z:mix(me.z,o.b.z,k)},whole?62:30)
+   play(whole?o.b.kind==='barn'?'shed':'cave':'crumble',min(.92,p.g*(whole?1:.62)),{...p,bus:world,wild:.07});if(whole){if(p.d<70)dip(.4,.7);if(p.d<14)stun(.35)}
+  }
   let rub=null;for(const o of crash.rubs()){const own=o.u===t||o.who===t,p=own?{g:1,d:0,lp:7000,pan:sin(bearing(t,o)-look)*.6}:place(o,10),g=p.g*(o.kind==='metal'?.24:.16)*min(1,o.v/7);if(!rub||g>rub[0])rub=[g,p,o]}
   if(rub)ring('rub','scrape',bed,rub[0],.82+.03*min(10,rub[2].v)-(rub[2].kind==='metal'?0:.18),rub[2].kind==='metal'?rub[1].lp:min(2400,rub[1].lp),rub[1].pan)
   // Снаряд прошёл рядом с головой

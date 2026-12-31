@@ -42,7 +42,10 @@ function cover(w, x, z, y, px=x, pz=z, py=y, shell=null) {
   for (let b of list) {
     if (!b.shape) {
       if (abs(b.x-x) <= b.w && abs(b.z-z) <= b.l && y < b.y+b.h) {
-        if (shell) shell.material=b.kind==='park' ? 'metal' : 'stone'
+        if (shell) {
+          shell.material=b.kind==='park' ? 'metal' : 'stone'
+          shell.block=b
+        }
         return true
       }
       continue
@@ -368,12 +371,52 @@ function traceShot(s,t,contacts,lock) {
   while (!q.kind) q.kind=advanceShell(s.world,q,rules.step*q.speed,contacts,true)
   return q
 }
+// A house survives several hits, then drops into a low heap. The heap still
+// stops a tank and hides its hull, but turrets can see and fire over it.
+function batter(s, b, force, by) {
+  if (!(b.hp>0)) return
+  b.hp-=force
+  b.struck=s.time
+  if (b.hp>0) return
+  b.hp=0
+  b.tall=b.h
+  b.h=b.kind==='barn' ? 1.5 : b.h>=8 ? 1.9 : 1.7
+  b.fallen=s.time
+  s.metrics.houses=(s.metrics.houses||0)+1
+  effect(s,'collapse',b,b.y+2,.6)
+  // Hugging the wall costs a little when it comes down. The shooter survives
+  // his own rubble, so the last duel always keeps a winner.
+  for (let u of s.tanks) {
+    if (u.hp<=0 || hypot(max(0,abs(u.x-b.x)-b.w),max(0,abs(u.z-b.z)-b.l))>4.6) continue
+    let loss=min(round(u.cap*.1),ceil(u.hp)-(u===by ? 1 : 0))
+    if (loss<=0) continue
+    s.metrics.buried=(s.metrics.buried||0)+1
+    u.hp-=loss
+    u.hurt=s.time
+    u.ai.plan=0
+    u.threat={a:bearing(u,b),at:s.time,amount:loss,face:1}
+    u.lastDamage={...u.threat,name:L.rubble}
+    tell(s,u,'−'+loss+'  '+L.rubble,'bad')
+    if (by && by!==u) {
+      ;(u.contributors??=new Set()).add(by.id)
+      by.dealt+=loss
+      tell(s,by,L.rubble+'  −'+loss+' · '+u.name,'good')
+    }
+    if (u.hp<=0) destroy(s,u,by===u ? null : by)
+    if (s.finished) return
+  }
+}
 function fly(s, dt) {
+  for (let q of s.shaken?.splice(0)||[]) if (!s.finished) batter(s,q[0],70,q[1])
+  if (s.finished) return
   for (let i=s.shells.length-1;i>=0;i--) {
     let q=s.shells[i], result=advanceShell(s.world,q,dt*(q.speed||rules.shotSpeed),s.tanks)
     if (!result) continue
     if (result==='tank') impact(s,q,q.target,q.hit)
-    else if (result==='cover') effect(s,'dust',q,q.y,.45)
+    else if (result==='cover') {
+      effect(s,'dust',q,q.y,.45)
+      if (q.block) batter(s,q.block,q.damage,q.t)
+    }
     s.shells.splice(i,1)
     if (s.finished) return
   }

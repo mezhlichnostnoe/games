@@ -401,6 +401,15 @@ function makeWorld(seed) {
     let p = cellPos(i);
     w.blocked[i] = +obstruct(w, p.x, p.z, 4.5)
   }
+  // Houses and barns give way to shells (batter in combat.js). The two homes
+  // with windmills on the roof are landmarks, they stay.
+  const mills = w.blocks.filter(b => b.kind==='home' && b.h<8 && abs(b.x+348)<140 && abs(b.z)<140).sort((a,b) => a.z-b.z)
+  w.millers = [mills[0], mills[mills.length-1]]
+  const luck = rng(seed*31+7)
+  for (let b of w.blocks) if ((b.kind==='home' || b.kind==='barn') && !w.millers.includes(b)) {
+    b.ruined = b.kind==='home' && luck()<.36
+    b.full = b.hp = (b.h>=8 ? 170 : 110) * (b.ruined ? .6 : 1)
+  }
   plants(w, seed)
   return w
 }

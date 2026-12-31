@@ -296,7 +296,6 @@ function landmark(w,b){
  if(b.kind==='windmill')return 'windmill'
  if(b.kind==='tower')return b.z<0?'tower':'watch'
  if(b.kind==='silo')return b.x>0?'elevator':'works'
- if(!w.millers){let l=w.blocks.filter(b=>b.kind==='home'&&b.h<8&&abs(b.x+348)<140&&abs(b.z)<140).sort((a,b)=>a.z-b.z);w.millers=[l[0],l[l.length-1]]}
  return w.millers.includes(b)?'millhouse':undefined
 }
 // Здания из Blender (art/building.py). Стены, крыша и отделка красятся отдельно для каждого экземпляра
@@ -305,6 +304,9 @@ function structures(w){
  let kind=(m,range=85,part='m',extra=paintable)=>set[m+part]??=new Flock(m,[[[part],artMat]],[[[part+'~'],artMat]],range,extra,1e4,[[[part+'~~'],artMat]])
  // Коробка для снарядов прежняя (world.js), верх выше неё только для вида
  let mark=m=>{let f=kind(m,130);f.tall=true;return f}
+ // Дом со всеми стадиями: целый, полуразрушенный, завал. Показана одна, остальные спрятаны (demolish в scene.js)
+ let stages=(b,yaw,q,models)=>{b.look={models,yaw,q,stage:null,hits:[],items:models.map((m,i)=>m&&put(kind(m),b,yaw,m==='fall'&&b.h>=8?1.12:1,q))};b.look.items.forEach((o,i)=>{if(o)o.hidden=i>0});w.homes.push(b)}
+ w.homes=[]
  let put=(f,b,yaw,sy,ex,dy=0,dz=0)=>{tmp.position.set(b.x,b.y+dy,b.z+dz);tmp.rotation.set(0,yaw,0);tmp.scale.set(1,sy,1);tmp.updateMatrix();return f.add(b.x,b.z,16,tmp.matrix.clone(),0xffffff,ex)}
  for(let b of w.blocks){
   let {x,z,w:wid,l,h,color}=b,sign=landmark(w,b),none=[[1,1,1,0],[1,1,1,0],[1,1,1,0]]
@@ -312,9 +314,9 @@ function structures(w){
   let near=[-348,0,348].reduce((p,q)=>abs(q-z)<abs(p-z)?q:p),yaw=near>z?0:PI
   if(b.kind==='home'){
    let pick=floor(R()*walls.length),q=[tone(walls[pick]),tone(roofs[color]),tone([trims[floor(R()*4)],PLANK])]
-   let ruined=R()<.42,model=h>=8?(ruined?'ruin8':'home8'):ruined?'ruin5':R()<.55?'home5a':'home5b'
-   if(sign)put(mark(sign),b,yaw,1,none);else put(kind(model),b,yaw,1,q)
-  }else if(b.kind==='barn')put(kind('barn'),b,yaw,1,[tone([[0x553a30,PLANK],[0x5c5346,PLANK],[0x4d4238,PLANK]][floor(R()*3)]),tone([[0x474d4d,SHEET+.3],[0x573b31,SHEET+.2],[0x545552,SHEET+.3]][floor(R()*3)]),tone([0x8b8374,PLANK])])
+   let tall=(b.tall||h)>=8,wreck=tall?'ruin8':'ruin5',model=b.ruined?wreck:tall?'home8':R()<.55?'home5a':'home5b'
+   if(sign)put(mark(sign),b,yaw,1,none);else stages(b,yaw,q,[model,b.ruined?null:wreck,'fall'])
+  }else if(b.kind==='barn')stages(b,yaw,[tone([[0x553a30,PLANK],[0x5c5346,PLANK],[0x4d4238,PLANK]][floor(R()*3)]),tone([[0x474d4d,SHEET+.3],[0x573b31,SHEET+.2],[0x545552,SHEET+.3]][floor(R()*3)]),tone([0x8b8374,PLANK])],['barn',null,'fallbarn'])
   else if(b.kind==='hangar'){put(kind('hangar'),b,yaw,1,none);let k=yaw?-1:1,px=x-k*(wid-1),pz=z+k*(l-1);tmp.position.set(px,b.y+16.2,pz);tmp.rotation.set(0,0,0);tmp.scale.set(1,1,1);tmp.updateMatrix();socks.push((yardSet.sock??=new Flock('yard',[[['sock'],artMat]],[[['sock~'],artMat]],110)).add(px,pz,4,tmp.matrix.clone(),0xffffff))}
   else if(sign==='windmill'){put(mark(sign),b,0,h/18,none);mills.push(put(kind('windmill',140,'sail'),b,0,1,none,16.3*h/18,7))}
   else if(sign)put(mark(sign),b,0,sign==='tower'?h/22:1,none)
@@ -327,6 +329,8 @@ function structures(w){
    for(let i=0;i<4;i++){let a=R()*TAU,px=x+cos(a)*(wid+1),pz=z+sin(a)*(l+1);bush(0x767a5e,px,ground(px,pz)-.1,pz,2.6,1.8,a)}
   }
  }
+ // Запас обломков: спрятаны, пока не рухнет дом (demolish.scatter)
+ w.bits=[];for(let i=0;i<126;i++){let k='bit'+i%3,f=set[k]??=new Flock('fall',[[[k],artMat]],[[[k+'~'],artMat]],30,[],240),o=f.add(0,0,2,new T.Matrix4(),0xffffff);o.hidden=true;w.bits.push(o)}
 }
 // ---------- Дворы и поле (art/yard.py). Танк всё это сминает, на бой оно не влияет ----------
 // Вид: [подробно до, рисуем до, размер, смятие]. Смятие 0 валит набок, больше нуля плющит на эту долю высоты
@@ -705,7 +709,7 @@ const crows=(()=>{
  }
  function threat(f,s){
   const p={x:f.cx,z:f.cz};for(const u of s.tanks)if(u.hp>0){const d=dist(u,p);if(d<30+min(14,abs(u.v))||d<130&&s.time-u.shot<.15)return u}
-  for(const e of s.fx)if(e.type==='blast'&&s.time-e.at<.2&&dist(e,p)<170)return e
+  for(const e of s.fx)if((e.type==='blast'||e.type==='collapse')&&s.time-e.at<.2&&dist(e,p)<170)return e
  }
  function fly(f,b,now,dt){
   let tx,ty,tz,hard=1.5
