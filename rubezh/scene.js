@@ -157,7 +157,7 @@ function disposeScene(){
  scene.traverse(o=>{if(o.isInstancedMesh)o.dispose()})
 }
 function initScene(s){
- disposeScene()
+ disposeScene();useTerrain(s.world)
  scene=new T.Scene()
  let kind=skyOf(s.seed),w=Gfx.setWeather(kind),air=(w.haze[0]+w.haze[1]+w.haze[2])/3;puffs.mesh.material.uniforms.uAir.value.set(...w.haze.map(v=>v/air*(w.night?.20:.40+.60*air/.243)));flares.reset(mode!=='play');Gfx.share.smoke.value=0;bolt.at=-9;bolt.next=visualTime+rnd(5,14)
  scene.fog=new T.FogExp2(0,w.thick+w.ember);scene.fog.color.copy(Gfx.sky.uHaze.value);scene.environment=airs[kind]??=Gfx.environment(renderer)
@@ -273,7 +273,7 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  to('y',lift,.17);let eyeY=max(rig.y,ground(eye.x,eye.z)+1.1)
  let near=0,since=0;if(!menu)for(let f of s.fx)if(f.type==='blast'){let g=s.time-f.at,d=dist(f,t),q=d<90?max(0,1-g*1.9)*(1-d/90)**1.6:0;if(q>near){near=q;since=g}}
  if(!menu)for(let [p,g] of props)if(g.userData.toss){let q=s.time-p.at-g.userData.toss.T,d=dist(p,t),e=q>0&&q<.5&&d<45?.62*max(0,1-q*2.6)*(1-d/45):0;if(e>near){near=e;since=q}} // сорванная башня рухнула рядом
- if(!menu)for(let [e,q] of [crash.jolt(s,t),demolish.jolt(s,t)])if(e>near){near=e;since=q} // упёрлись с ходу, рядом рухнул дом
+ if(!menu)for(let [e,q] of [crash.jolt(s,t),demolish.jolt(s,t),waterway.jolt(s,t)])if(e>near){near=e;since=q} // упёрлись с ходу, рядом рухнул дом
  let jolt=menu?0:max(0,1-(s.time-t.hurt)*4) // толчок при пробитии: в лёгком режиме красной виньетки нет
  // Начало боя: камера плавно спускается к машине сверху, и видно, куда попал. Ехать и целиться можно сразу
  let fall=menu||!s.human||s.time>2.7||t.hp<=0?0:1-s.time/2.7;fall*=fall*(3-2*fall)
@@ -295,7 +295,7 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
   let u=menu&&original.id===0?t:original
   let m=actors.get(original)
   let show=menu?u.id===0:u.hp>0&&(u===t?(!zoom&&back>1.5):contacts.includes(u))
-  if(!menu&&u.hp>0&&d2(u,t)<260)trails.move(u,!show&&u!==t)
+  if(!menu&&u.hp>0&&d2(u,t)<260)trails.move(u,!show&&u!==t,s.world)
   if(!show){if(m)m.g.visible=false;continue}
   if(!m||m.key!==vehicleKey(u)){
    // Новая модель берёт общие детали раньше, чем старая их отпустит
@@ -328,7 +328,7 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
   if(!props.has(p)){let u=p.kind==='scrap'&&s.tanks.find(u=>u.name===p.owner);if(u&&!scars.has(p))scars.set(p,Object.assign(scarsOf(u),{gun:u.m[0],plates:u.m[1]>0}));let g=siteModel(p);g.userData.born=s.time;scene.add(g);props.set(p,g)}
   let m=props.get(p);m.visible=true;m.userData.toss?.update(s.time-p.at);m.userData.detail?.(farness(d2(p,t),zoom,34,95))
  }
- airlift.update(s,t,menu,delta);serviceRing.update(s,t,yaw,menu,delta)
+ waterway.update(s,t,contacts);airlift.update(s,t,menu,delta);serviceRing.update(s,t,yaw,menu,delta)
  effects(s,t,contacts,menu);updateGrass(camera,t,contacts);trails.tick(visualTime,camera.position.x,camera.position.z,tmpVector.subVectors(sun.position,sun.target.position))
  let hurt=menu?0:clamp(1-(s.time-t.hurt)*1.6,0,.75)
  renderer.info.reset();let undo=cold&&warmUp()
@@ -462,6 +462,7 @@ function trackSpray(P,s,t,see){
    m.mud??=[0,0];m.mud[i]+=speed*dt;const gap=(quality?1.05:2.3)*(far>8100?1.7:1);let guard=4
    while(m.mud[i]>gap&&guard--){
     m.mud[i]-=gap;const n=++plumeN,r=wob(n*1.31),q=wob(n*2.17),h=wob(n*3.7),back=-Math.sign(run||1),along=scrape>.2?(r-.5)*5.4:back*(2.7+r*.5),p=point(point(u,u.yaw+PI/2,side*(1.85+scrape*.5)),u.yaw,along),out=u.yaw+PI/2*side,push=scrape*2.6+(q-.5)*1.3,f=max(min(1,abs(run)/13),scrape*.55),drag=run*.16
+    if(waterway.under(s.world,p.x,p.z))continue // на досках и в воде грязи нет
     const born=now-r*dt,base={x:p.x,z:p.z,y:ground(p.x,p.z),vx:sin(u.yaw)*drag+sin(out)*push,vz:-cos(u.yaw)*drag-cos(out)*push,born,f,r,q,h,own:u===t}
     plume.push({...base,life:(snow?1.55:wet>.3?.95:1.3)*(.8+.5*h),ash:dist(p,s.zone)>s.zone.r-3,road:roadDist(p.x,p.z)<5})
     if(quality&&far<8100)for(let c=0;c<(h>.5?2:1);c++){const v=(1.6+abs(run)*.30)*(c?.6:1);plume.push({...base,clod:1,vx:sin(u.yaw)*back*v*(.5+q)+sin(out)*(push+(r-.5)*2.4),vz:-cos(u.yaw)*back*v*(.5+q)-cos(out)*(push+(r-.5)*2.4),vy:(2.2+(c?q:h)*3.6)*(.45+.55*f),r:c?h:r,q:c?r:q,life:1.1})}
@@ -494,11 +495,12 @@ function effects(s,t,contacts,menu){
    if(age<.3)shatter(s,f.x,f.z,6.5,t)
    let e=boom(P,f,age,id,dist(f,t),f.toss??=s.world.sites.some(p=>p.toss&&p.at===f.at&&d2(p,f)<60));if(e>light){light=e;lp=[f.x,f.y+2.6+age*4,f.z,900]}
   }else if(f.type==='hit'||f.type==='spark'||f.type==='dust'||f.type==='upgrade'||f.type==='tree')strikes.take(s,f,t) // рисует strikes, дольше самого события
-  else if(f.type==='collapse')continue // рисует demolish
+  else if(f.type==='collapse'||f.type==='bridgeFall')continue // рисуют demolish и waterway
+  else if(f.type==='splash')waterway.take(s,f)
   else if(f.type==='ram'){let e=max(0,1-age/.13);if(e*e*(.4+f.power)*.55>light){light=e*e*(.4+f.power)*.55;lp=[f.x,f.y+1.6,f.z,420]}} // искры рисует crash
   else for(let i=0;i<6;i++){let r=wob(id+i),a=r*TAU;P.add(f.x+cos(a)*k*1.7,f.y+k*(1.5+r*2),f.z+sin(a)*k*1.7,.9+k*3.2,.40,.31,.20,(1-k)*.62,r*6+k)}
  }
- crash.draw(s,t,P);demolish.draw(s,t,P);airlift.draw(P,s);flares.draw(P);headlights(P,s,t,menu);lanterns(P,s,t)
+ crash.draw(s,t,P);demolish.draw(s,t,P);waterway.draw(P,s,t,contacts);airlift.draw(P,s);flares.draw(P);headlights(P,s,t,menu);lanterns(P,s,t)
  {let e=strikes.draw(s,t,P);if(e&&(!lp||e[0]*e[1][3]>light*lp[3])){light=e[0];lp=e[1]}}
  // Щепки, солома и пыль от того, что смяли гусеницы или снесло взрывом
  for(let o of s.world.crunch){
@@ -737,11 +739,12 @@ const strikes=(()=>{
   if(f.type==='tree'){if(dist(f,t)<170)list.push({kind:'tree',x:f.x,z:f.z,at:f.at,id:f.x*7.3+f.z*3.1,tree:s.world.trees.find(o=>o.at===f.at&&d2(o,f)<1)});return}
   if(dist(f,t)>360)return // чужой бой на другом краю карты не вытесняет ближние попадания
   // Точную поверхность (soil, stone, metal) и направление сообщает физика. Без них определяем по месту и по снарядам прошлого кадра
-  let kind=f.type==='dust'?f.material??surface(s,f):f.type;if(!kind)return // кончилась дальность: в воздухе рвать нечего
+  let kind=f.type==='dust'?f.material??surface(s,f):f.type;if(!kind||kind==='water')return // кончилась дальность: в воздухе рвать нечего
+  let deck=kind==='wood'&&waterway.hit(s,f);if(deck)kind='stone'
   // Снаряд остановился внутри брони или стены. Выносим вспышку навстречу выстрелу, иначе её закроет сам корпус
   let q=f.dx==null||f.dz==null?flying.find(q=>q.x===f.x&&q.z===f.z):f,dx=q?q.dx:0,dz=q?q.dz:0,out=kind==='soil'?.3:.9
   let x=f.x-dx*out,z=f.z-dz*out
-  list.push({kind,x,z,y:max(f.y,ground(x,z)+.12),dx,dz,at:f.at,id:f.x*7.3+f.z*3.1+f.at*11,tint:kind==='stone'&&demolish.tint(s,f),u:kind==='upgrade'?s.tanks.find(u=>u.hp>0&&d2(u,f)<4):null})
+  list.push({kind,x,z,y:max(f.y,ground(x,z)+.12),dx,dz,at:f.at,id:f.x*7.3+f.z*3.1+f.at*11,tint:deck||kind==='stone'&&demolish.tint(s,f),u:kind==='upgrade'?s.tanks.find(u=>u.hp>0&&d2(u,f)<4):null})
   if(list.length>12)list.shift()
   if(kind==='soil')burn(f.x,f.z,1.25+wob(f.x+f.z)*.55,f.at)
   shatter(s,x,z,kind==='soil'?3:2.4,t);if(kind==='stone')demolish.hit(s,f)

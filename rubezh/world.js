@@ -112,9 +112,127 @@ function makeLand() {
   }
   return heights
 }
-const heights = makeLand()
+// Terrain is immutable for each of the eight layouts. Deck damage belongs
+// to the battle, never to the shared height grid.
+const dryHeights=makeLand(),riverLayouts=new Map()
+let heights=dryHeights,activeTerrain=null
+function useTerrain(w){
+  activeTerrain=w
+  heights=w?.river?.grid||dryHeights
+}
+function riverDist(x,z,river=activeTerrain?.river){
+  if(!river)return Infinity
+  let best=Infinity
+  for(const seg of river.lines){
+    const dx=x-seg.x,dz=z-seg.z
+    const k=clamp((dx*seg.dx+dz*seg.dz)*seg.inv,0,1)
+    best=min(best,sq(dx-k*seg.dx)+sq(dz-k*seg.dz))
+  }
+  return Math.sqrt(best)
+}
+function riverLayout(id){
+  if(riverLayouts.has(id))return riverLayouts.get(id)
+  function turn(x,z){
+    if(id&4)x=-x
+    for(let k=0;k<(id&3);k++)[x,z]=[-z,x]
+    return {x,z}
+  }
+  // Straight reaches at the four road crossings. Both ramps end on grid lines.
+  const pts=[[-720,190],[-560,150],[-510,174],[-470,174],[-390,168],[-306,168],
+    [-230,207],[-192,192],[-150,192],[-42,174],[42,174],[110,150],[174,60],
+    [174,-42],[190,-90],[250,-168],[306,-174],[390,-174],[450,-150],
+    [492,-150],[560,-190],[720,-170]].map(p=>turn(...p))
+  const lines=pts.slice(1).map((b,i)=>{
+    const {x,z}=pts[i],dx=b.x-x,dz=b.z-z
+    return {x,z,dx,dz,inv:1/(dx*dx+dz*dz)}
+  })
+  const level=-3.5,half=12,grid=dryHeights.slice(),near=new Uint8Array(N*N)
+  const fords=[[-492,174],[-174,192],[468,-150]].map(([x,z])=>({...turn(x,z),yaw:id%2?PI/2:0,w:9,l:18}))
+  const roads=[[-348,168],[0,174],[174,0],[348,-174]].map(([x,z],k)=>{
+    const horizontal=(k===2)!==!!(id%2)
+    return {...turn(x,z),kind:'bridge',yaw:horizontal?PI/2:0,w:3.75,l:24,y:-1.25,
+      hp:350,full:350,fallen:null}
+  })
+  const r={id,pts,lines,level,half,fords,roads,grid,near}
+  for(let i=0;i<N*N;i++){
+    const {x,z}=cellPos(i),d=riverDist(x,z,r)
+    if(d>78)continue
+    if(d<=38)near[i]=d<=18?2:1
+    let bottom=2.6
+    // Broad shallow submerged foundations let a destroyed bridge remain
+    // passable. Changing the deck never requires rebuilding the ground mesh.
+    if(d<12){
+      for(const p of fords)if(d2(p,{x,z})<=sq(20)){
+        const across=abs(p.yaw?z-p.z:x-p.x)
+        bottom=min(bottom,mix(.82,2.6,clamp((across-9.5)/6,0,1)))
+      }
+      for(const p of roads)if(d2(p,{x,z})<=sq(18)){
+        const across=abs(p.yaw?z-p.z:x-p.x)
+        bottom=min(bottom,mix(1.05,2.6,clamp((across-6)/6,0,1)))
+      }
+    }
+    const k=clamp((d-24)/54,0,1)
+    grid[i]=d<12?level-bottom*min(1,(12-d)/6):
+      mix(level+2.25*min(1,(d-12)/12),grid[i],k*k*(3-2*k))
+  }
+  riverLayouts.set(id,r)
+  return r
+}
+function initRiver(w,seed,south){
+  const number=(seed>>>0)%16
+  w.river=!south&&seed!==3084&&number%2===1?riverLayout(number>>1):null
+  w.bridges=w.river?w.river.roads.map(b=>({...b})):[]
+  w.fords=w.river?w.river.fords:[]
+  w.crossings=[...w.bridges,...w.fords]
+  useTerrain(w)
+}
+function bridgeAt(w,x,z){
+  if(!w?.river||!w.river.near[indexAt(x,z)])return null
+  for(const b of w.bridges){
+    const dx=abs(x-b.x),dz=abs(z-b.z)
+    if((b.yaw?dz:dx)<=b.w&&(b.yaw?dx:dz)<=b.l)return b
+  }
+  return null
+}
+function depth(x,z,w=activeTerrain){
+  const r=w?.river
+  return r&&r.near[indexAt(x,z)]===2?max(0,r.level-landHeight(x,z,r.grid)):0
+}
+function ground(x,z){
+  const b=activeTerrain?.river&&bridgeAt(activeTerrain,x,z)
+  return b?.hp>0?b.y:landHeight(x,z)
+}
+function waterBlocked(w,x,z,r){
+  if(!w.river.near[indexAt(x,z)])return false
+  if(r>=5)return riverDist(x,z,w.river)<w.river.half+r
+  const b=bridgeAt(w,x,z)
+  if(b&&b.hp>0){
+    const side=abs(b.yaw?z-b.z:x-b.x),along=abs(b.yaw?x-b.x:z-b.z)
+    return along<14&&side>2.35
+  }
+  const d=depth(x,z,w)
+  if(d>1.1)return true
+  // Prevent climbing onto the deck from the side at midspan.
+  for(const p of w.bridges){
+    if(p.hp>0&&abs(p.yaw?z-p.z:x-p.x)<7&&abs(p.yaw?x-p.x:z-p.z)<14)return true
+  }
+  return false
+}
+function riverWreck(s,t){
+  const w=s.world
+  if(!w.river||riverDist(t.x,t.z)>25)return null
+  // Clear the narrow lane and lay the wreck on the closest bank.
+  for(let radius=4;radius<=80;radius+=2)for(let i=0;i<24;i++){
+    const p=point(t,i*TAU/24,radius)
+    if(riverDist(p.x,p.z)<20||obstruct(w,p.x,p.z,4)||roadDist(p.x,p.z)<8||
+      s.tanks.some(u=>u.hp>0&&d2(u,p)<49)||w.sites.some(u=>d2(u,p)<64))continue
+    return {...p,era:t.era,yaw:t.yaw,gun:t.gun,toss:t.toss}
+  }
+  return null
+}
 
-function ground(x, z) {
+
+function landHeight(x, z, grid=heights) {
   let u = clamp((x + EDGE) / GRID, 0, N - 1.0001),
     v = clamp((z + EDGE) / GRID, 0, N - 1.0001)
   let i = floor(u),
@@ -122,8 +240,8 @@ function ground(x, z) {
     n = j * N + i
   u -= i;
   v -= j
-  return u + v <= 1 ? heights[n] * (1 - u - v) + heights[n + 1] * u + heights[n + N] * v :
-    heights[n + N + 1] * (u + v - 1) + heights[n + 1] * (1 - v) + heights[n + N] * (1 - u)
+  return u + v <= 1 ? grid[n] * (1 - u - v) + grid[n + 1] * u + grid[n + N] * v :
+    grid[n + N + 1] * (u + v - 1) + grid[n + 1] * (1 - v) + grid[n + N] * (1 - u)
 }
 
 function nearBlocks(w, x, z, r, cb) {
@@ -141,6 +259,7 @@ function nearBlocks(w, x, z, r, cb) {
 
 function obstruct(w, x, z, r) {
   if (abs(x) > EDGE - r || abs(z) > EDGE - r) return true
+  if(w.river&&waterBlocked(w,x,z,r))return true
   return nearBlocks(w, x, z, r, b => b.roundHull ? sq(x - b.x) + sq(z - b.z) < sq(b.w + r) : abs(x - b.x) < b.w + r &&
     abs(z - b.z) < b.l + r)
 }
@@ -196,6 +315,8 @@ function canLeave(w, tank, extra) {
 }
 function settleWreck(s,t) {
   let w=s.world, nearby=s.tanks.filter(u=>u.hp>0 && d2(u,t)<17*17)
+  const ashore=riverWreck(s,t)
+  if(ashore)return ashore
   let trapped=nearby.find(u=>!canLeave(w,u,t) && canLeave(w,u,null))
   if (!trapped) return t
   // A short displacement under the explosion is preferable to trapping the survivor.
@@ -251,7 +372,7 @@ function wreckCover(w, t) {
     }
 }
 
-function makeWorld(seed) {
+function makeWorld(seed,south=false) {
   let R = rng(seed + 78),
     w = {
       blocks: [],
@@ -262,6 +383,8 @@ function makeWorld(seed) {
       }, () => []),
       blocked: new Uint8Array(N * N)
     }
+
+  initRiver(w,seed,south)
 
   function block(kind, x, z, wid, len, h, shape) {
     // Leave a visible approach to the southern workshop on the opening map.
@@ -279,6 +402,7 @@ function makeWorld(seed) {
       y: ground(x, z),
       color: floor(R() * 4)
     }
+    if(w.river&&riverDist(x,z)<16+hypot(b.w,b.l))return
     putBlock(w, b)
   }
 
@@ -348,6 +472,20 @@ function makeWorld(seed) {
     let p = point(origin, (i + .5) * TAU / 12, 222)
     site(i % 2 ? 'wreck' : 'depot', p.x, p.z, floor(R() * 6))
   }
+  if(w.river){
+    // Keep fixed service sites and spawns on dry terrain without touching the RNG.
+    for(const p of [...w.spawns,...w.sites]){
+      if(riverDist(p.x,p.z)>34)continue
+      search:for(let radius=6;radius<=108;radius+=6)for(let i=0;i<24;i++){
+        const q=point(p,i*TAU/24,radius)
+        if(riverDist(q.x,q.z)<35||obstruct(w,q.x,q.z,16)||
+           w.sites.some(v=>v!==p&&d2(v,q)<sq(31))||
+           w.spawns.some(v=>v!==p&&d2(v,q)<sq(36)))continue
+        Object.assign(p,q)
+        break search
+      }
+    }
+  }
   for (let i = 0; i < 180; i++) {
     let x = R() * 1320 - 660,
       z = R() * 1320 - 660
@@ -397,8 +535,10 @@ function makeWorld(seed) {
     block('park', p.park.x, p.park.z, 4, wreck ? 6 : 9, wreck ? wreckDims[0][6] : 3.15,
       wreck ? wreckShape(p) : null)
   }
+  if(w.river)w.wading=new Uint8Array(N*N)
   for (let i = 0; i < N * N; i++) {
     let p = cellPos(i);
+    if(w.river&&depth(p.x,p.z)>.15&&!bridgeAt(w,p.x,p.z))w.wading[i]=1
     w.blocked[i] = +obstruct(w, p.x, p.z, 4.5)
   }
   // Houses and barns give way to shells (batter in combat.js). The two homes
@@ -422,6 +562,7 @@ function plants(w, seed) {
     }, () => [])
 
   function tree(x, z, scale = 1) {
+    if(w.river&&w.river.near[indexAt(x,z)]&&riverDist(x,z)<16)return
     if (roadDist(x, z) < 10 || obstruct(w, x, z, 3) || w.sites.some(p => d2(p, {
         x,
         z
@@ -582,7 +723,7 @@ function route(w, t, p) {
       if (w.blocked[u] || closed[u] === serial) continue
       let diagonal = abs(j) !== 1 && abs(j) !== N
       if (diagonal && (w.blocked[i + Math.sign(j) * N] || w.blocked[i + j - Math.sign(j) * N])) continue
-      let c = cost[i] + (diagonal ? 1.414 : 1)
+      let c = cost[i] + (diagonal ? 1.414 : 1) * (w.wading?.[u]?1.85:1)
       if (mark[u] !== serial || cost[u] > c) {
         parent[u] = i;
         cost[u] = c;

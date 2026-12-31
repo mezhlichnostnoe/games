@@ -171,7 +171,7 @@ function skillMode(s, level) {
 }
 
 function battle(seed = 1, human = true, southStart = false, level = 1) {
-  let world = makeWorld(seed),
+  let world = makeWorld(seed,southStart),
     R = rng(seed + 512)
   // Each match rotates the starting lineup. The first outing can use the south road.
   if (!southStart) world.spawns.push(...world.spawns.splice(0, seed % rules.players))
@@ -221,6 +221,10 @@ function battle(seed = 1, human = true, southStart = false, level = 1) {
   if (obstruct(world, final.x, final.z, 17)) final = {
     x: dest.x,
     z: dest.z
+  }
+  if(world.river&&riverDist(final.x,final.z)<95){
+    // Keep the last circle and the sweep of its centre on the same bank.
+    final={x:dest.x,z:dest.z}
   }
   s.final = final
   for (let i = 1; i < rules.phases.length; i++) {
@@ -731,6 +735,12 @@ function drive(s, t, throttle, turn, dt) {
     ahead = ground(t.x + dx * 4, t.z + dz * 4) - ground(t.x, t.z)
   let goal = throttle * t.top * (road ? 1.12 : 1) * factor * clamp(1 - ahead * .1 * Math.sign(throttle), .74, 1.12)
   if(t.charge>0)goal=clamp(goal,-.4*t.top,.4*t.top)
+  if(s.world.river){
+    const d=depth(t.x,t.z)
+    if(d>0&&!(bridgeAt(s.world,t.x,t.z)?.hp>0)){
+      goal*=clamp(1-.61*d,.33,1)
+    }
+  }
   let rate = (abs(goal) < abs(t.v) || goal * t.v < 0 ? 17 : 8.8) * (1 + t.m[2] * .12)
   t.v += clamp(goal - t.v, -dt * rate, dt * rate)
   let x = t.x + dx * t.v * dt,
@@ -856,6 +866,7 @@ function drillDone(s){
 }
 
 function step(s, input = {}) {
+  if(activeTerrain!==s.world)useTerrain(s.world)
   if (s.finished) return
   let dt = rules.step
   if(s.ramPairs?.size)for(const [key,[t,u]] of s.ramPairs){

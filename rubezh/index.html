@@ -72,7 +72,7 @@ nav button{margin:0;min-width:11.5rem}
 
 /* Главная доска */
 .crowd{display:flex;align-items:center;gap:.6rem;font:500 1.12rem/1 var(--head);letter-spacing:.14em;text-transform:uppercase;color:#d9cfb5;margin:-.1rem 0 .55rem -.35rem}
-.crowd>span:first-of-type{margin-right:auto}
+.crowd>span{white-space:nowrap}.crowd>span:first-of-type{margin-right:auto}.crowd em{margin-left:.7em;font-style:normal;letter-spacing:.06em;color:var(--gold)}
 .board .big{display:block;width:100%;height:5.1rem;margin:0 0 .55rem;font-size:2.05rem;letter-spacing:.14em;border-width:0 1.75rem;border-image-width:0 1.75rem}
 .levels{display:flex;gap:.35rem;margin:0 0 .55rem}
 .levels button{flex:1 1 0;min-width:0;height:auto;margin:0;padding:0;border:.75rem solid transparent;background:#20231f;font:500 1rem/1 var(--head);letter-spacing:.03em;color:var(--dim);text-shadow:0 -1px 0 #000c}
@@ -271,32 +271,33 @@ const booting=(from,to)=>{let bar=document.querySelector('.boot .experience i');
 window.addEventListener('error',()=>{let text=document.querySelector('#loading');if(!text||typeof renderer!=='undefined'&&renderer)return;text.dataset.fail=1;text.textContent=typeof L==='undefined'?'WebGL':L.noGL;document.querySelector('.boot').classList.add('dead')})
 booting(0,6)
 </script>
-<script src="skin.js?v=a24a23ec3b"></script>
-<script src="look.js?v=a24a23ec3b"></script>
-<script src="locale.js?v=a24a23ec3b"></script>
+<script src="skin.js?v=99950f16c4"></script>
+<script src="look.js?v=99950f16c4"></script>
+<script src="locale.js?v=99950f16c4"></script>
 <script>booting(6,14)</script>
-<script src="three.min.js?v=a24a23ec3b"></script>
+<script src="three.min.js?v=99950f16c4"></script>
 <script>booting(14,88)</script>
-<script src="world.js?v=a24a23ec3b"></script>
-<script src="sim.js?v=a24a23ec3b"></script>
-<script src="combat.js?v=a24a23ec3b"></script>
-<script src="bots.js?v=a24a23ec3b"></script>
-<script src="gfx.js?v=a24a23ec3b"></script>
-<script src="art.js?v=a24a23ec3b"></script>
+<script src="world.js?v=99950f16c4"></script>
+<script src="sim.js?v=99950f16c4"></script>
+<script src="combat.js?v=99950f16c4"></script>
+<script src="bots.js?v=99950f16c4"></script>
+<script src="gfx.js?v=99950f16c4"></script>
+<script src="art.js?v=99950f16c4"></script>
 <script>booting(88,100)</script>
-<script src="landscape.js?v=a24a23ec3b"></script>
-<script src="models.js?v=a24a23ec3b"></script>
-<script src="scene.js?v=a24a23ec3b"></script>
-<script src="drop.js?v=a24a23ec3b"></script>
-<script src="hud.js?v=a24a23ec3b"></script>
-<script src="platform.js?v=a24a23ec3b"></script>
-<script src="audio.js?v=a24a23ec3b"></script>
-<script src="planner.js?v=a24a23ec3b"></script>
-<script src="review.js?v=a24a23ec3b"></script>
-<script src="touch.js?v=a24a23ec3b"></script>
-<script src="crew.js?v=a24a23ec3b"></script>
-<script src="menu.js?v=a24a23ec3b"></script>
-<script src="coach.js?v=a24a23ec3b"></script>
-<script src="game.js?v=a24a23ec3b"></script>
-<script src="bank.js?v=a24a23ec3b"></script>
+<script src="landscape.js?v=99950f16c4"></script>
+<script src="river.js?v=99950f16c4"></script>
+<script src="models.js?v=99950f16c4"></script>
+<script src="scene.js?v=99950f16c4"></script>
+<script src="drop.js?v=99950f16c4"></script>
+<script src="hud.js?v=99950f16c4"></script>
+<script src="platform.js?v=99950f16c4"></script>
+<script src="audio.js?v=99950f16c4"></script>
+<script src="planner.js?v=99950f16c4"></script>
+<script src="review.js?v=99950f16c4"></script>
+<script src="touch.js?v=99950f16c4"></script>
+<script src="crew.js?v=99950f16c4"></script>
+<script src="menu.js?v=99950f16c4"></script>
+<script src="coach.js?v=99950f16c4"></script>
+<script src="game.js?v=99950f16c4"></script>
+<script src="bank.js?v=99950f16c4"></script>
 </body></html>

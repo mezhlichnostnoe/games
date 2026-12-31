@@ -53,12 +53,13 @@ function siteIcon(p,x,y,z,ready=true){
 }
 
 // ---------- Карта: штабной лист, отмывка рельефа, горизонтали, карандаш ----------
-let sheet=null
+let sheet=null,sheetOf=null // рельеф рисуем заново, только когда сменилась местность: у карт с рекой он другой
 function mapBase(w){
  const n=480,at=i=>-720+i*3
- if(!sheet){
+ if(sheetOf!==heights){
+  sheetOf=heights
   sheet=document.createElement('canvas');sheet.width=sheet.height=n;let c=sheet.getContext('2d'),im=c.createImageData(n,n),m=n+1,h=new Float32Array(m*m)
-  for(let j=0;j<m;j++)for(let i=0;i<m;i++)h[j*m+i]=ground(min(719,at(i)),min(719,at(j)))
+  for(let j=0;j<m;j++)for(let i=0;i<m;i++)h[j*m+i]=landHeight(min(719,at(i)),min(719,at(j)))
   for(let j=0,o=0;j<n;j++)for(let i=0;i<n;i++,o+=4){
    let a=h[j*m+i],b=h[j*m+i+1],d=h[(j+1)*m+i],s=clamp(1+(a-b)*.16+(a-d)*.16,.66,1.16),f=fieldColor(at(i),at(j)),l=((f>>16&255)+(f>>8&255)+(f&255))/765,k=floor(a/4),line=k!==floor(b/4)||k!==floor(d/4)?(k%4?.80:.62):1
    s*=line*(.90+l*.34);im.data[o]=196*s;im.data[o+1]=181*s*(line<1?.95:1);im.data[o+2]=145*s*(line<1?.86:1);im.data[o+3]=255
@@ -66,11 +67,39 @@ function mapBase(w){
   c.putImageData(im,0,0)
  }
  let cv=document.createElement('canvas');cv.width=cv.height=720;let c=cv.getContext('2d'),X=x=>(x+720)/2;c.imageSmoothingQuality='high';c.drawImage(sheet,0,0,720,720)
+ if(w.river)inkRiver(c,w,X)
  c.fillStyle='rgba(66,74,44,.42)';for(let t of w.trees)c.fillRect(X(t.x)-1.6,X(t.z)-1.6,3.2,3.2)
  for(let [a,b] of [[5.2,'#6d5636'],[2.8,'#d8c79c']])for(let k of [186,360,534]){c.fillStyle=b;c.fillRect(k-a/2,0,a,720);c.fillRect(0,k-a/2,720,a)}
  for(let b of w.blocks){let r=b.kind==='rocks',x=X(b.x-b.w),y=X(b.z-b.l);c.fillStyle=r?'rgba(74,64,50,.62)':'#33291e';c.fillRect(x,y,b.w,b.l);if(!r){c.fillStyle='rgba(216,199,156,.30)';c.fillRect(x+.7,y+.7,b.w-1.4,b.l/2-.7)}}
  if(Look.ok('paper')){c.globalCompositeOperation='multiply';c.drawImage(Look.pic.paper,0,0,720,720);c.globalCompositeOperation='source-over'}
  return cv
+}
+// Река тушью: берег, вода, стрелки течения и название вдоль русла. Броды пунктиром. Мосты рисует crossMarks, потому что их ломают
+function inkRiver(c,w,X){
+ const p=w.river.pts.map(q=>[X(q.x),X(q.z)]),n=p.length;c.save();c.lineJoin='round'
+ const trace=()=>{c.beginPath();c.moveTo(...p[0]);for(let i=1;i<n-1;i++){const [x,y]=p[i],a=p[i-1],b=p[i+1],e=.22;c.lineTo(mix(x,a[0],e),mix(y,a[1],e));c.quadraticCurveTo(x,y,mix(x,b[0],e),mix(y,b[1],e))}c.lineTo(...p[n-1]);c.stroke()}
+ for(const [a,b] of [[22,'rgba(84,92,70,.20)'],[14.5,'#33464c'],[12,'#6f888f'],[7,'rgba(190,206,204,.22)'],[2.2,'rgba(206,218,214,.20)']]){c.lineWidth=a;c.strokeStyle=b;trace()}
+ let name=0,long=0;for(let i=1;i<n;i++){const l=hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]);if(l>long&&!w.crossings.some(q=>{const t=clamp(((X(q.x)-p[i-1][0])*(p[i][0]-p[i-1][0])+(X(q.z)-p[i-1][1])*(p[i][1]-p[i-1][1]))/(l*l),0,1);return hypot(X(q.x)-mix(p[i-1][0],p[i][0],t),X(q.z)-mix(p[i-1][1],p[i][1],t))<26&&t>.1&&t<.9})){long=l;name=i}}
+ for(let i=1;i<n;i++){ // стрелка течения, на самом свободном отрезке название
+  const [x0,y0]=p[i-1],[x1,y1]=p[i],a=atan2(y1-y0,x1-x0),l=hypot(x1-x0,y1-y0);c.save();c.translate((x0+x1)/2,(y0+y1)/2)
+  if(i===name){c.rotate(abs(a)>PI/2?a+PI:a);c.font='italic 600 13px '+Look.FONT.head;c.textAlign='center';c.lineWidth=3;c.strokeStyle='rgba(205,188,146,.75)';c.strokeText(L.river,0,-10.5);c.fillStyle='#22363d';c.fillText(L.river,0,-10.5)}
+  else if(l>50){c.rotate(a);c.strokeStyle=c.fillStyle='rgba(28,44,50,.75)';c.lineWidth=1.1;c.beginPath();c.moveTo(-8,0);c.lineTo(5,0);c.stroke();c.beginPath();c.moveTo(9,0);c.lineTo(3,-2.6);c.lineTo(3,2.6);c.fill()}
+  c.restore()
+ }
+ c.restore()
+}
+// Мост: настил и две чёрные балки с раструбами. Рухнул: от него остались два берега и красный крест. Брод: пунктир поперёк воды. k: точек на метр
+function crossMark(c,kind,x,y,turn,k,broken){
+ c.save();c.translate(x,y);if(turn)c.rotate(PI/2);const l=max(8,24*k),w=max(2.6,4.6*k);c.lineCap='round'
+ if(kind==='ford'){c.setLineDash([max(2.5,4.4*k),max(2.2,3.6*k)]);for(const [a,b] of [[max(2.6,3.4*k),'rgba(214,198,158,.85)'],[max(1.2,1.5*k),'#4b3417']]){c.lineWidth=a;c.strokeStyle=b;c.beginPath();for(const s of [-1,1]){c.moveTo(s*w,-l*.98);c.lineTo(s*w,l*.98)}c.stroke()}c.restore();return}
+ const deck=(a,b)=>{c.fillStyle='#d8c79c';c.fillRect(-w,a,w*2,b-a)},rail=(a,b,f0,f1)=>{c.beginPath();for(const s of [-1,1]){c.moveTo(s*(w+(f0?w*.8:0)),a-(f0?w*.7:0));c.lineTo(s*w,a);c.lineTo(s*w,b);c.lineTo(s*(w+(f1?w*.8:0)),b+(f1?w*.7:0))}c.stroke()}
+ c.strokeStyle='#1c120a';c.lineWidth=max(1.3,1.7*k)
+ if(!broken){deck(-l,l);rail(-l,l,1,1)}else{deck(-l,-l*.55);deck(l*.55,l);rail(-l,-l*.55,1,0);rail(l*.55,l,0,1);c.strokeStyle='#a5301a';c.lineWidth=max(1.8,2.6*k);c.beginPath();const q=max(4,l*.34);c.moveTo(-q,-q);c.lineTo(q,q);c.moveTo(q,-q);c.lineTo(-q,q);c.stroke()}
+ c.restore()
+}
+function crossMarks(c,w,X,Y,k,names){
+ for(const f of w.fords){crossMark(c,'ford',X(f.x),Y(f.z),f.yaw,k);if(names){c.save();c.font='italic 600 '+names+'px '+Look.FONT.head;c.textAlign='left';c.lineWidth=3;c.lineJoin='round';c.strokeStyle='rgba(205,188,146,.80)';const a=X(f.x)+(f.yaw?-names*1.1:11*k+4),b=Y(f.z)+(f.yaw?-9*k-5:names*.35);c.strokeText(L.ford,a,b);c.fillStyle='#24180c';c.fillText(L.ford,a,b);c.restore()}}
+ for(const b of w.bridges)crossMark(c,'bridge',X(b.x),Y(b.z),b.yaw,k,!(b.hp>0))
 }
 const hatch=(()=>{let p=null;return ()=>p??=(()=>{let c=document.createElement('canvas');c.width=c.height=12;let g=c.getContext('2d');g.fillStyle='rgba(28,36,48,.52)';g.fillRect(0,0,12,12);g.strokeStyle='rgba(146,170,188,.50)';g.lineWidth=1.5;for(let i=-1;i<2;i++){g.beginPath();g.moveTo(i*12,12);g.lineTo(i*12+12,0);g.stroke()}return ctx.createPattern(c,'repeat')})()})()
 function inked(str,x,y,size){ctx.font=font(size,true,true);ctx.textAlign='center';ctx.lineWidth=4;ctx.lineJoin='round';ctx.strokeStyle='rgba(205,188,146,.80)';ctx.strokeText(str.toUpperCase(),x,y);ctx.fillStyle='#24180c';ctx.fillText(str.toUpperCase(),x,y)} // подпись чернилами по бумаге
@@ -97,7 +126,7 @@ function mapView(s,t,yaw,contacts,big){
  if(big)loot.classList.remove('tiles')
  if(big&&s.offer){let width=floor(ox-W*.012-7-rim);if(loot.style.maxWidth!==width+'px')loot.style.maxWidth=width+'px'}
  if(big)mapBounds={ox,oy,size}
- let span=big?1440:clamp(s.zone.r*1.6,345,1050),k=size/span,center=big?origin:{x:clamp(t.x,-720+span/2,720-span/2),z:clamp(t.z,-720+span/2,720-span/2)},X=x=>ox+size/2+(x-center.x)*k,Y=z=>oy+size/2+(z-center.z)*k,U=big?1:scale
+ let span=big?1440:clamp(s.zone.r*1.6,345,1050),k=size/span,center=big?origin:{x:clamp(t.x,-720+span/2,720-span/2),z:clamp(t.z,-720+span/2,720-span/2)},X=x=>ox+size/2+(x-center.x)*k,Y=z=>oy+size/2+(z-center.z)*k,U=big?1:scale,tiny=big?clamp(size/560,.60,1):1 // на телефоне значки мельче, иначе за ними не видно карты
  if(big)rect(0,0,W,H,'rgba(8,9,8,.74)')
  ctx.save();ctx.beginPath();ctx.rect(ox,oy,size,size);ctx.clip();cacheMap??=mapBase(s.world);ctx.imageSmoothingQuality='high';ctx.drawImage(cacheMap,X(-720),Y(-720),1440*k,1440*k)
  for(let i=-720;i<720;i+=180){rect(X(i),oy,1,size,'rgba(52,40,24,.30)');rect(ox,Y(i),size,1,'rgba(52,40,24,.30)')}
@@ -105,16 +134,17 @@ function mapView(s,t,yaw,contacts,big){
  ctx.setLineDash([6,5]);circle(X(z.next.x),Y(z.next.z),z.next.r*k,'#24506b',2*U);ctx.setLineDash([])
  rect(ox,oy,size,size,big?'rgba(16,14,9,.13)':'rgba(14,14,10,.30)')
  for(let b of s.world.blocks)if(b.fallen!=null){let x=X(b.x-b.w),y=Y(b.z-b.l),a=b.w*2*k,c=b.l*2*k;rect(x,y,a,c,'rgba(186,170,132,.80)');if(a>5){ctx.strokeStyle='rgba(43,29,17,.75)';ctx.lineWidth=max(.8,a*.05);ctx.setLineDash([a*.16,a*.12]);ctx.strokeRect(x,y,a,c);ctx.setLineDash([])}} // дом рухнул: на карте остаётся пунктир
- for(let b of s.world.blocks){let m=landmark(s.world,b);if(m)landmarkIcon(m,X(b.x)-(m==='windmill'?(big?13:8*U):0),Y(b.z),big?(m==='millhouse'?.72:.96):(m==='millhouse'?.46:.60)*scale)}
+ if(s.world.river)crossMarks(ctx,s.world,X,Y,max(k*1.15,big?.34:.30*scale),big&&size>=420?13:0)
+ for(let b of s.world.blocks){let m=landmark(s.world,b);if(m)landmarkIcon(m,X(b.x)-(m==='windmill'?(big?13:8*U):0),Y(b.z),big?(m==='millhouse'?.72:.96)*max(.72,tiny):(m==='millhouse'?.46:.60)*scale)}
  for(let p of s.world.sites){
   if(p.ready>s.time&&p.kind!=='shop'||p.kind==='scrap'&&dist(t,p)>t.spot)continue
   if(p.ready<=s.time&&(big||dist(t,p)<65))circle(X(p.x),Y(p.z),p.r*k,siteColor(p),1.2)
-  siteIcon(p,X(p.x),Y(p.z),(big?.92:p.kind==='shop'||p.kind==='drop'?.72:.52)*(big?1:scale),p.ready<=s.time)
+  siteIcon(p,X(p.x),Y(p.z),(big?.92*tiny:p.kind==='shop'||p.kind==='drop'?.72:.52)*(big?1:scale),p.ready<=s.time)
   if(big&&size>=525&&p.name)inked(p.name,X(p.x),Y(p.z)-19,16);if(big&&size<525&&p.name)textAt(String(1+villages.findIndex(v=>v.name===p.name)),X(p.x)+11,Y(p.z)-6,12,white)
  }
  for(let d of liveDrops(s)){ // ящик ещё спускается или ждёт: пульсирует, а за краем планшета прижат к рамке
   let m=big?0:14*U,x=clamp(X(d.x),ox+m,ox+size-m),y=clamp(Y(d.z),oy+m,oy+size-m),k=s.time*.8%1;circle(x,y,(9+13*k)*U,'rgba(205,58,20,'+(1-k).toFixed(2)+')',2.4*U)
-  if(!d.site||x!==X(d.x)||y!==Y(d.z))siteIcon({kind:'drop'},x,y,(big?.92:.66)*(big?1:scale))
+  if(!d.site||x!==X(d.x)||y!==Y(d.z))siteIcon({kind:'drop'},x,y,(big?.92*max(.75,tiny):.66)*(big?1:scale))
  }
  if(!waypoint&&autoPath&&s.human&&t.id===0&&!s.offer&&t.hp>0){let points=[t,...autoPath.line].map(q=>[X(q.x),Y(q.z)]);ctx.setLineDash([5,4]);path(points,'#8e2c1c',2.2*U);ctx.setLineDash([]);pencil(X(autoPath.p.x),Y(autoPath.p.z),12*U,'#8e2c1c',1.7)}
  if(waypoint){let points=[t,...routeLine,waypoint].map(q=>[X(q.x),Y(q.z)]);path(points,'#8e2c1c',2.6*U);pencil(X(waypoint.x),Y(waypoint.z),11*U,'#8e2c1c',2.2)}
@@ -134,18 +164,19 @@ function mapView(s,t,yaw,contacts,big){
 
 // Поля вокруг большой карты: слева своя машина и круг, справа условные знаки
 function mapNotes(s,t){
- const b=mapBounds,rim=17,z=s.zone,bad=t.hp<t.cap*.35,out=dist(t,z)>z.r,room=b.ox-rim,y=b.oy-rim,signs4=[['wreck',L.partsLoot],['depot',L.depot],['repair',L.repairPost],['shop',L.workshop],['drop',L.airdrop]]
+ const b=mapBounds,rim=17,z=s.zone,bad=t.hp<t.cap*.35,out=dist(t,z)>z.r,room=b.ox-rim,y=b.oy-rim,wet=s.world.river?52:0,signs4=[['wreck',L.partsLoot],['depot',L.depot],['repair',L.repairPost],['shop',L.workshop],['drop',L.airdrop],...wet?[['bridge',L.bridgeKey],['ford',L.fordKey]]:[]]
+ const sign=(kind,x,y,k)=>kind==='bridge'||kind==='ford'?crossMark(ctx,kind,x,y,1,.42*k,false):siteIcon({kind},x,y,k)
  if(!touchMode&&room>=214){
   const w=min(262,room-26),x=room-w-12,X=W-room+12
   Look.plate(x,y,w,146);textAt(frames[t.era].name,x+20,y+35,21,white,'left',true,true);textAt(ceil(t.hp)+' / '+t.cap,x+w-20,y+34,15,bad?red:white,'right');Look.bar(x+20,y+45,w-40,14,t.hp/t.cap,bad?'#c4482f':t.hp/t.cap<.62?'#c08a3a':'#8d9d62',12);textAt(upgradeLabel(t),x+20,y+81,13,gold)
   Look.lamp(x+31,y+112,26,z.closing?'#ff5a34':'#ffa63d',z.closing||z.until<12?.55+.45*sin(s.time*6):.12);textAt((z.closing?L.closing:L.nextClose)+'  '+stamp(ceil(z.until)),x+50,y+118,15,z.closing?red:white);if(out)tag(L.outsideCaps,x+w/2,y+176,red,15)
-  Look.plate(X,y,w,262);textAt(L.route,X+20,y+34,17,gold,'left',true,true)
-  signs4.forEach(([kind,name],i)=>{siteIcon({kind},X+33,y+60+i*26,1);textAt(name,X+54,y+65+i*26,14)})
-  ctx.setLineDash([6,5]);path([[X+21,y+190],[X+45,y+190]],'#6f9fbd',2.6);ctx.setLineDash([]);textAt(L.nextCircle,X+54,y+195,14);textAt(L.removePin,X+20,y+224,13,dim);textAt(L.returnMap,X+20,y+244,13,dim);return
+  Look.plate(X,y,w,262+wet);textAt(L.route,X+20,y+34,17,gold,'left',true,true)
+  signs4.forEach(([kind,name],i)=>{sign(kind,X+33,y+60+i*26,1);textAt(name,X+54,y+65+i*26,14)})
+  ctx.setLineDash([6,5]);path([[X+21,y+wet+190],[X+45,y+wet+190]],'#6f9fbd',2.6);ctx.setLineDash([]);textAt(L.nextCircle,X+54,y+wet+195,14);textAt(L.removePin,X+20,y+wet+224,13,dim);textAt(L.returnMap,X+20,y+wet+244,13,dim);return
  }
  const left=max(66,b.ox/2),top=touchMode?31:46,x=b.ox+b.size+rim+12
  tag(ceil(t.hp)+' / '+t.cap,left,top,bad?red:mint,14);tag((z.closing?L.shrinking:L.circle)+stamp(ceil(z.until)),left,top+29,z.closing?red:white,13);if(out)tag(L.outsideCaps,left,top+58,red,13)
- if(!mapHover){ctx.font=font(12);let all=signs4.map(([k,n])=>[k,n,ctx.measureText(n).width+38]),wide=()=>all.reduce((a,v)=>a+v[2],0);if(wide()/2>W/2-88)all.pop();let q=W/2-wide()/2;for(let [kind,n,w] of all){siteIcon({kind},q+9,H-13,.78);textAt(n,q+22,H-9,12);q+=w}}
+ if(!mapHover){ctx.font=font(12);let all=signs4.map(([k,n])=>[k,n,ctx.measureText(n).width+38]),wide=()=>all.reduce((a,v)=>a+v[2],0);while(wide()/2>W/2-88)all.pop();let q=W/2-wide()/2;for(let [kind,n,w] of all){sign(kind,q+9,H-13,.78);textAt(n,q+22,H-9,12);q+=w}}
  if(b.size<525&&W-x>110)villages.forEach((v,i)=>textAt((i+1)+'  '+v.name,x,b.oy+70+23*i,12,ice))
 }
 
@@ -370,7 +401,7 @@ function drawHUD(s,t,yaw,view,zoom,map,spectate){
  else if(s.time<8)tag(L.ceasefire+ceil(8-s.time),X,bot-12,gold,14)
  else if(t.cd){Look.bar(X-92,bot-18,184,14,1-t.cd/(t.reload*(t.breech>0?1.65:1)*(1+.45*(t.lastPower||0))),'#c08a3a');textAt(L.reload.trim()+'  '+t.cd.toFixed(1),X,bot-25,13,gold,'center')}
  else tag(frames[t.era].gun+say(' мм   ',' mm   ')+aimZones[t.aimHeight],X,bot-12,mint,14)
- if(!spectate)honorPlate(s,2*X-19,312,270,58)
+ if(!spectate){honorPlate(s,2*X-19,312,270,58);placeTitle(s,X,max(236,Y*.31),1)}
  ctx.restore();unit=1;mapView(s,t,yaw,view.contacts,map)
 }
 
@@ -402,6 +433,21 @@ function honorPlate(s,right,y,w,h){
  textAt(e.xp?L.orderDone.toUpperCase()+'  +'+e.xp:say('ЖЕТОН','TOKEN'),x+h*1.18,Y-h*.13,h*.21,dim);textAt(L[e.id],x+h*1.18,Y+h*.26,size,gold)
 }
 
+// Начало боя: где дерёмся и какая погода. На карте с рекой ещё и главное про мосты и броды. В самом первом бою ведёт наставник, там надписи нет
+const placeIn=1.1,placeHold=5.4
+function placeTitle(s,x,y,k,show=s.human&&!s.demo&&!s.drill&&!s.recorded&&!s.coach&&profile.matches>0){
+ const a=s.time-placeIn;if(!show||a<0||a>placeHold)return
+ const river=!!s.world.river,o=min(smooth(a,0,.8),1-smooth(a,placeHold-1.1,placeHold)),sky=L['sky_'+Gfx.sky.now.name]||'',w=430*k,h=(river?150:122)*k
+ ctx.save();ctx.globalAlpha=o
+ ctx.drawImage(Look.sprite('hush',256,96,(g,W,H)=>{g.scale(1,96/256);const q=g.createRadialGradient(128,128,8,128,128,128);q.addColorStop(0,'rgba(9,10,9,.66)');q.addColorStop(.55,'rgba(9,10,9,.36)');q.addColorStop(1,'rgba(9,10,9,0)');g.fillStyle=q;g.fillRect(0,0,256,256)}),x-w*.72,y-h*.62,w*1.44,h*1.35)
+ textAt((river?L.crossing:L.valley).toUpperCase(),x,y,46*k,white,'center',true,true)
+ const l=(60+70*smooth(a,.1,1))*k;rect(x-l,y+11*k,l*2,max(1,1.6*k),gold) // черта вырастает из середины
+ // на телефоне вторая строка легла бы на прицел: погоду и так видно, остаётся подсказка
+ if(k<1)textAt(river?L.crossingHint:sky,x,y+33*k,17*k,river?dim:gold,'center')
+ else{textAt(sky,x,y+33*k,17*k,gold,'center');if(river)textAt(L.crossingHint,x,y+56*k,13.5*k,dim,'center')}
+ ctx.restore()
+}
+
 // Каждый новый приём рисования видеодрайвер собирает при первой встрече, это 50–280 мс посреди боя: рана на краю прицела, отсвет
 // жетона, повёрнутая башенка. Показываем их ему заранее, на отдельном холсте, пока открывается меню
 function rehearse(){
@@ -415,6 +461,7 @@ function rehearse(){
    g.strokeStyle=gold;g.lineWidth=1;g.strokeRect(9.5,9.5,16,16)})
   for(const head of [true,false])each(o=>{g.translate(40,250);g.scale(1+o*.3,1+o*.3);outlined('−47',0,0,head?31:13,'#ffe6bd','left',head);textAt('16 : 0',90,0,17,white,'right',true,head)})
   for(const k of [.12,honorLand+.05,honorLand+.3])honorPlate({honors:[{id:'honorFirst',at:0}],time:k},350,280,220,60)
+  for(const a of [.3,2])placeTitle({time:placeIn+a,world:{river:true}},180,200,.6,true)
   Look.lamp(300,60,22,'#ff7a35',.8);Look.strip(150,20,120,26);Look.bar(150,60,120,11,.5,red,4)
   g.beginPath();g.arc(120,120,70,0,TAU);g.clip();each(()=>{g.drawImage(part,60,60,120,120);circle(120,120,66,ice,2);path([[60,120],[180,130]],red,2);path([[90,90],[150,92],[120,150]],gold,1,true);textAt('N',120,120,12)})
  }finally{ctx=main}
@@ -442,7 +489,7 @@ function touchHUD(s,t,goal,spectate){
  if(dist(t,s.zone)>s.zone.r)line(L.outsideCaps,red,13)
  if(s.time<8)line(L.ceasefire+ceil(8-s.time),gold)
  if(near){let status=near.status===L.brake?L.release:near.status;line(status||siteHint(t,near.p,s.time),siteColor(near.p));if(near.portion>0){Look.bar(x-80,row-19,160,10,near.portion,'#c08a3a',8);row+=13}}
- honorPlate(s,W-7,56,186,42)
+ honorPlate(s,W-7,56,186,42);placeTitle(s,x,max(126,H*.34),.58)
  let note=notice(s,t),loss=ownLoss(t);if(note)line(note.msg,note.kind==='bad'?red:note.kind==='good'?mint:white,13)
  rowsEnd=row-14
  if(loss){ctx.globalAlpha=clamp((1.7-loss.k)/.5,0,1);outlined(loss.n,203,30-6*min(1,loss.k*3),18,'#ff8468');ctx.globalAlpha=1}

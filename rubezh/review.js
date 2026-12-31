@@ -134,7 +134,7 @@ function lesson(s) {
 function reportHTML(s) {
   let j = s.journal,
     last = j.end
-  return '<div class="eyebrow">' + L.valleySeed + j.seed + '</div><h2>' + L.battleReview + '</h2>' +
+  return '<div class="eyebrow">' + (s.world.river ? L.crossingSeed : L.valleySeed) + j.seed + '</div><h2>' + L.battleReview + '</h2>' +
     '<div class="report"><canvas id="route" width="640" height="640"></canvas><div class="log">' +
     '<div class="numbers">' + L.shots + last.shots + L.hits + last.hits + L.pens + last.penetrations +
     '<br>' + L.absorbed+last.guarded+L.bounces+last.bounced+
@@ -151,6 +151,7 @@ function drawReview(s, index = -1) {
   cacheMap ??= mapBase(s.world)
   c.imageSmoothingQuality = 'high'
   c.drawImage(cacheMap, 0, 0, 640, 640)
+  if (s.world.river) crossMarks(c, s.world, pixel, pixel, 1 / 2.25, 12)
   const pencil = (col, width, trace) => {
     for (const [shift, w, alpha] of [[0, width, .92], [1.3, width * .5, .4]]) {
       c.save(); c.translate(shift, -shift * .7); c.globalAlpha = alpha; c.strokeStyle = col; c.lineWidth = w; c.lineJoin = c.lineCap = 'round'

@@ -330,13 +330,16 @@ const Gfx=(()=>{
   for(let y=0;y<c.width;y++)for(let x=0;x<c.width;x++){let k=(y*c.width+x)*4;if(p[k+3]<40){let f=y<H&&x<H;p[k]=f?72:128;p[k+1]=f?98:140;p[k+2]=f?66:74;p[k+3]=max(p[k+3],1)}}
   atlas.image={data:new Uint8Array(p.buffer),width:c.width,height:c.width};atlas.isDataTexture=true;atlas.flipY=true;atlas.generateMipmaps=true;atlas.minFilter=T.LinearMipmapLinearFilter;atlas.unpackAlignment=4;atlas.needsUpdate=true}
   addEventListener('DOMContentLoaded',()=>i.src=ART_IMAGES.leaves)}
- // Пучки травы (art/grass.py): четыре по 512×256. Прозрачным точкам даём средний цвет, чтобы по краю не было каймы
- const tuft=new T.Texture();tuft.colorSpace=T.SRGBColorSpace;tuft.anisotropy=4
- {let i=new Image();i.onload=()=>{
-  let c=document.createElement('canvas');c.width=i.width;c.height=i.height;let g=c.getContext('2d',{willReadFrequently:true});g.drawImage(i,0,0);let p=g.getImageData(0,0,c.width,c.height).data
-  for(let k=0;k<p.length;k+=4)if(p[k+3]<40){p[k]=102;p[k+1]=91;p[k+2]=57;p[k+3]=max(p[k+3],1)}
-  tuft.image={data:new Uint8Array(p.buffer),width:c.width,height:c.height};tuft.isDataTexture=true;tuft.flipY=true;tuft.generateMipmaps=true;tuft.minFilter=T.LinearMipmapLinearFilter;tuft.unpackAlignment=4;tuft.needsUpdate=true}
-  addEventListener('DOMContentLoaded',()=>i.src=ART_IMAGES.grass)}
+ // Карточки травы (art/grass.py, четыре пучка по 512×256) и камыша (art/reed.py, две по 512×512). Прозрачным точкам даём средний цвет, чтобы по краю не было каймы
+ function cards(name,r,g,b){
+  const t=new T.Texture(),i=new Image();t.colorSpace=T.SRGBColorSpace;t.anisotropy=4
+  i.onload=()=>{
+   let c=document.createElement('canvas');c.width=i.width;c.height=i.height;let k=c.getContext('2d',{willReadFrequently:true});k.drawImage(i,0,0);let p=k.getImageData(0,0,c.width,c.height).data
+   for(let j=0;j<p.length;j+=4)if(p[j+3]<40){p[j]=r;p[j+1]=g;p[j+2]=b;p[j+3]=max(p[j+3],1)}
+   t.image={data:new Uint8Array(p.buffer),width:c.width,height:c.height};t.isDataTexture=true;t.flipY=true;t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.unpackAlignment=4;t.needsUpdate=true}
+  addEventListener('DOMContentLoaded',()=>i.src=ART_IMAGES[name]);return t
+ }
+ const tuft=cards('grass',102,91,57),reeds=cards('reeds',104,90,58)
  function leafMaterial(fir){
   let m=new T.MeshStandardMaterial({map:atlas,alphaTest:.4,alphaToCoverage:true,side:T.DoubleSide,roughness:.86,envMapIntensity:.6})
   m.onBeforeCompile=s=>{
@@ -658,5 +661,5 @@ const Gfx=(()=>{
   return out
  }
  setWeather(0)
- return {sunDir,share,tuft,flareGLSL,night,surf,noise,gravel,surfaceMaterial,pattern,dress,undress,leafMaterial,skyMaterial,environment,Puffs,Post,Kit,profile,loft,rounded,exposure,sky,weathers,setWeather,glsl:V}
+ return {sunDir,share,tuft,reeds,flareGLSL,night,surf,noise,gravel,surfaceMaterial,pattern,dress,undress,leafMaterial,skyMaterial,environment,Puffs,Post,Kit,profile,loft,rounded,exposure,sky,weathers,setWeather,glsl:V}
 })()

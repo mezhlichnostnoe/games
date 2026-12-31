@@ -98,12 +98,16 @@ const Sound=(()=>{
   ring('run','run'+era,bed,g*Math.sqrt(soft(740,1100,r)*(1-soft(1380,1820,r))),clamp(r/1250,.6,1.45),lp)
   ring('rev','rev'+era,bed,g*1.06*Math.sqrt(soft(1360,1800,r)),clamp(r/1950,.7,1.2),lp*1.15)
   // Ленты идут каждая со своей скоростью, поэтому в повороте звук расходится по сторонам
-  const hard=roadDist(t.x,t.z)<6?1:.72
+  const wet=c.under=waterway.under(s.world,t.x,t.z),hard=wet?wet===1?.62:.30:roadDist(t.x,t.z)<6?1:.72
   for(const side of [-1,1]){
    const x=abs(t.v-side*c.w*1.5),q=t.track>0&&side<0?.25:1,a=on*q*hard*.115*soft(.2,3.2,x)*(.7+.3*min(1,x/18)),b=soft(7,12.5,x)
    ring('tr0'+side,'track0',bed,a*Math.sqrt(1-b),clamp(Math.pow(x/5.6,.62),.5,1.6),2400+hard*3600,side*.34);ring('tr1'+side,'track1',bed,a*Math.sqrt(b),clamp(Math.pow(x/14,.7),.66,1.4),2600+hard*4600,side*.34)
   }
-  ring('squeal','squeal',bed,on*(.052*soft(.35,1.1,abs(c.w))*(.35+.65*min(1,v/8))+(t.track>0&&v>.5?.05:0)),.86+.2*min(1,v/14),5200)
+  if(wet===1)ring('deck','plank',bed,on*.38*soft(.15,3,v)*(.62+.38*min(1,v/13)),clamp(.66+.042*v,.66,1.22),2600+420*v) // под досками пусто, оттого гул
+  if(wet===2)ring('wade','wade',bed,on*(.05*soft(.1,.5,abs(c.w))+.27*soft(.2,5.5,v)),.80+.026*min(14,v),1700+520*v)
+  if(v>.6&&thicket.at(t.x,t.z))ring('brush','rustle',bed,on*.19*soft(.5,5,v),.82+.024*min(14,v),3200+500*v)
+  if(wet===2&&c.was!==2&&v>2.5)play('splash',.34*min(1,v/9),{bus:bed,rate:1.3,lp:5200,skip:.03});c.was=wet // въехал в реку
+  ring('squeal','squeal',bed,on*(wet===2?.5:1)*(.052*soft(.35,1.1,abs(c.w))*(.35+.65*min(1,v/8))+(t.track>0&&v>.5?.05:0)),.86+.2*min(1,v/14),5200)
   const q=abs(c.g);ring('turret','turret',bed,on*.050*soft(.05,.35,q),.72+.36*min(1,q/1.6),4200)
   if(q>.25)c.turn=min(1,c.turn+dt);else if(q<.04&&c.turn){if(c.turn>.35)play('stop',.10);c.turn=0}
   if(t.hp>0&&t.hp/t.cap<.33)ring('burn','fire',bed,.075,1.05,3000)
@@ -116,10 +120,10 @@ const Sound=(()=>{
   const near=[];for(const u of s.tanks)if(u!==t&&u.hp>0){const d=dist(u,t);if(d<105)near.push([d,u])}
   near.sort((a,b)=>a[0]-b[0]);near.length=min(near.length,3)
   for(const [d,u] of near){
-   const m=memo(u);if(!(tick%12)||m.open===undefined)m.open=clearRay(s.world,t,u)
+   const m=memo(u);if(!(tick%12)||m.open===undefined){m.open=clearRay(s.world,t,u);m.under=waterway.under(s.world,u.x,u.z)}
    const a=bearing(t,u)-look,v=abs(u.v),g=(m.open?1:.55)*soft(105,60,d)/(1+(d/17)**1.4),lp=max(420,(m.open?6500:1500)/(1+d/55)),pan=sin(a)*min(1,d/12)*.85
    if(u.charge>.05&&m.open)ring('p'+u.id,'press',world,.34*soft(.05,.4,u.charge)/(1+(d/46)**1.3),.72+.86*u.charge,max(900,5200/(1+d/70)),pan) // в кого-то копят сильный выстрел
-   ring('e'+u.id,(v<.6?'idle':'run')+u.era,bed,g*.22,v<.6?1:.82+.5*min(1,v/20),lp,pan);ring('t'+u.id,'track0',bed,g*.20*soft(.3,4,v),clamp(Math.pow(v/5.6,.62),.5,1.75),lp*1.3,pan)
+   ring('e'+u.id,(v<.6?'idle':'run')+u.era,bed,g*.22,v<.6?1:.82+.5*min(1,v/20),lp,pan);ring('t'+u.id,m.under===2?'wade':m.under?'plank':'track0',bed,g*(m.under?.42:.20)*soft(.3,4,v),m.under?.72+.034*min(14,v):clamp(Math.pow(v/5.6,.62),.5,1.75),lp*1.3,pan)
   }
  }
  const memo=u=>{let m=was.get(u);if(!m)was.set(u,m={});return m}
@@ -146,8 +150,10 @@ const Sound=(()=>{
      if(f.type==='hit')play('hit',g*.85,o);else if(skid)play('rico',g*.60,o);else play('block',g*.70,o)
     }
    }else if(f.type==='dust'){
-    const p=place(f,26),k=f.material||'soil';if(k==='metal')play('hit',p.g*.55,{...p,rate:1.22});else play(k==='stone'?'brick':'soil',p.g*.85,p);if(p.d<12)dip(.5)
-   }else if(f.type==='tree'){const p=place(f,15);play('tree',p.g*.42,p)}
+    const p=place(f,26),k=f.material||'soil';if(k==='metal')play('hit',p.g*.55,{...p,rate:1.22});else play(k==='stone'?'brick':k==='wood'?'timber':'soil',p.g*.85,p);if(p.d<12)dip(.5)
+   }else if(f.type==='splash'){const p=place(f,34),own=d2(f,t)<9;play('splash',own?.8:p.g*.95,p);if(p.d<14)dip(.45,.35)}
+   else if(f.type==='bridgeFall'){const p=place(f,72);play('bridge',min(.95,p.g*1.2),{...p,wild:.05});if(p.d<80)dip(.35,.9);if(p.d<13)stun(.35)}
+   else if(f.type==='tree'){const p=place(f,15);play('tree',p.g*.42,p)}
    else if(f.type==='upgrade'){const u=nearest(f,()=>true),p=place(f,16);play('fit',u===t?.6:p.g*.4,u===t?{}:p);if(u===t){play('start',.25,{wait:.55,bus:bed});car=fresh(t,1)}}
   }
   // Сорванная башня упала на землю. Когда именно, знает картинка: она считает дугу
@@ -219,6 +225,17 @@ const Sound=(()=>{
   if(z.closing&&next.closing===false)play('radio',.20,{bus:ui,wild:0});next.closing=!!z.closing
   if(s.count<=4&&!s.finished&&t.hp>0)ring('tense','tense',music,.24)
  }
+ // Река: вода слышна с той стороны, где ближе берег, над самой водой со всех сторон. На бродах и у свай шумит перекат: переправу слышно раньше, чем видно
+ function stream(s,t){
+  const w=s.world,r=w.river;if(!r)return
+  let q=next.bank;if(!q||!(tick%6)){
+   q=next.bank={b:1e12};for(let i=1;i<r.pts.length;i++){const a=r.pts[i-1],e=r.pts[i],dx=e.x-a.x,dz=e.z-a.z,k=clamp(((t.x-a.x)*dx+(t.z-a.z)*dz)/(dx*dx+dz*dz),0,1),x=a.x+dx*k,z=a.z+dz*k,d=sq(x-t.x)+sq(z-t.z);if(d<q.b)q={b:d,x,z}}
+   let near=1e9;for(const p of [...w.bridges,...w.fords]){const d=dist(p,t);if(d<near){near=d;q.at=p}} next.bank=q
+  }
+  const gap=max(0,Math.sqrt(q.b)-r.half),ice=1-.45*Gfx.share.snow.value,g=.15*ice/(1+(gap/15)**1.5),side=sin(bearing(t,q)-look)*soft(0,22,gap)*.75,wide=.2+.55*soft(34,2,gap),lp=max(700,7200/(1+(gap/42)**1.4))
+  if(gap<150){ring('riverL','river',air,g,1,lp,clamp(side-wide,-1,1));ring('riverR','river',air,g,.93,lp,clamp(side+wide,-1,1))}
+  const d=dist(q.at,t);if(d<120)ring('rapid','rapid',air,.165*ice/(1+(d/20)**1.5),q.at.kind?.92:1,max(900,8500/(1+(d/48)**1.4)),sin(bearing(t,q.at)-look)*soft(3,26,d)*.8)
+ }
  // Сброс с самолёта: моторы в небе, купол, удар ящика, шашка, лом и доски
  const hush=v=>v?.setTargetAtTime(0,ctx.currentTime,.07)
  function supply(s,t){
@@ -240,7 +257,7 @@ const Sound=(()=>{
    const u=gone==null&&s.tanks.find(u=>u!==t&&u.hp>0&&u.service===d.site&&u.progress>.05);if(u!==m.thief){hush(m.noise);m.thief=u;m.noise=u&&p.d<120?play('pry',place(d,22).g*.55,{...place(d,22),bus:bed,wild:.03}):null}
   }
  }
- const fresh=(t,start)=>({v:abs(t.v),yaw:t.yaw,gun:t.gun,acc:0,w:0,g:0,gear:1,shift:0,load:0,rpm:650,turn:0,power:0,shot:t.shot,born:clock,start,tank:t})
+ const fresh=(t,start)=>({v:abs(t.v),yaw:t.yaw,gun:t.gun,acc:0,w:0,g:0,gear:1,shift:0,load:0,rpm:650,turn:0,power:0,under:0,was:waterway.under(S.world,t.x,t.z),shot:t.shot,born:clock,start,tank:t})
 
  // Каждый кадр. live — бой идёт на экране (и под картой тоже)
  function frame(s,t,yaw,live){
@@ -265,7 +282,7 @@ const Sound=(()=>{
   if(live){
    if(!car||car.tank!==t)car=fresh(t,!car&&s.time<1&&!s.demo?(play('start',.21,{bus:bed,wild:.02}),1):0)
    const age=clock-car.born,on=t.hp<=0?0:car.start?max(soft(2.7,4.3,age),soft(1.5,5,abs(t.v))):soft(0,.4,age)
-   events(s,t);engine(s,t,dt,on);others(s,t);supply(s,t);around(s,t)
+   events(s,t);engine(s,t,dt,on);others(s,t);supply(s,t);around(s,t);stream(s,t)
   }
   origin=page;sweep()
  }

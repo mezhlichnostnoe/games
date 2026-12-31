@@ -94,7 +94,7 @@ const Art=(()=>{
 // ---------- Рощи и дома: рядом подробная модель, дальше упрощённая, у горизонта самая простая, за спиной ничего ----------
 let flocks=[]
 class Flock{
- // near/far/last: списки [часть модели, материал]; extra: имена дополнительных цветов на экземпляр. tall: примета места, видна издали и в лёгком режиме
+ // near/far/last: списки [часть модели или готовая геометрия, материал]; extra: имена дополнительных цветов на экземпляр. tall: примета места, видна издали и в лёгком режиме
  // range: докуда подробно, limit: дальше этой границы мелочь не рисуется. Без last у горизонта остаётся far
  constructor(model,near,far,range,extra=[],limit=1e4,last=null){Object.assign(this,{model,near,far,last,range,extra,limit,items:[],dirty:true});flocks.push(this)}
  add(x,z,r,mat,color,ex){let i={x,z,r,mat,cur:mat,color:new T.Color(color),ex,hidden:false,flock:this};this.items.push(i);return i}
@@ -103,7 +103,7 @@ class Flock{
    let M=new T.InstancedBufferAttribute(new Float32Array(n*16),16),C=new T.InstancedBufferAttribute(new Float32Array(n*3),3),E=this.extra.map(()=>new T.InstancedBufferAttribute(new Float32Array(n*4),4))
    for(let a of [M,C,...E])a.setUsage(T.DynamicDrawUsage)
    let ms=parts.map(([name,mat])=>{
-    let g=Art.geo(this.model,name);if(E.length){let q=new T.BufferGeometry();q.index=g.index;Object.assign(q.attributes,g.attributes);E.forEach((e,k)=>q.setAttribute(this.extra[k],e));g=q}
+    let g=name.isBufferGeometry?name:Art.geo(this.model,name);if(E.length){let q=new T.BufferGeometry();q.index=g.index;Object.assign(q.attributes,g.attributes);E.forEach((e,k)=>q.setAttribute(this.extra[k],e));g=q}
     let m=new T.InstancedMesh(g,mat,1);m.instanceMatrix=M;m.instanceColor=C;m.count=0;m.frustumCulled=false;m.castShadow=!far;m.receiveShadow=true;scene.add(m);return m
    })
    return {M,C,E,ms,n:0}
@@ -134,11 +134,20 @@ const shapes={box:new T.BoxGeometry()}
 const artMat=Gfx.surfaceMaterial({art:true}),leafy=Gfx.leafMaterial(0),needles=Gfx.leafMaterial(1)
 const tmp=new T.Object3D(),paint=new T.Color()
 let bushes
-function bush(c,x,y,z,w,h,ry){tmp.position.set(x,y,z);tmp.scale.set(w,h,w);tmp.rotation.set(0,ry,0);tmp.updateMatrix();bushes.add(x,z,2,tmp.matrix.clone(),c)}
+const thicket={set:new Set(),key:(x,z)=>floor((x+780)/3)*600+floor((z+780)/3),put(x,z){for(const a of [-1.4,1.4])for(const b of [-1.4,1.4])this.set.add(this.key(x+a,z+b))},at(x,z){return this.set.has(this.key(x,z))}} // где кусты и камыш: там шуршит под гусеницами
+function bush(c,x,y,z,w,h,ry){thicket.put(x,z);tmp.position.set(x,y,z);tmp.scale.set(w,h,w);tmp.rotation.set(0,ry,0);tmp.updateMatrix();bushes.add(x,z,2,tmp.matrix.clone(),c)}
 // Восемь культур; карта в интерфейсе берёт те же цвета.
 const crops=[0x8a7a55,0x686346,0x53503a,0x776a4c,0x5a553f,0x877756,0x4c4035,0x625c45,0x56523c]
 const cropTall=[1.55,.55,.9,.35,1.1,1.65,.18,1,.95]
 function fieldColor(x,z){return crops[abs(floor((x+700)/84)*79+floor((z+700)/114)*7)%9]}
+// Река (world.js, riverLayout): расстояние до оси в точках сетки, 1 м = 3,2 единицы, дальше 80 м всё равно. uLevel −99: карта без реки. uFord: броды, z=1 едут вдоль X
+const riverTex=(()=>{let t=new T.DataTexture(new Uint8Array(N*N).fill(255),N,N,T.RedFormat);t.magFilter=t.minFilter=T.LinearFilter;t.needsUpdate=true;return t})()
+const riverU={uRiv:{value:riverTex},uLevel:{value:-99},uFord:{value:[0,1,2].map(()=>new T.Vector3(1e5,1e5,0))}}
+const riverGLSL=`uniform sampler2D uRiv;uniform float uLevel;uniform vec3 uFord[3];
+ float rivD(vec2 p){return uLevel<-50.?999.:texture2D(uRiv,(clamp(p,-720.,720.)+723.)/1446.).r*79.6875;}
+ // Просёлок к броду: расстояние до его оси, у дальнего конца сходит на нет. vert: да, если он идёт вдоль Z, at: метров вбок от оси и вдоль неё
+ float fordD(vec2 p,out bool vert,out vec2 at){float o=99.;vert=true;at=vec2(99.);for(int i=0;i<3;i++){vec2 q=abs(p-uFord[i].xy);if(uFord[i].z>.5)q=q.yx;float w=q.x+smoothstep(30.,62.,q.y)*7.+step(62.,q.y)*99.;if(w<o){o=w;at=q;vert=uFord[i].z<.5;}}return o;}
+`
 const landGLSL=(()=>{
  let c=new T.Color(),v=h=>{c.set(h);return Gfx.glsl(c)}
  return `uniform sampler2D uNoise;
@@ -163,17 +172,18 @@ const heightGLSL=`uniform highp sampler2D uH;
 function groundMaterial(){
  let m=new T.MeshStandardMaterial({roughness:1,envMapIntensity:.5})
  m.onBeforeCompile=s=>{
-  s.uniforms.uNoise={value:Gfx.noise};s.uniforms.uGravel={value:Gfx.gravel};s.uniforms.uGlint=Gfx.share.glint;s.uniforms.uWind=Gfx.share.wind;s.uniforms.uRain=Gfx.share.rain;s.uniforms.uSnow=Gfx.share.snow;s.uniforms.uZone=Gfx.share.zone;s.uniforms.uTime=Gfx.share.time
+  Object.assign(s.uniforms,riverU);s.uniforms.uNoise={value:Gfx.noise};s.uniforms.uGravel={value:Gfx.gravel};s.uniforms.uGlint=Gfx.share.glint;s.uniforms.uWind=Gfx.share.wind;s.uniforms.uRain=Gfx.share.rain;s.uniforms.uSnow=Gfx.share.snow;s.uniforms.uZone=Gfx.share.zone;s.uniforms.uTime=Gfx.share.time
   s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vG;').replace('#include <begin_vertex>','#include <begin_vertex>\nvG=(modelMatrix*vec4(position,1.)).xyz;')
-  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vG;float gRough,gH,gWet,gPool,gOpen=1.;float gSnow=0.;vec2 gWave=vec2(0.);\n'+landGLSL+'uniform sampler2D uGravel;uniform float uGlint,uTime,uWind,uRain,uSnow;uniform vec3 uZone;vec4 gG;float gK;vec2 gCr=vec2(0.);\n')
+  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vG;float gRough,gH,gWet,gPool,gOpen=1.;float gSnow=0.;vec2 gWave=vec2(0.);\n'+landGLSL+riverGLSL+'uniform sampler2D uGravel;uniform float uGlint,uTime,uWind,uRain,uSnow;uniform vec3 uZone;vec4 gG;float gK;vec2 gCr=vec2(0.);\n')
   .replace('#include <color_fragment>',`
-   vec2 p=vG.xz;float far=length(vViewPosition);
+   vec2 p=vG.xz;float far=length(vViewPosition),rv=rivD(p),wl=vG.y-uLevel; // rv: метров до оси реки, wl: высота над водой
    vec4 n1=texture2D(uNoise,p*.0063),n2=texture2D(uNoise,p*.047),n3=texture2D(uNoise,p*.31),n4=texture2D(uNoise,p*1.13);
    float near=smoothstep(95.,12.,far);
    vec2 pj=p+(n2.rg-.5)*7.;int id=cropId(pj);vec3 c=cropC(id);
    // Межа между полями
    vec2 cell=abs(fract(vec2((pj.x+700.)/84.,(pj.y+700.)/114.))-.5)*vec2(84.,114.);
    float edge=max(smoothstep(40.2,41.6,cell.x),smoothstep(55.2,56.6,cell.y));
+   if(rv<62.)edge=max(edge,smoothstep(50.,36.,rv+(n2.r-.5)*16.)); // у реки луг, не пашня
    // Борозды тают, когда становятся уже трёх точек экрана: иначе пашня вдали заштрихована карандашом
    float rowP=(id%2==0?p.x:p.y)*(id==6?5.2:3.1)+n2.r*1.5,rows=sin(rowP),rowF=1.-smoothstep(.45,2.1,fwidth(rowP));
    float rowK=(id==6?.38:id==0||id==5||id==3?.2:.07)*smoothstep(170.,30.,far)*rowF;
@@ -187,11 +197,12 @@ function groundMaterial(){
    gH=n3.r*.8+rows*rowK*.8;gRough=.98;
    gG=mix(texture2D(uGravel,p*.36),texture2D(uGravel,mat2(.8,.6,-.6,.8)*p*.13+.37),.42);gK=.45;c*=.62+.76*gG.a;
    // Дорога: полотно, две пары колей, травяная грива, рваная обочина
-   float d=roadD(p),e=d+(n2.r-.5)*3.2+(n3.g-.5)*1.5;
-   vec2 q=abs(p),b=min(q,abs(q-348.));bool vert=b.x<b.y;
+   float d=roadD(p);vec2 q=abs(p),b=min(q,abs(q-348.));bool vert=b.x<b.y,ford=false;float tail=1.;
+   if(rv<78.){bool fv;vec2 fa;float fd=fordD(p,fv,fa);if(fd<d){d=fd;vert=fv;b=vec2(fa.x);tail=1.-smoothstep(32.,56.,fa.y);ford=true;}}
+   float e=d+(n2.r-.5)*3.2+(n3.g-.5)*1.5;
    vec3 dirt=mix(vec3(.080,.061,.045),vec3(.165,.130,.098),n2.g*.6+n3.r*.5)*(.45+1.1*gG.a);
    float along=vert?p.y:p.x,wob=(texture2D(uNoise,vec2(along*.011,.37)).r-.5)*1.1,o=(vert?b.x:b.y);
-   float rut=exp(-pow((abs(o-.1*wob)-1.85+wob*.35)*2.3,2.))+.55*exp(-pow((o-3.35+wob)*2.6,2.));
+   float rut=exp(-pow((abs(o-.1*wob)-1.85+wob*.35)*2.3,2.))+.55*exp(-pow((o-3.35+wob)*2.6,2.));rut*=tail;
    // Вода стоит в колее длинными полосами: узор вытянут вдоль дороги, у левой и правой колеи он свой
    vec4 pud=texture2D(uNoise,vec2(along*.0135,(vert?p.x:p.y)*.040+(vert?.13:.71)));
    float trough=rut*(.55+.8*pud.g);rut*=.55+.8*n2.b;
@@ -199,12 +210,13 @@ function groundMaterial(){
    float mane=exp(-pow(o*1.7,2.))*smoothstep(.38,.6,n2.r)*smoothstep(8.,20.,max(b.x,b.y));
    dirt=mix(dirt,meadow,mane*.75);
    float road=1.-smoothstep(4.3,5.9,e),verge=(1.-smoothstep(5.,10.,e))*(1.-road);
+   if(rv<25.&&!ford){float up=smoothstep(1.5,2.1,wl);road*=up;verge*=up;rut*=up;trough*=up;} // под мостом дороги нет
    c=mix(c,dirt*.95,verge*(.35+.4*n3.r));c=mix(c,dirt,road);
    gH=mix(gH,gG.b*.5+n3.r*.5-rut*1.1,road);gK=mix(gK,1.,max(road,verge*.7));
    // Утоптанная площадь на перекрёстках деревень
    float yard=1.-smoothstep(13.,21.,hub+(n2.r-.5)*12.);c=mix(c,dirt*1.03,yard*.9);
    // Воронка: внутри вода, вокруг выброс земли лучами
-   vec3 cw=crater(p);vec2 cp=cw.xy;float cy=step(.1,cw.z),cd=length(cp)*(1.+(n3.g-.5)*.35)/max(cw.z,.1),ray=.5+.5*sin(atan(cp.y,cp.x)*13.+n2.r*9.);
+   vec3 cw=crater(p);if(rv<23.)cw.z=0.;vec2 cp=cw.xy;float cy=step(.1,cw.z),cd=length(cp)*(1.+(n3.g-.5)*.35)/max(cw.z,.1),ray=.5+.5*sin(atan(cp.y,cp.x)*13.+n2.r*9.);
    float hole=cy*(1.-smoothstep(.55,1.05,cd)),ring=cy*smoothstep(.75,1.05,cd)*(1.-smoothstep(1.2,1.9+1.3*ray,cd));
    c=mix(c,vec3(.040,.033,.028)*(.6+gG.a),hole*.92);c=mix(c,vec3(.062,.050,.040)*(.5+gG.a),min(ring*.95*(.55+n3.r),1.));
    gCr=normalize(cp+vec2(.001))*cy*(smoothstep(.25,.75,cd)*(1.-smoothstep(.85,1.05,cd))*-1.05+smoothstep(1.,1.15,cd)*(1.-smoothstep(1.2,1.9,cd))*.55);
@@ -219,6 +231,13 @@ function groundMaterial(){
    // Низкий взгляд видит в воде не небо, а тёмный берег: в воронке край ямы, в колее её бок, если смотреть поперёк дороги
    {vec3 v=cameraPosition-vG;vec2 f=-v.xz/max(length(v.xz),.1);float tilt=v.y/max(length(v.xz),.1),b=dot(cp,f),r0=.42*cw.z,L=-b+sqrt(max(0.,b*b-dot(cp,cp)+r0*r0)),pit=.245*cw.z/(L+.54*cw.z+.01),side=.20*abs(vert?f.x:f.y);
     gOpen=mix(smoothstep(side*.5,side*1.5+.01,tilt),smoothstep(pit*.7,pit*1.4,tilt),step(.02,hole));}gRough=mix(gRough,.07+.13*smoothstep(10.,70.,far),gPool);gWet=smoothstep(0.,.55,wet);gK*=1.-gWet;
+   // Берег: сверху глина с редкой травой, у воды тёмный ил, полосами видно, где вода стояла раньше
+   if(rv<36.){
+    float lip=wl+(n2.g-.5)*.8+(n3.r-.5)*.45,mud=smoothstep(33.,23.,rv+(n1.g-.5)*9.+(n2.b-.5)*7.)*smoothstep(2.1,1.0,lip),silt=smoothstep(.75,.10,lip),line=.5+.5*sin(wl*31.+n2.r*5.+n3.g*2.);
+    vec3 clay=mix(vec3(.066,.054,.039),vec3(.112,.095,.070),n3.g*.55+n2.b*.45)*(.40+1.10*gG.a)*(.86+.14*line);
+    c=mix(c,clay,mud*(1.-road*.6)*(.72+.28*n3.r));c=mix(c,vec3(.034,.030,.024)*(.55+.9*gG.a),silt*.88);
+    gK=mix(gK,1.15,mud);gRough=mix(gRough,.46,silt*(1.-uSnow));gPool*=smoothstep(1.1,1.7,wl);gWet=max(gWet*smoothstep(1.1,1.7,wl),silt*.35);
+   }
    if(gPool>.02&&far<80.&&uGlint>.15){
     float lod=max(0.,log2(far*.07)),t=uTime;vec2 a=p*.37+vec2(t*.045,t*.018),b=p*.23-vec2(t*.021,t*.037);
     gWave=(vec2(textureLod(uNoise,a,lod).b,textureLod(uNoise,a+.37,lod).b)+vec2(textureLod(uNoise,b,lod).b,textureLod(uNoise,b.yx+.61,lod).b)-1.)*.075*uWind*smoothstep(80.,16.,far);
@@ -232,7 +251,7 @@ function groundMaterial(){
     float fling=cy*smoothstep(.70,1.,cd)*(1.-smoothstep(1.02,1.20+1.7*ray*ray*ray*(.4+n3.r),cd)),ice=gPool*hole;
     // Пашня: снег то засыпал борозды целиком, то лежит только на дне, а земля между ними припорошена
     float till=(1.-edge)*(1.-road)*(1.-verge),plow=(id==6?1.:0.)*till*smoothstep(104.,150.,hub),
-     lie=n2.r*.42+n3.g*.26+n1.b*.32+.20-rows*rowK*till*mix(.16,.58,smoothstep(.40,.60,n1.g*.6+n2.b*.4))*(.45+1.1*n3.r)-rut*(.34+.2*road)-road*(.13+.10*n2.g)+.17*road*exp(-pow(o*1.15,2.))-hole*(.34+.34*n3.g)-fling*(.34+.5*n3.r)-yard*.10-bare*.16,sn=uSnow*max(smoothstep(.38,.64,lie)*(1.-.16*plow*(1.-rowF)),plow*(.26+.30*n3.b))*(1.-smoothstep(-24.,-7.,zd+(n3.g-.5)*9.))*(1.-gPool+ice*smoothstep(.46,.58,n3.r*.6+n2.b*.4));
+     lie=n2.r*.42+n3.g*.26+n1.b*.32+.20-rows*rowK*till*mix(.16,.58,smoothstep(.40,.60,n1.g*.6+n2.b*.4))*(.45+1.1*n3.r)-rut*(.34+.2*road)-road*(.13+.10*n2.g)+.17*road*exp(-pow(o*1.15,2.))-hole*(.34+.34*n3.g)-fling*(.34+.5*n3.r)-yard*.10-bare*.16,sn=uSnow*max(smoothstep(.38,.64,lie)*(1.-.16*plow*(1.-rowF)),plow*(.26+.30*n3.b))*(1.-smoothstep(-24.,-7.,zd+(n3.g-.5)*9.))*(1.-gPool+ice*smoothstep(.46,.58,n3.r*.6+n2.b*.4))*(rv<30.?smoothstep(.02,.15,wl+(n2.g-.5)*.26+(n3.g-.5)*.16):1.);
     c=mix(c,vec3(.070,.084,.096)*(.7+.6*n3.g),ice);gRough=mix(gRough,.26,ice);gWave*=1.-ice;
     vec3 cold=vec3(.45,.48,.53)*(.74+.30*w1.g+.18*n2.g)*(.88+.24*gG.a);c=mix(c*mix(1.,.72,uSnow),cold,sn);gRough=mix(gRough,.84,sn);gK*=1.-.72*sn;gWave+=(w1.rb-.5)*vec2(.20,.55)*sn;gSnow=sn;
    }
@@ -254,36 +273,46 @@ function groundMaterial(){
 }
 const landMat=groundMaterial()
 const heightTex=(()=>{let t=new T.DataTexture(heights,N,N,T.RedFormat,T.FloatType);t.needsUpdate=true;return t})()
-// Рельеф у всех карт один, поэтому земля строится однажды и переживает бой
+// Рельефов девять: сухой и восемь с рекой. Сетка строится однажды, при смене рельефа обновляются только высоты
 const TILES=4
-let land=null
-function terrain(scene){
- if(land){scene.add(...land);return}
- land=[]
- let geometry=new T.PlaneGeometry(1440,1440,N-1,N-1).rotateX(-PI/2),p=geometry.attributes.position
- for(let i=0;i<p.count;i++)p.setY(i,heights[i])
- geometry.computeVertexNormals()
- // Земля одним куском рисовалась вся, даже за спиной. Плитки делят одни и те же вершины, видеокарта получает только те, что в кадре
- for(let j=0;j<TILES;j++)for(let i=0;i<TILES;i++){
-  let n=(N-1)/TILES,I=[],g=new T.BufferGeometry();Object.assign(g.attributes,geometry.attributes)
-  for(let b=j*n;b<j*n+n;b++)for(let a=i*n;a<i*n+n;a++){let k=b*N+a;I.push(k,k+N,k+1,k+N,k+N+1,k+1)}
-  let lo=1e9,hi=-1e9;for(let k of I){lo=min(lo,heights[k]);hi=max(hi,heights[k])}
-  g.setIndex(I);let s=1440/TILES;g.boundingSphere=new T.Sphere(new T.Vector3((i+.5)*s-720,(lo+hi)/2,(j+.5)*s-720),hypot(s*.708,(hi-lo)/2))
-  let m=new T.Mesh(g,landMat);m.receiveShadow=true;land.push(m)
+let land=null,landOf=null
+const flood=(x,z,y)=>{ // река за краем карты течёт прямо, холмы перед ней расступаются
+ for(const e of riverEnds){const v=e.dx?(x-e.x)*e.dx:(z-e.z)*e.dz,d=abs(e.dx?z-e.z:x-e.x);if(v>=0&&d<78){const k=clamp((d-24)/54,0,1);y=mix(d<12?riverU.uLevel.value-2.6*min(1,(12-d)/6):riverU.uLevel.value+2.25*min(1,(d-12)/12),y,k*k*(3-2*k))}}
+ return y
+}
+let riverEnds=[]
+function terrain(scene,w){
+ if(landOf===heights){scene.add(...land);return}
+ landOf=heights;let r=w.river,fresh=!land
+ riverU.uLevel.value=r?r.level:-99;riverEnds=r?[r.pts[0],r.pts[r.pts.length-1]].map(p=>({x:p.x,z:p.z,dx:abs(p.x)>719?Math.sign(p.x):0,dz:abs(p.x)>719?0:Math.sign(p.z)})):[]
+ riverU.uFord.value.forEach((v,i)=>r?v.set(r.fords[i].x,r.fords[i].z,r.fords[i].yaw?1:0):v.set(1e5,1e5,0))
+ heightTex.image.data=heights;heightTex.needsUpdate=true
+ if(r){let D=riverTex.image.data;for(let i=0;i<N*N;i++)D[i]=r.grid[i]===dryHeights[i]&&!r.near[i]?255:min(255,round(riverDist(cellPos(i).x,cellPos(i).z,r)*3.2));riverTex.needsUpdate=true}
+ if(fresh){
+  land=[];land.sheet=new T.PlaneGeometry(1440,1440,N-1,N-1).rotateX(-PI/2)
+  // Земля одним куском рисовалась вся, даже за спиной. Плитки делят одни и те же вершины, видеокарта получает только те, что в кадре
+  for(let j=0;j<TILES;j++)for(let i=0;i<TILES;i++){
+   let n=(N-1)/TILES,I=[],g=new T.BufferGeometry();Object.assign(g.attributes,land.sheet.attributes)
+   for(let b=j*n;b<j*n+n;b++)for(let a=i*n;a<i*n+n;a++){let k=b*N+a;I.push(k,k+N,k+1,k+N,k+N+1,k+1)}
+   g.setIndex(I);let s=1440/TILES;g.boundingSphere=new T.Sphere(new T.Vector3((i+.5)*s-720,0,(j+.5)*s-720),1)
+   let m=new T.Mesh(g,landMat);m.receiveShadow=true;land.push(m)
+  }
+  land.push(new T.Mesh(new T.BufferGeometry(),landMat))
  }
- // Продолжение полей за краем карты и пологие холмы на горизонте
- let g=new T.PlaneGeometry(2520,2520,84,84).rotateX(-PI/2),q=g.attributes.position,idx=[]
- for(let i=0;i<q.count;i++){
-  let x=q.getX(i),z=q.getZ(i),o=max(abs(x),abs(z))-720
-  let k=clamp(o/210,0,1),hill=24+20*sin(x/143+1)*cos(z/171)+13*sin((x+z)/88)
-  q.setY(i,o<=1?ground(x,z)-.06:mix(ground(x,z),hill,k*k*(3-2*k)))
+ let p=land.sheet.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,heights[i])
+ land.sheet.computeVertexNormals();p.needsUpdate=land.sheet.attributes.normal.needsUpdate=true
+ for(let m of land.slice(0,-1)){let lo=1e9,hi=-1e9;for(let k of m.geometry.index.array){let h=heights[k];if(h<lo)lo=h;if(h>hi)hi=h}let b=m.geometry.boundingSphere;b.center.y=(lo+hi)/2;b.radius=hypot(1440/TILES*.708,(hi-lo)/2)}
+ // Продолжение полей за краем карты и пологие холмы на горизонте. У выхода реки линии сетки ложатся вдоль русла
+ let line=Array.from({length:85},(_,i)=>i*30-1260),X=line.slice(),Z=line.slice()
+ for(let e of riverEnds)for(let d of [0,6,12,18,24,36,50,64,78]){let c=e.dx?e.z:e.x,L=e.dx?Z:X;L.push(c-d,c+d)}
+ X=[...new Set(X)].sort((a,b)=>a-b);Z=[...new Set(Z)].sort((a,b)=>a-b)
+ let P=[],I=[]
+ for(let z of Z)for(let x of X){
+  let o=max(abs(x),abs(z))-720,k=clamp(o/210,0,1),hill=24+20*sin(x/143+1)*cos(z/171)+13*sin((x+z)/88)
+  P.push(x,o<=1?ground(x,z)-.06:flood(x,z,mix(ground(x,z),hill,k*k*(3-2*k))),z)
  }
- let a=g.index.array
- for(let i=0;i<a.length;i+=3){
-  let cx=(q.getX(a[i])+q.getX(a[i+1])+q.getX(a[i+2]))/3,cz=(q.getZ(a[i])+q.getZ(a[i+1])+q.getZ(a[i+2]))/3
-  if(max(abs(cx),abs(cz))>720)idx.push(a[i],a[i+1],a[i+2])
- }
- g.setIndex(idx);g.computeVertexNormals();land.push(new T.Mesh(g,landMat));scene.add(...land)
+ for(let j=0,n=X.length;j<Z.length-1;j++)for(let i=0;i<n-1;i++)if(max(abs(X[i]+X[i+1]),abs(Z[j]+Z[j+1]))>1440){let k=j*n+i;I.push(k,k+n,k+1,k+n,k+n+1,k+1)}
+ let far=land[land.length-1],g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setIndex(I);g.computeVertexNormals();far.geometry.dispose();far.geometry=g;scene.add(...land)
 }
 // ---------- Дома ----------
 const walls=[[0x9a9385,PLASTER],[0x63503e,PLANK],[0x5b6460,PLANK],[0x8a7a68,PLASTER],[0x694638,BRICK],[0x7d7b72,PLASTER]]
@@ -335,11 +364,11 @@ function structures(w){
 // ---------- Дворы и поле (art/yard.py). Танк всё это сминает, на бой оно не влияет ----------
 // Вид: [подробно до, рисуем до, размер, смятие]. Смятие 0 валит набок, больше нуля плющит на эту долю высоты
 const PROPS={fence0:[66,430,1.2,0],fence1:[66,430,1.2,0],rail0:[56,330,1.2,0],rail1:[56,330,1.2,0],pole0:[80,900,1,0],pole1:[80,900,1.4,0],well:[46,420,1.3,.60],
- hay:[60,560,2.4,.74],bale:[55,480,1.4,.66],logs:[42,300,1.6,.62],bench:[36,200,.9,.80],bed:[36,180,.8,.60],cart:[44,340,2.2,.72],bags:[48,340,1.8,.55],wire:[44,280,1.6,.86],crates:[38,260,1.3,.70],stump:[60,420,2.2,.60]}
+ hay:[60,560,2.4,.74],bale:[55,480,1.4,.66],logs:[42,300,1.6,.62],bench:[36,200,.9,.80],bed:[36,180,.8,.60],cart:[44,340,2.2,.72],bags:[48,340,1.8,.55],wire:[44,280,1.6,.86],crates:[38,260,1.3,.70],stump:[60,420,2.2,.60],stake:[50,420,.4,0,'bridge']}
 let yardSet
 // line: направление секции забора, тогда она падает поперёк себя. flat: лежит с начала боя. up: стоит отвесно
 function prop(w,kind,x,z,yaw,{tone=0xffffff,lean=0,flat=false,up=false,line}={}){
- let [near,limit,,crush]=PROPS[kind],f=yardSet[kind]??=new Flock('yard',[[[kind],artMat]],[[[kind+'~'],artMat]],near,[],limit),c=cos(yaw)*1.5,n=sin(yaw)*1.5,h=ground(x,z)
+ let [near,limit,,crush]=PROPS[kind],f=yardSet[kind]??=new Flock(PROPS[kind][4]||'yard',[[[kind],artMat]],[[[kind+'~'],artMat]],near,[],limit),c=cos(yaw)*1.5,n=sin(yaw)*1.5,h=ground(x,z)
  // Кладём по склону: ось X модели смотрит на (cos,-sin), ось Z на (sin,cos)
  let rx=up||line!==undefined?0:Math.atan2(ground(x-n,z-c)-ground(x+n,z+c),3),rz=up?0:Math.atan2(ground(x+c,z-n)-ground(x-c,z+n),3)
  tmp.position.set(x,h-.05,z);tmp.scale.set(1,1,1);tmp.rotation.set(rx+lean,yaw,rz,'YXZ');tmp.updateMatrix();tmp.rotation.order='XYZ'
@@ -348,9 +377,11 @@ function prop(w,kind,x,z,yaw,{tone=0xffffff,lean=0,flat=false,up=false,line}={})
  else{w.decor.push(o);w.decorCells[bucket(z)*BN+bucket(x)].push(o)}
  return o
 }
+// Здесь можно ставить предметы: не в реке, не на берегу у воды и не на съезде к броду
+const dryLand=(w,x,z,r=1)=>!w.river||riverDist(x,z,w.river)>17+r&&!w.fords.some(f=>abs(f.yaw?z-f.z:x-f.x)<6+r&&abs(f.yaw?x-f.x:z-f.z)<60)
 function yards(w){
  let R=rng(417),near=(x,z)=>w.decorCells[bucket(z)*BN+bucket(x)]
- let clear=(x,z,r=1.2)=>roadDist(x,z)>7.2&&!obstruct(w,x,z,r)&&!w.sites.some(p=>d2(p,{x,z})<sq(p.r+2)||p.park&&d2(p.park,{x,z})<60)&&!w.plantCells[bucket(z)*BN+bucket(x)].some(t=>d2(t,{x,z})<3)
+ let clear=(x,z,r=1.2)=>roadDist(x,z)>7.2&&dryLand(w,x,z,r)&&!obstruct(w,x,z,r)&&!w.sites.some(p=>d2(p,{x,z})<sq(p.r+2)||p.park&&d2(p.park,{x,z})<60)&&!w.plantCells[bucket(z)*BN+bucket(x)].some(t=>d2(t,{x,z})<3)
  // Ставит предмет, если место свободно и рядом не стоит другой
  let put=(kind,x,z,yaw,r)=>{let q=PROPS[kind][2];return clear(x,z,r??q)&&!near(x,z).some(o=>d2(o,{x,z})<sq((q+PROPS[o.kind][2])*.8))&&prop(w,kind,x,z,yaw)}
  let any=(...a)=>a[floor(R()*a.length)],spin=()=>R()*TAU,flip=()=>R()<.5?-1:1
@@ -399,16 +430,16 @@ function yards(w){
  return clear
 }
 function landscape(scene,w){
- terrain(scene)
+ terrain(scene,w);waterway.build(scene,w)
  let R=rng(88)
  flocks=[];flockView=[1e9,0,0,0]
  let grove=(m,mat)=>new Flock(m,[[['wood'],artMat],[['leaf'],mat]],[[['wood~'],artMat],[['leaf~'],mat]],62)
  bushes=new Flock('bush',[[['leaf'],leafy]],[[['leaf~'],leafy]],46)
  let kinds={oak:[grove('oak0',leafy),grove('oak1',leafy)],birch:[grove('birch0',leafy),grove('birch1',leafy)],fir:[grove('fir0',needles),grove('fir1',needles)]}
  let bare=[0,1,2].map(i=>new Flock('dead'+i,[[['wood'],artMat]],[[['wood~'],artMat]],70))
- yardSet={};w.decor=[];w.decorCells=Array.from({length:BN*BN},()=>[]);w.falling=[];w.lying=[];w.crunch=[]
+ yardSet={};thicket.set.clear();w.decor=[];w.decorCells=Array.from({length:BN*BN},()=>[]);w.falling=[];w.lying=[];w.crunch=[]
  structures(w)
- let clear=yards(w)
+ let clear=yards(w);waterway.bridges(w)
  for(let tr of w.trees){
   let {x,z,h}=tr,k=tr.kind<.34?'fir':tr.kind<.52?'birch':'oak',dry=k!=='fir'&&(tr.bare??(tr.id*7)%10<4),f=dry?bare[k==='birch'?2:tr.id%2]:kinds[k][tr.id%2],q=k==='fir'?1.12:k==='birch'?1.26:1.16,a=tr.id*2.4,lean=k==='fir'?.015:.05,wide=n=>k==='fir'?1:.88+.26*(tr.id*n%1) // одинаковых деревьев не бывает: своя ширина в каждую сторону и лёгкий наклон
   tmp.position.set(x,ground(x,z)-.12,z);tmp.rotation.set(lean*cos(a)*(.3+tr.id*.618%1),tr.kind*170,lean*sin(a)*(.3+tr.id*.618%1));tmp.scale.set(h*q*wide(.618),h*q*(.92+(tr.id%7)*.025),h*q*wide(.381));tmp.updateMatrix()
@@ -418,8 +449,8 @@ function landscape(scene,w){
  // Лес за границей поля боя: те же модели, четверть деревьев сухие
  for(let i=0,R=rng(4853);i<620;i++){
   let a=R()*TAU,o=(748+R()*R()*260)/max(abs(cos(a)),abs(sin(a))),x=cos(a)*o,z=sin(a)*o,v=R(),t=R(),h=11+R()*8,ry=R()*6
-  if(roadDist(x,z)<12&&max(abs(x),abs(z))<900)continue
-  let e=max(abs(x),abs(z))-720,q=clamp(e/210,0,1),hill=24+20*sin(x/143+1)*cos(z/171)+13*sin((x+z)/88),y=mix(ground(x,z),hill,q*q*(3-2*q)),dry=v>.75
+  if(roadDist(x,z)<12&&max(abs(x),abs(z))<900||riverEnds.some(e=>(e.dx?(x-e.x)*e.dx:(z-e.z)*e.dz)>=0&&abs(e.dx?z-e.z:x-e.x)<21))continue
+  let e=max(abs(x),abs(z))-720,q=clamp(e/210,0,1),hill=24+20*sin(x/143+1)*cos(z/171)+13*sin((x+z)/88),y=flood(x,z,mix(ground(x,z),hill,q*q*(3-2*q))),dry=v>.75
   tmp.position.set(x,y-.6,z);tmp.rotation.set(0,ry,0);tmp.scale.set(h*1.15,h*1.12,h*1.15);tmp.updateMatrix()
   ;(dry?bare[i%3]:kinds[v<.5?'fir':'oak'][i%2]).add(x,z,h*.5,tmp.matrix.clone(),dry?0xffffff:v<.5?[0x687566,0x6e7b6a][i%2]:[0x6f7659,0x7e6d4f,0x667057][floor(t*3)])
  }
@@ -427,11 +458,11 @@ function landscape(scene,w){
   let x=R()*1400-700,z=R()*1400-700,q=1.5+R()*1.5
   if(i%18===0){if(crops.indexOf(fieldColor(x,z))!==6&&clear(x,z,3))prop(w,'bale',x,z,R()*3)}
   else if(i%18===9){if(R()<.6&&clear(x,z,4))prop(w,'stump',x,z,R()*TAU)}
-  else if(i%3&&roadDist(x,z)>10&&!obstruct(w,x,z,3))bush([0x6f7459,0x666f55,0x7a704f][i%3],x,ground(x,z)-.15,z,q*1.25,q*(.8+R()*.4),R()*6)
+  else if(i%3&&roadDist(x,z)>10&&!obstruct(w,x,z,3)&&dryLand(w,x,z,-1))bush([0x6f7459,0x666f55,0x7a704f][i%3],x,ground(x,z)-.15,z,q*1.25,q*(.8+R()*.4),R()*6)
  }
  // Столбы ломаются под танком, как заборы. Провода соседних пролётов при этом ложатся на землю
  w.poles=[]
- for(let i=-690,n=0;i<690;i+=42,n++)w.poles.push(Object.assign(prop(w,n%4===2?'pole1':'pole0',7.5,i,0,{up:true}),{rate:1.3,wires:[]}))
+ for(let j=-690,n=0;j<690;j+=42,n++){let i=j;if(w.river&&riverDist(7.5,i)<17){let k=[2,-2,4,-4,6,-6,8,-8,10,-10,12,-12,14,-14,16,-16,18,-18,20,-20,22,-22].find(k=>riverDist(7.5,j+k)>=17);if(k)i+=k}w.poles.push(Object.assign(prop(w,n%4===2?'pole1':'pole0',7.5,i,0,{up:true}),{rate:1.3,wires:[]}))}
  for(let f of flocks)f.build(scene)
 }
 const treeFall=new T.Matrix4(),treeLocal=new T.Matrix4(),treeAxis=new T.Vector3()
@@ -456,7 +487,7 @@ function squash(o,h,f){
 }
 function dropWires(o){
  for(let q of o.wires)if(!q.down){
-  q.down=1;tmp.position.set(q.x,ground(q.x,q.z)+.05,q.z);tmp.rotation.set(Math.atan((ground(q.x,q.z-3.5)-ground(q.x,q.z+3.5))/7),wobble(q.z)*.06,0);tmp.scale.set(WIRE,WIRE,7.05);tmp.updateMatrix()
+  q.down=1;tmp.position.set(q.x,ground(q.x,q.z)+.05,q.z);tmp.rotation.set(Math.atan((ground(q.x,q.z-3.5)-ground(q.x,q.z+3.5))/7),wobble(q.z)*.06,0);tmp.scale.set(WIRE,WIRE,(q.L||7)+.05);tmp.updateMatrix()
   q.mesh.setMatrixAt(q.i,tmp.matrix);q.mesh.instanceMatrix.needsUpdate=true
  }
  o.wires=null
@@ -554,13 +585,14 @@ const trails=(()=>{
   dirty=true
  }
  function edge(c,yaw,half,k,q){const rx=cos(yaw),rz=sin(yaw);for(let j=0;j<2;j++){const s=(j*2-1)*half*WIDE,x=c.x+rx*s,z=c.z+rz*s;q[k+j*3]=x;q[k+j*3+1]=ground(x,z)+.03;q[k+j*3+2]=z}}
- function move(t,late){ // каждый кадр для каждой живой машины рядом
+ function move(t,late,w){ // каждый кадр для каждой живой машины рядом. На настиле следов нет, в воде след не виден, но камыш под гусеницей ложится
   const x=[1.86,1.86,1.84][t.era],half=[.29,.30,.32][t.era];let o=last.get(t)
   if(!o){o={c:[{},{}],way:[0,0],yaw:[t.yaw,t.yaw],e:[new Float32Array(6),new Float32Array(6)]};for(let k=0;k<2;k++){o.c[k]=point(t,t.yaw+PI/2,(k*2-1)*x);edge(o.c[k],t.yaw,half,0,o.e[k])}last.set(t,o);return}
   for(let k=0;k<2;k++){
    const c=point(t,t.yaw+PI/2,(k*2-1)*x),p=o.c[k],d=hypot(c.x-p.x,c.z-p.z);if(d<STEP)continue
-   if(d<5){
-    const i=head%SEG,v=i*4,born=late?now+LATE:now-2.5,smear=clamp(abs(wrap(t.yaw-o.yaw[k]))/d*1.6-.25,0,1),q=o.e[k];P.set(q,v*3);edge(c,t.yaw,half,0,q);P.set(q,v*3+6)
+   const on=d<5?waterway.under(w,c.x,c.z):1
+   if(on!==1){
+    const i=head%SEG,v=i*4,born=on?1e9:late?now+LATE:now-2.5,smear=clamp(abs(wrap(t.yaw-o.yaw[k]))/d*1.6-.25,0,1),q=o.e[k];P.set(q,v*3);edge(c,t.yaw,half,0,q);P.set(q,v*3+6)
     for(let j=0;j<4;j++){const s=o.way[k]+(j>1?d:0);D.set([(j%2*2-1)*WIDE,s,head,born],(v+j)*4);H.set([t.yaw,j>1?smear:o.smear?.[k]||0],(v+j)*2)}
     (o.smear??=[0,0])[k]=smear;o.way[k]+=d;if(o.way[k]>1720)o.way[k]-=1720
     for(const [a,s] of [[pos,3],[way,4],[turn,2]]){a.addUpdateRange(v*s,4*s);a.needsUpdate=true}
@@ -594,18 +626,19 @@ function grassField(){
  let m=new T.MeshLambertMaterial({side:T.DoubleSide,color:0xffffff,alphaTest:.4,alphaToCoverage:true})
  m.userData={cam:{value:new T.Vector2()},span:{value:GRASS*2},press:{value:Array.from({length:6},()=>new T.Vector3(1e5,1e5,0))}}
  m.onBeforeCompile=s=>{
-  Object.assign(s.uniforms,{uNoise:{value:Gfx.noise},uH:{value:heightTex},uCam:m.userData.cam,uSpan:m.userData.span,uPress:m.userData.press,uTrod:{value:trodTex},uTuft:{value:Gfx.tuft},uTime:Gfx.share.time,uZone:Gfx.share.zone,uSnow:Gfx.share.snow})
+  Object.assign(s.uniforms,riverU,{uNoise:{value:Gfx.noise},uH:{value:heightTex},uCam:m.userData.cam,uSpan:m.userData.span,uPress:m.userData.press,uTrod:{value:trodTex},uTuft:{value:Gfx.tuft},uTime:Gfx.share.time,uZone:Gfx.share.zone,uSnow:Gfx.share.snow})
   s.vertexShader=s.vertexShader.replace('#include <common>',`#include <common>
    attribute vec4 off;attribute vec2 aLeaf;varying vec2 vTu;uniform sampler2D uTrod;uniform vec2 uCam;uniform vec3 uPress[6],uZone;uniform float uTime,uSpan,uSnow;varying vec3 vGr;
-   ${landGLSL}${heightGLSL}`)
+   ${landGLSL}${riverGLSL}${heightGLSL}`)
   .replace('#include <begin_vertex>',`
    float S=uSpan;vec2 c=mod(off.xy*S-uCam,S)-S*.5+uCam;
    vec4 n1=texture2D(uNoise,c*.0063),n2=texture2D(uNoise,c*.047);
-   int id=cropId(c+(n2.rg-.5)*7.);float hub=smoothstep(150.,104.,hubD(c)+(n1.g-.5)*46.);
-   float k=mix(cropH(id),.8,hub);float rd=roadD(c)+(n2.r-.5)*3.2;
+   int id=cropId(c+(n2.rg-.5)*7.);bool fv;vec2 fa;float rv=rivD(c),hub=max(smoothstep(150.,104.,hubD(c)+(n1.g-.5)*46.),smoothstep(50.,36.,rv));
+   float k=mix(cropH(id),.8,hub);float rd=min(roadD(c)-1.8*smoothstep(34.,26.,rv),rv<78.?fordD(c,fv,fa):99.)+(n2.r-.5)*3.2; // у моста трава отступает, чтобы не торчать сквозь настил
    k*=mix(.25,1.,smoothstep(.3,.62,n2.g))*(.65+.7*off.z);
    k=mix(k,.75,smoothstep(5.4,6.4,rd)*(1.-smoothstep(7.,10.,rd)));k*=smoothstep(4.9,6.3,rd);
-   vec3 cw=crater(c);if(cw.z>.1)k*=smoothstep(1.05,2.1,length(cw.xy)/cw.z);
+   if(rv<36.)k=mix(k,max(k,(.35+1.5*off.z*n2.g)*smoothstep(4.9,6.3,rd)),smoothstep(30.,18.,rv))*smoothstep(12.4,15.,rv+(n2.g-.5)*3.); // осока у воды выше, но не на съездах, в воде травы нет
+   vec3 cw=crater(c);if(cw.z>.1&&rv>23.)k*=smoothstep(1.05,2.1,length(cw.xy)/cw.z);
    k*=1.-smoothstep(S*.36,S*.5,length(c-uCam));
    for(int i=0;i<6;i++)k*=mix(.16,1.,smoothstep(2.6,4.,length(c-uPress[i].xy)));
    k*=1.-.92*smoothstep(.25,.7,texture2D(uTrod,c/112.).r); // колея примята
@@ -652,9 +685,9 @@ wireMat.onBeforeCompile=s=>{
 }
 function addDetail(scene,w){
  let list=[]
- for(let z=-690,n=0;z<654;z+=42,n++)for(let k of [-1,1])for(let j=0;j<6;j++){
-  let u=j/6,v=(j+1)/6,y0=ground(7.5,z)+8.25,y1=ground(7.5,z+42)+8.25,a=mix(y0,y1,u)-sin(u*PI)*1.3,b=mix(y0,y1,v)-sin(v*PI)*1.3,o={x:7.5+k,z:z+(j+.5)*7,i:list.length}
-  tmp.position.set(o.x,(a+b)/2,o.z);tmp.rotation.set(Math.atan((a-b)/7),0,0);tmp.scale.set(WIRE,WIRE,hypot(7,a-b));tmp.updateMatrix();o.mat=tmp.matrix.clone();list.push(o)
+ for(let n=0;n<w.poles.length-1;n++)for(let k of [-1,1])for(let j=0;j<6;j++){
+  let z=w.poles[n].z,Z=w.poles[n+1].z,L=(Z-z)/6,u=j/6,v=(j+1)/6,y0=ground(7.5,z)+8.25,y1=ground(7.5,Z)+8.25,sag=1.3*sq((Z-z)/42),a=mix(y0,y1,u)-sin(u*PI)*sag,b=mix(y0,y1,v)-sin(v*PI)*sag,o={x:7.5+k,z:z+(j+.5)*L,i:list.length,L}
+  tmp.position.set(o.x,(a+b)/2,o.z);tmp.rotation.set(Math.atan((a-b)/L),0,0);tmp.scale.set(WIRE,WIRE,hypot(L,a-b));tmp.updateMatrix();o.mat=tmp.matrix.clone();list.push(o)
   for(let q of [w.poles[n],w.poles[n+1]])q?.wires.push(o)
  }
  let m=new T.InstancedMesh(shapes.box,wireMat,list.length);for(let o of list){m.setMatrixAt(o.i,o.mat);o.mesh=m}

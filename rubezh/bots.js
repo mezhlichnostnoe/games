@@ -413,6 +413,28 @@ function reverseLane(s,t){
   return true
 }
 
+// Steer onto the axis before entering a narrow crossing. A long straight
+// stretch of road can be represented by only its far end in the A* route.
+function crossingAim(w,t,p){
+  if(!w.river.near[indexAt(t.x,t.z)])return null
+  for(const lane of w.crossings){
+    const side=lane.yaw?t.z-lane.z:t.x-lane.x
+    const along=lane.yaw?t.x-lane.x:t.z-lane.z
+    if(abs(side)>19||abs(along)>36)continue
+    const end=lane.yaw?p.x-lane.x:p.z-lane.z
+    const offset=lane.yaw?p.z-lane.z:p.x-lane.x
+    if(abs(along)>12&&(along*end>0||abs(offset)>10))continue
+    if(abs(along)<=12&&abs(side)>lane.w+1)continue
+    const limit=lane.kind==='bridge'?1.45:4.8
+    let goal
+    if(abs(along)>=12&&abs(side)>limit){
+      goal=Math.sign(along)*max(16,min(22,abs(along)-5))
+    }else goal=(Math.sign(end)||-Math.sign(along)||1)*22
+    return {x:lane.x+(lane.yaw?goal:0),z:lane.z+(lane.yaw?0:goal)}
+  }
+  return null
+}
+
 function pilot(s, t, dt) {
   let a = t.ai
   a.react -= dt
@@ -422,13 +444,14 @@ function pilot(s, t, dt) {
   }
   while (a.route.length > 1 && dist(t, a.route[0]) < 5) a.route.shift()
   let p = a.route[0] || s.zone,
-    angle = bearing(t, p),
+    lane = s.world.river&&crossingAim(s.world,t,p),
+    angle = bearing(t, lane||p),
     d = dist(t, p)
   let delta = wrap(angle - t.yaw)
   let turn = clamp(delta * 2.3, -1, 1),
     drive = abs(delta) > 1.23 ? 0 : abs(delta) > .52 ? .48 : 1
   // Impatient drivers occasionally brake too late at a bend. Never override recovery.
-  if (a.route.length>1 && d<12 && t.v>12 && !a.stop && !a.reverse && !a.escape &&
+  if (!lane && a.route.length>1 && d<12 && t.v>12 && !a.stop && !a.reverse && !a.escape &&
       a.task!==L.toCircle && s.time>(a.nextSlip||0) && abs(wrap(bearing(p,a.route[1])-t.yaw))>.52) {
     a.nextSlip=s.time+17
     if (s.R() < (.15 + .65*(1-a.skill))*(1-a.patience)) {
@@ -442,6 +465,11 @@ function pilot(s, t, dt) {
     drive=max(drive,.74)
   }
   if (a.route.length === 1 && d < 15) drive = min(drive, d < 5 ? 0 : .49)
+  if(lane){
+    const err=abs(delta)
+    drive=err>.74?0:err>.28?.31:dist(t,lane)<10?.35:.77
+    turn=clamp(delta*3.5,-1,1)
+  }
   if (a.stop) {
     drive = 0;
     turn = 0

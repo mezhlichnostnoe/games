@@ -38,9 +38,10 @@ const orderRow=s=>{const l=(s.orders||[]).filter(o=>o.have>o.was);return l.lengt
 
 const pages={
  front(){
-  let [place,crowd]=L.valley16.split('/').map(bare),fresh=!profile.matches
+  // карта и погода за меню это уже следующий бой, поэтому доска называет их
+  let crowd=bare(L.valley16.split('/')[1]),fresh=!profile.matches,sky=L['sky_'+Gfx.sky.now?.name]
   return key(L.switchTo,'language','locale alt',' aria-label="'+L.lang+'"')+'<h1>'+L.title+'</h1><h3>'+L.subtitle+'</h3><div class="board">'+
-   '<div class="crowd">'+lampHTML(1)+'<span>'+place+'</span>'+drumHTML(parseInt(crowd),2)+'<span>'+crowd.replace(/^\d+\s*/,'')+'</span></div>'+
+   '<div class="crowd">'+lampHTML(1)+'<span>'+(state.world.river?L.crossing:L.valley)+(sky?'<em>'+sky+'</em>':'')+'</span>'+drumHTML(parseInt(crowd),2)+'<span>'+crowd.replace(/^\d+\s*/,'')+'</span></div>'+
    key(bare(L.play),'go','big')+
    '<div class="levels" aria-label="'+L.level+'">'+difficultyNames.map((name,k)=>'<button data-action="level'+k+'" aria-pressed="'+(profile.level===k)+'">'+lampHTML(profile.level===k)+'<span>'+name+'</span></button>').join('')+'</div>'+
    '<div class="pair">'+key(L.how,'help')+key(L.demo,'demo')+'</div>'+

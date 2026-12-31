@@ -158,16 +158,21 @@ function tossTurret(g,p,v,era,R){
   turn(roll*(lay+TAU)*u+(f<.46?roll*.20*sin(f/.46*PI):0),nose*u+.8*sin(u*PI)*(1-u*.4))
   return out.set(X*u+side*.34*slide,f?y1+hop:h+up*age-4.9*age*age,Z*u)
  }
- let at=new T.Vector3()
+ let at=new T.Vector3(),back=v.g.quaternion.clone().invert() // остов наклонён по склону, полёт башни считается без наклона
  g.userData.toss={T:T1,at:wx,pose,world:(age,o)=>{pose(age,o);let x=wx(o.x,o.z),z=wz(o.x,o.z);return o.set(x,base+o.y,z)},
-  update(age){if(done)return;pose(age,at);v.tower.quaternion.copy(q);v.tower.position.copy(at).sub(c.copy(C).applyQuaternion(q));done=age>T1+1.6}}
+  update(age){if(done)return;pose(age,at);v.tower.quaternion.copy(q);v.tower.position.copy(at).sub(c.copy(C).applyQuaternion(q));v.tower.quaternion.premultiply(back);v.tower.position.applyQuaternion(back);done=age>T1+1.6}}
  g.userData.detail=n=>v.detail(n===2&&!done?1:n)
 }
 // ---------- Объекты на карте ----------
+// Наклон по склону, как у живой машины: [тангаж, крен]. l и w: сколько метров от центра до опоры вдоль и поперёк
+function lieOn(p,yaw,l=2,w=2){let h=(a,d)=>{let q=point(p,a,d);return ground(q.x,q.z)};return [Math.atan((h(yaw,l)-h(yaw,-l))/l/2),Math.atan((h(yaw+PI/2,w)-h(yaw-PI/2,w))/w/2)]}
 function siteModel(p){
- let g=new T.Group(),R=rng(p.id*71+9)
+ let g=new T.Group(),R=rng(p.id*71+9),park=p.park||p,up=0
  if(p.kind==='shop'||p.kind==='repair'||p.kind==='depot'){
   let o=new T.Mesh(Art.geo('site',[p.kind]),artMat),shown=0;o.castShadow=o.receiveShadow=true;g.add(o)
+  if(p.kind==='depot'){ // грузовик стоит на колёсах, а не висит над склоном. Его середина в трёх метрах от начала модели
+   let yaw=p.yaw||0,[a,b]=lieOn(park,yaw,3,1.2),c=new T.Vector3(3,0,0),f=point(park,yaw,3),e=point(park,yaw,-3);o.rotation.set(a,0,b);o.position.copy(c).sub(tmpVector.copy(c).applyEuler(o.rotation));up=(ground(f.x,f.z)+ground(e.x,e.z))/2-ground(park.x,park.z)
+  }
   g.userData.detail=n=>{if(n!==shown){shown=n;o.geometry=Art.geo('site',[p.kind+['','~','~~'][n]])}}
  }else{
   // Брошенная или подбитая машина той же эпохи, что и погибшая
@@ -176,11 +181,10 @@ function siteModel(p){
   let l=scarsOf(p),v=vehicle({era,id:p.id,m:[l.gun||0,l.plates?1:0,0,0,0,0],parts:0,toss:p.toss,scars:l},false,scrap?1:.62,false,true)
   // Углы приходят из правил: башня стоит ровно там, где её объём в физике (chat/003-dims.md)
   let yaw=p.yaw||0;v.body.rotation.set(0,0,(R()-.5)*.02);v.tower.rotation.set(0,yaw-(p.gun??yaw),0);v.barrel.rotation.x=-.05-R()*.04
-  v.run.odo=[p.id,p.id*.6];v.roll();g.add(v.g);g.userData.fire=scrap;g.userData.detail=v.detail
+  v.run.odo=[p.id,p.id*.6];v.roll();{let [a,b]=lieOn(park,yaw);v.g.rotation.set(a,0,b)}g.add(v.g);g.userData.fire=scrap;g.userData.detail=v.detail
   if(p.toss)tossTurret(g,p,v,era,R)
  }
- let park=p.park||p
- g.position.set(park.x-(p.kind==='repair'||p.kind==='depot'?3*cos(p.yaw||0):0),ground(park.x,park.z),park.z)
+ g.position.set(park.x-(p.kind==='repair'||p.kind==='depot'?3*cos(p.yaw||0):0),ground(park.x,park.z)+up,park.z)
  g.rotation.y=-(p.yaw||0)
  return g
 }

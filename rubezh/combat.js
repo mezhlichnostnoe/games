@@ -34,7 +34,18 @@ function crossesBox(x,z,y,dx,dz,dy,c,s,width,front,back,low,high) {
 }
 
 function cover(w, x, z, y, px=x, pz=z, py=y, shell=null) {
-  if (y <= ground(x, z)) {
+  if(w.river&&w.river.near[indexAt(x,z)]){
+    const b=bridgeAt(w,x,z)
+    if(b?.hp>0&&y<=b.y){
+      if(shell){shell.block=b;shell.material='wood'}
+      return true
+    }
+    if(y<=w.river.level&&depth(x,z)>0){
+      if(shell)shell.material='water'
+      return true
+    }
+  }
+  if (y <= landHeight(x, z)) {
     if (shell) shell.material='soil'
     return true
   }
@@ -124,6 +135,18 @@ const drop = 9.81 / (2 * rules.shotSpeed ** 2)
 const gravityDrop=power=>power?drop/(1+.30*power)**2:drop
 
 function solution(t, target, height = t.aimHeight) {
+  // Aiming at the centre of an empty bridge lowers the gun onto the
+  // deck. The live shell and the player preview share this solution.
+  if(!target&&activeTerrain?.river&&height!==1){
+    for(const b of activeTerrain.bridges){
+      const d=dist(t,b)
+      if(!b.hp||d<14||d>165||bridgeAt(activeTerrain,t.x,t.z)===b)continue
+      const error=abs(wrap(bearing(t,b)-t.gun))
+      if(error*d>3)continue
+      const y=ground(t.x,t.z)+2.32
+      return {y,slope:clamp((b.y-y)/d+gravityDrop(t.charge)*d,-.45,.45)}
+    }
+  }
   let p = target ? intercept(t, target) : point(t, t.gun, 165)
   let d = max(6, dist(t, p)),
     y = ground(t.x, t.z) + 2.32
@@ -383,6 +406,10 @@ function batter(s, b, force, by) {
   b.struck=s.time
   if (b.hp>0) return
   b.hp=0
+  if(b.kind==='bridge'){
+    collapseBridge(s,b,by)
+    return
+  }
   b.tall=b.h
   b.h=b.kind==='barn' ? 1.5 : b.h>=8 ? 1.9 : 1.7
   b.fallen=s.time
@@ -411,6 +438,43 @@ function batter(s, b, force, by) {
     if (s.finished) return
   }
 }
+function collapseBridge(s,b,by){
+  const w=s.world
+  b.fallen=s.time
+  s.metrics.bridges=(s.metrics.bridges||0)+1
+  effect(s,'bridgeFall',b,b.y,1.2)
+  // Reopen the submerged foundation and refresh only this crossing.
+  for(let k=-30;k<=30;k+=GRID)for(let side=-12;side<=12;side+=GRID){
+    const x=b.x+(b.yaw?k:side),z=b.z+(b.yaw?side:k),i=indexAt(x,z)
+    w.blocked[i]=+obstruct(w,x,z,4.5)
+    w.wading[i]=+(depth(x,z)>.15)
+  }
+  const reason=L.bridgeFall||(language==='ru'?'Обвал моста':'Bridge collapse')
+  for(const u of s.tanks){
+    if(u.hp<=0)continue
+    u.ai.replan=0
+    if(bridgeAt(w,u.x,u.z)!==b)continue
+    u.v*=.25
+    u.progress=0
+    u.ai.plan=0
+    u.hurt=s.time
+    effect(s,'splash',u,w.river.level,.85)
+    const loss=min(round(u.cap/3),u===by?max(0,u.hp-1):u.hp)
+    if(!loss)continue
+    u.hp-=loss
+    u.threat={a:bearing(u,b),at:s.time,amount:loss,face:1}
+    u.lastDamage={...u.threat,name:reason}
+    tell(s,u,'−'+ceil(loss)+'  '+reason,'bad')
+    if(by&&by!==u){
+      ;(u.contributors??=new Set()).add(by.id)
+      by.dealt+=loss
+      tell(s,by,reason+'  −'+ceil(loss)+' · '+u.name,'good')
+    }
+    if(u.hp<=0)destroy(s,u,by,0,reason)
+    if(s.finished)return
+  }
+}
+
 function fly(s, dt) {
   for (let q of s.shaken?.splice(0)||[]) if (!s.finished) batter(s,q[0],70,q[1])
   if (s.finished) return
@@ -419,7 +483,8 @@ function fly(s, dt) {
     if (!result) continue
     if (result==='tank') impact(s,q,q.target,q.hit)
     else if (result==='cover') {
-      effect(s,'dust',q,q.y,.45)
+      if(q.material==='water')effect(s,'splash',q,s.world.river.level,.6)
+      else effect(s,'dust',q,q.y,.45)
       if (q.block) batter(s,q.block,q.damage,q.t)
     }
     s.shells.splice(i,1)
