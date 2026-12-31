@@ -111,7 +111,7 @@ const Gfx=(()=>{
   for(let [u,k] of [['uHaze','haze'],['uLit','lit'],['uDark','dark'],['uDisc','disc']])sky[u].value.setRGB(...w[k]);sky.uEmber.value=w.ember;sky.uVeil.value=w.veil;sky.uFlash.value.z=sky.uFar.value.z=0;share.wind.value=w.wind;share.rain.value=w.rain;share.snow.value=w.snow||0
   return w
  }
- // Ночной свет для всех материалов сразу. fogFlare: место ракеты и сила; fogLamp: фара своей машины и сила; fogBeam: куда она светит. fogYard: фонари ближайшей мастерской или маячок летучки и сила; fogTurn: как площадка повёрнута и далеко ли столбы, у маячка куда смотрит луч
+ // Ночной свет для всех материалов сразу. fogFlare: место ракеты и сила; fogLamp: фара своей машины и сила; fogBeam: куда она светит. fogYard: фонари ближайшей мастерской или маячок летучки и сила; fogTurn: как площадка повёрнута и далеко ли столбы, у маячка куда смотрит луч, −1 это красный огонь на ящике
  // three.js копирует настройки шейдера каждому материалу, но массив чисел передаёт по ссылке. Поэтому хватает заготовок, а менять можно в одном месте
  const night={fogFlare:{value:share.flare},fogLamp:{value:share.lamp},fogBeam:{value:share.beam},fogYard:{value:share.yard},fogTurn:{value:share.turn}}
  for(let s of [...Object.values(T.ShaderLib).map(s=>s.uniforms),T.UniformsLib.fog])if(s.fogColor)Object.assign(s,night)
@@ -130,9 +130,9 @@ const Gfx=(()=>{
   if(fogFlare.w>0.)reflectedLight.directSpecular=min(reflectedLight.directSpecular,vec3(.7)); // иначе крыша под нужным углом горит белым листом
   if(fogYard.w>0.){vec3 yp=cameraPosition+vFogP-fogYard.xyz,yl=-yp;float yk=1.;
    if(fogTurn.z>0.){vec2 q=vec2(yp.x*fogTurn.x+yp.z*fogTurn.y,yp.z*fogTurn.x-yp.x*fogTurn.y),n=vec2(q.x<0.?-1.:1.,q.y<0.?-1.:1.)*fogTurn.z-q;yl.xz=vec2(n.x*fogTurn.x-n.y*fogTurn.y,n.x*fogTurn.y+n.y*fogTurn.x);}
-   else yk=.10+pow(max(dot(yp.xz,fogTurn.xy)/max(length(yp.xz),.01),0.),22.)*2.6;
+   else if(fogTurn.z>-.5)yk=.10+pow(max(dot(yp.xz,fogTurn.xy)/max(length(yp.xz),.01),0.),22.)*2.6;
    float y2=dot(yl,yl),yf=max(0.,1.-y2/1300.);
-   if(yf>0.){directLight.direction=normalize((viewMatrix*vec4(yl,0.)).xyz);directLight.color=(fogTurn.z>0.?vec3(1.,.70,.36)*210./(y2+12.):vec3(1.,.40,.06)*380./(y2+30.))*(yk*yf*yf*fogYard.w);directLight.visible=true;RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);}}
+   if(yf>0.){directLight.direction=normalize((viewMatrix*vec4(yl,0.)).xyz);directLight.color=(fogTurn.z>0.?vec3(1.,.70,.36)*210./(y2+12.):fogTurn.z<-.5?vec3(1.,.055,.02)*330./(y2+16.):vec3(1.,.40,.06)*380./(y2+30.))*(yk*yf*yf*fogYard.w);directLight.visible=true;RE_Direct(directLight,geometryPosition,geometryNormal,geometryViewDir,geometryClearcoatNormal,material,reflectedLight);}}
   #endif`
  }
  const V=v=>'vec3('+[v.x??v.r,v.y??v.g,v.z??v.b].map(n=>n.toFixed(4)).join()+')'
@@ -433,8 +433,9 @@ const Gfx=(()=>{
      // Вспышка и пожар освещают дым и пыль вокруг себя (uLamp: место и сила)
      // Дым и пыль берут цвет погоды (uAir): в грозу темнее, на закате темнее и теплее
      if(iVar.w>2.5&&iVar.w<3.5)vC.g*=uAir.g;else vC.rgb*=mix(uAir,vec3(1.),iVar.y);
-     vec3 dl=iPos.xyz-uLamp.xyz;float lamp=uLamp.w/pow(dot(dl,dl)+1.5,.85);if(iVar.w>2.5&&iVar.w<3.5)vC.b=min(lamp*.15,.5);else vC.rgb*=1.+min(lamp,4.)*(1.-iVar.y)*uTint;
+     vec3 dl=iPos.xyz-uLamp.xyz;float lamp=uLamp.w/pow(dot(dl,dl)+1.5,.85);if(iVar.w>2.5&&iVar.w<3.5)vC.b=min(lamp*.15,.36);else vC.rgb*=1.+min(lamp,4.)*(1.-iVar.y)*uTint;
      if(fogFlare.w>0.){vec3 fl=iPos.xyz-fogFlare.xyz;float k=1.+(1.-iVar.y)*fogFlare.w*min(9.,3.6e4/(dot(fl,fl)+1.5e3));if(iVar.w>2.5&&iVar.w<3.5)vC.g*=k;else vC.rgb*=k;}
+     vC.rgb*=mix(1.,clamp(.30*length(mvPosition.xyz)/iPos.w,.10,1.),step(.5,iVar.y)*step(iVar.w,2.5)); // огонь в упор не заливает весь экран белым
      vec2 p=position.xy*vec2(1.,iVar.z);float s=sin(iVar.x),c=cos(iVar.x);
      vec2 o=mat2(c,s,-s,c)*p*iPos.w;mvPosition.xy+=o;gl_Position=projectionMatrix*mvPosition;
      // Насколько этот край клуба выше земли, в долях мягкой полосы. Огню, искрам и комьям это не нужно
@@ -454,11 +455,14 @@ const Gfx=(()=>{
       return (1.-sqrt(x*x+.025)/w)*.80+k*(.55+1.15*y)-y*.44-y*y*y*.85+.22+(vC.r-1.)*.55; // корень скругляет хребет: без него от языка остаётся тонкая игла
      }
      void main(){bool camp=vV.w>3.5,boil=vV.w>2.5&&!camp,fire=vV.w>1.5&&vV.w<2.5;vec2 q=vU;if(fire)q.x+=(sin(q.y*6.-uT*11.+vV.x*40.)*.08+sin(q.y*13.-uT*17.+vV.x*70.)*.035)*q.y;vec4 t=texture2D(map,q);float a=(fire?t.b:boil?t.a:mix(t.a,t.g,vV.w))*vC.a*smoothstep(0.,1.,vS);
+     if(fire){ // край языка рвёт шум, чем дальше от корня, тем сильнее: гладкий язык похож на осколок стекла
+      float n=texture2D(uNoise,vec2(vU.x*.42+vV.x*3.1,vU.y*.10*vV.z-uT*1.1)).g*.65+texture2D(uNoise,vec2(vU.x*.95+vV.x*5.3,vU.y*.24*vV.z-uT*1.9)).r*.45;a*=smoothstep(.30,.62,n+.42*(1.-vU.y)*(1.-vU.y)+t.b*.10);
+      a*=a*(1.-.55*vU.y);} // жар в десятки раз ярче белого, и без квадрата мягкий край снова становится остриём
      vec3 c=vC.rgb*(fire?mix(vec3(1.2,1.1,1.),vec3(.8,.46,.24),vU.y):vec3(mix(.45+t.r*1.05,1.,vV.w)));
      if(boil){ // остывает пятнами: в трещинах дыма ещё виден жар, цвет идёт от белого через жёлтый и рыжий к багровому.
       // Рыжий тут нарочно неяркий: ярче 1,5 тонмаппинг выбеливает его в розовый. Где горячо, копоть темнее, иначе серый с красным дают тот же розовый
       float n=t.r*1.35-.22+(texture2D(map,q*vec2(.47,.53)+vec2(.21,.13)).r-.5)*.9,h=max(vC.r*1.34*(n*.75+t.g*.75)-(1.-vC.r)*.42,0.),w=smoothstep(.62,1.2,h);
-      c=vC.g*(1.+vC.b*uTint)*(.35+t.r*1.1)*(1.-.88*smoothstep(0.,.26,h))+vec3(2.6*pow(h,1.35)+7.*w,.95*pow(h,2.3)+6.*w,.05*h*h*h+3.4*smoothstep(.8,1.35,h));
+      c=vC.g*(1.+vC.b*uTint)*(.35+t.r*1.1)*(1.-.88*smoothstep(0.,.26,h))+vec3(2.4*pow(h,1.42)+7.*w,1.22*pow(h,2.12)+6.*w,.05*h*h*h+3.4*smoothstep(.8,1.35,h));
      }
      if(camp){float h=max(blaze(vC.b),0.),w=smoothstep(.62,1.2,h);a=smoothstep(0.,.22,h)*smoothstep(1.,.80,abs(vU.x*2.-1.))*smoothstep(1.,.86,vU.y)*smoothstep(0.,.07,vU.y)*vC.a;
       c=vec3(2.1*pow(h+.08,1.15)+5.5*w,(.80*pow(h+.03,2.1)+3.7*w)*vC.g,(.04*h*h+1.6*smoothstep(.85,1.4,h))*vC.g);}
@@ -471,19 +475,24 @@ const Gfx=(()=>{
      #include <colorspace_fragment>
      // У пустого края карточки свет должен дойти до нуля, иначе у яркого огня видны прямые углы
      gl_FragColor=vec4(gl_FragColor.rgb*mix(a,max(smoothstep(0.,.14,a),vV.y*20.-19.),vV.y),a*(1.-vV.y));
+     #ifdef TONE_MAPPING
+      // Лёгкий режим складывает уже готовые цвета, и слои огня давали белую бумагу. Поэтому жёлтая середина там перекрывает то, что за ней, а рыжий край прибавляется
+      gl_FragColor.a=max(gl_FragColor.a,vV.y*(camp?.92:fire?.40:0.)*smoothstep(.22,.80,gl_FragColor.g));
+     #endif
      }`}))
    this.mesh.material.uniforms.uH={value:heightTex};this.mesh.material.uniforms.map.value=puffTexture();this.mesh.material.uniforms.uNoise={value:noise};this.mesh.material.uniforms.uT=share.time;this.mesh.frustumCulled=false;this.mesh.renderOrder=5;this.list=[]
   }
   begin(){this.n=0}
   add(x,y,z,size,r,g,b,a,rot=0,glow=0,stretch=1,dot=0){
-   if(!dot&&!glow&&share.snow.value&&r>b*1.18&&r>.09&&r<.3){let k=(r+g+b)/.42;r=.250*k;g=.268*k;b=.292*k} // бурая пыль на снегу становится снежной
+   if(!dot&&!glow&&share.snow.value&&r>b*1.18&&g>r*.6&&r>.09&&r<.3){let k=(r+g+b)/.42;r=.250*k;g=.268*k;b=.292*k} // бурая пыль на снегу становится снежной
    if(a<=.004||this.n>=MAX)return
    let o=this.list[this.n]??=new Float32Array(13);this.n++
    o[0]=x;o[1]=y;o[2]=z;o[3]=size;o[4]=r;o[5]=g;o[6]=b;o[7]=a;o[8]=rot;o[9]=glow;o[10]=stretch;o[11]=dot
   }
-  end(cam){
+  end(cam,flat){
    let p=cam.position,l=this.list.slice(0,this.n)
-   for(let o of l)o[12]=sq(o[0]-p.x)+sq(o[1]-p.y)+sq(o[2]-p.z)
+   // В лёгком режиме дым поверх огня делает его серым, а не тусклым: огонь рисуем после дыма, который висит рядом
+   for(let o of l){o[12]=sq(o[0]-p.x)+sq(o[1]-p.y)+sq(o[2]-p.z);if(flat&&o[9]>.5)o[12]=sq(max(0,Math.sqrt(o[12])-8))}
    l.sort((a,b)=>b[12]-a[12])
    l.forEach((o,i)=>{for(let k=0;k<4;k++){this.a.array[i*4+k]=o[k];this.b.array[i*4+k]=o[4+k];this.c.array[i*4+k]=o[8+k]}})
    for(let k of [this.a,this.b,this.c])k.needsUpdate=true
@@ -498,7 +507,7 @@ const Gfx=(()=>{
   c=A*c;c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);c=clamp(B*c,0.,1.);
   float l=dot(c,vec3(.2126,.7152,.0722));
   // Мир выцветший, но огонь остаётся живым
-  c=mix(vec3(l),c,mix(.66,1.18,smoothstep(.22,.55,c.r-c.b)));
+  c=mix(vec3(l),c,mix(.66,1.08,smoothstep(.22,.55,c.r-c.b)));
   c*=mix(vec3(.90,.99,1.10),vec3(1.03,1.0,.94),smoothstep(.04,.60,l));
   return mix(c,c*c*(3.-2.*c),.34);}`
  {let k='tonemapping_pars_fragment',o='vec3 CustomToneMapping( vec3 color ) { return color; }';if(!T.ShaderChunk[k].includes(o))throw Error('нет CustomToneMapping')

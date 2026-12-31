@@ -308,7 +308,10 @@ function impact(s, q, u, hit) {
       face,
       turret: hit.turret
     }
-    if (u.hp <= 0) destroy(s, u, t, q.power)
+    if (u.hp <= 0) {
+      if(s.human&&u.id===0&&!s.drill)u.drillSetup=drillSetup(u,t,q)
+      destroy(s, u, t, q.power)
+    }
   }
   t.feedback.dmg = dmg
   let detail = part ? ' • ' + part : ''

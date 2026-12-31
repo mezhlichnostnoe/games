@@ -68,15 +68,19 @@ const airlift=(()=>{
   }
  }
  // Красный дым: шашка на ящике горит с самого сброса, след висит в воздухе, на земле встаёт столб
- const tint=[.33,.036,.028]
+ const tint=[.30,.033,.025]
+ // Густой дым не просвечивает: у клуба со стороны неба край светлый, с другой стороны тёмный. ox, oz: где клуб внутри столба, от −.5 до .5
+ const lit=(ox,oz,r)=>max(.30,.78+.95*(oz*.60-ox*.80)+.55*(r-.5))
  function draw(P,s){
+  let night=Gfx.sky.now.night
   for(let d of s.drops||[]){
    if(seen(d,s.time)&&team?.g.visible){ // выхлоп и огни на концах крыльев
     flight(d,s.time,at);let c=cos(d.a),n=sin(d.a),near=d2(at,camera.position)<420*420
     if(near)for(let k of [-1,1]){
      for(let i=0;i<(quality?6:3);i++){let v=(s.time*1.7+i/6)%1,b=3+v*30;P.add(at.x+c*k*3.7-n*b,at.y-1.1-v*.6,at.z+n*k*3.7+c*b,.7+v*3.4,.09,.09,.09,.30*(1-v)*min(1,v*8),i*2+v*2)}
-     P.add(at.x+c*k*14.4,at.y+.1-k*at.roll*14,at.z+n*k*14.4,.55,...(k<0?[9,1.2,.5]:[.7,6,1.6]),.9,0,1,1,1)
+     let lx=at.x+c*k*14.4,ly=at.y+.1-k*at.roll*14,lz=at.z+n*k*14.4;P.add(lx,ly,lz,night?.9:.55,...(k<0?[9,1.2,.5]:[.7,6,1.6]),.9,0,1,1,1);if(night)P.add(lx,ly,lz,5.5,...(k<0?[1.5,.12,.05]:[.09,.95,.24]),.42,0,1,1,1)
     }
+    if(near&&night&&s.time%1.1<.12)P.add(at.x-n*-7.5,at.y+1.6,at.z+c*7.5,3.2,9*core(.3),9*core(.3),10*core(.3),.9,0,1,1,1) // проблесковый огонь на хвосте
    }
    let age=s.time-d.drop;if(age<.2||d2(d,camera.position)>520**2)continue
    let F=dropRules.fall,taken=d.site?.takenAt,quit=taken!=null?s.time-taken:0,burn=min(1,age*2)*clamp(1-quit/1.2,0,1),top=1.95,air=min(age,F),far=clamp((dist(d,camera.position)-70)/190,0,1),big=1+far*.8,clear=Math.exp(-Math.pow(dist(d,camera.position)*Gfx.sky.now.thick,1.35)),dye=tint.map((k,i)=>i?k*clear:k/Math.pow(max(.22,clear),.85)) // издали столб выше, толще и краснее ровно настолько, насколько его съедает дымка
@@ -85,16 +89,16 @@ const airlift=(()=>{
    if(age<F+7){let step=quality?.32:.6;for(let i=0,n=quality?26:13;i<n;i++){
      let b=floor(age/step)*step-i*step;if(b<.25||b>F)continue
      let q=fall(d,b),old=age-b,v=old/(n*step),r=wob(b*7.7+d.x),h=wob(b*3.1+d.z);if(v>=1)continue
-     P.add(q.x+wind[0]*old*1.5+(r-.5)*old*.35,q.y+top+old*.25,q.z+wind[1]*old*1.5+(h-.5)*old*.35,(quality?1:1.35)*(1.0+old*.8+r*.7)*big,...dye.map(k=>k*(.8+.4*h)),.86*(1-v)*(1-v*.6)*min(1,old*6+.2),r*6+old*(h-.5)*.6)}}
+     P.add(q.x+wind[0]*old*1.5+(r-.5)*old*.35,q.y+top+old*.25,q.z+wind[1]*old*1.5+(h-.5)*old*.35,(quality?1:1.35)*(.9+old*.8+r*.9)*big,...dye.map(k=>k*lit(r-.5,h-.5,wob(b*5.3))),.86*(1-v)*(1-v*.6)*min(1,old*6+.2),r*6+old*(h-.5)*.6)}}
    // Столб на земле
    if(age>F){let g=ground(d.x,d.z)+top,life=11,n=quality?far>.4?30:50:far>.4?14:22;for(let i=0;i<n;i++){
      let c=s.time/life+i/n,v=c%1,old=v*life;if(old>age-F+1||old<quit)continue
      let r=wob(floor(c)*3.7+i*5+d.x),h=wob(floor(c)*1.9+i*9+d.z),up=(4.5*old-2.9*(1-Math.exp(-old)))*(1-v*.26)*(1+far*.55),drift=old*old*.12+old*.5
-     P.add(d.x+wind[0]*drift+(r-.5)*(.4+old*.75),g+up,d.z+wind[1]*drift+(h-.5)*(.4+old*.75),(quality?1:1.25)*(1.0+old*(.70+r*.46)*(1-far*.35))*big,...dye.map(k=>k*(.70+.5*h)),.92*(1-v*v)*(1-v*.45)*min(1,old*5+.1)*min(1,(1-v)*4)*(d.site&&s.time-d.land>120?.5:1),r*6+old*(h-.5)*.5)}
+     P.add(d.x+wind[0]*drift+(r-.5)*(.4+old*.75),g+up,d.z+wind[1]*drift+(h-.5)*(.4+old*.75),(quality?1:1.25)*(.9+old*(.55+wob(i*3+floor(c))*.62)*(1-far*.35))*big,...dye.map(k=>k*lit(r-.5,h-.5,wob(i*7.3+floor(c)))*(night?.75+2.6*burn*Math.exp(-up*.20):1)),.92*(1-v*v)*(1-v*.45)*min(1,old*5+.1)*min(1,(1-v)*4)*(d.site&&s.time-d.land>120?.5:1),r*6+old*(h-.5)*.5)}
     // Удар о землю
     let f=age-F;if(f<1.5)for(let i=0,n=quality?16:9;i<n;i++){let r=wob(d.x+i*7),a=(i+r*.7)/n*TAU,go=1-Math.exp(-f*5),w=1+go*(2.2+r*1.8),x=d.x+cos(a)*w,z=d.z+sin(a)*w,v=f/1.5;P.add(x,ground(x,z)+.4+f*.6*r,z,.9+go*1.7+r*.6,.150,.128,.102,.70*(1-v)*(1-v)*min(1,f*20),r*6+f)}
    }
-   if(burn>.02){let q=fall(d,air),y=(age<F?q.y:ground(d.x,d.z))+top,k=burn*(.75+.25*sin(s.time*43)*sin(s.time*29+1)),c=core(.4);P.add(q.x,y,q.z,.34,26*c,5*c,2.4*c,k,0,1,1,1);P.add(q.x,y+.1,q.z,2.6+(age<F?1.4:0),1.5*c,.16*c,.07*c,.55*k,0,1,1,1)}
+   if(burn>.02){let q=fall(d,air),y=(age<F?q.y:ground(d.x,d.z))+top,k=burn*(.75+.25*sin(s.time*43)*sin(s.time*29+1)),c=core(.4);P.add(q.x,y,q.z,.34,26*c,5*c,2.4*c,k,0,1,1,1);P.add(q.x,y+.1,q.z,(night?5.2:2.6)*(1+far*.9)+(age<F?1.4:0),1.5*c,.16*c,.07*c,.55*k,0,1,1,1)}
    // Ящик вскрыли: щепки, солома, пыль
    if(taken!=null&&quit<1.1){let y=ground(d.x,d.z)+1,v=quit/1.1;for(let i=0;i<5;i++){let r=wob(d.x+i*3),a=i*1.3+r,g=1-Math.exp(-quit*5);P.add(d.x+cos(a)*(.5+g*1.6),y+.3*r+g*.6,d.z+sin(a)*(.5+g*1.6),.8+g*1.7,.21,.18,.13,.5*(1-v)*(1-v)*min(1,quit*20),r*6+quit)}
     for(let i=0;i<(quality?16:9);i++){let r=wob(d.x+i*7),q=wob(d.z+i*11),a=r*TAU,h=y+(2+q*3)*quit-6.5*quit*quit;if(h>y-1)P.add(d.x+cos(a)*(.6+2.6*q*quit),h,d.z+sin(a)*(.6+2.6*q*quit),.09+q*.10,.23,.18,.10,.95,a+quit*(6+q*9),0,3.4,1)}}

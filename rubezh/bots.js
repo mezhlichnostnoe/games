@@ -169,15 +169,28 @@ function sense(s, t) {
   let gamble = t.hp > t.cap * .59 && a.risk > 1 && z.r > 58 &&
     (t.progress > 0 || target && target.hp < t.damage * 1.36 && t.cd < 2.7)
   let danger = dist(t, z) > z.r - (gamble ? -15 : max(8, z.r * (.03 + .08 * a.patience)))
-  if (!danger && s.time < a.plan) return
+  // A claimed crate is public news. Release a guard immediately when
+  // sight is lost. A hidden tank must never keep the crew on sentry duty.
+  const stale=a.supply?.takenAt || (a.guard && (!target || d2(target,a.guard)>sq(32)))
+  if (!danger && !stale && s.time < a.plan) return
   a.plan = s.time + .6 + R() * .65
   let p = bestSite(s, t, style)
   let d = target ? dist(t, target) : Infinity
+  a.guard=null
+  a.supply=p?.kind==='drop'?p:null
   a.stop = false;
   a.reverse = false
   let steal = p && p.kind === 'scrap' && style.greed*a.risk > .75 &&
     t.hp > .36*t.cap && !danger && dist(t,p)<92 && disputed(s,t,p)
-  if (steal && dist(t,p)>p.r) {
+  // Only hold a lane when a visible rival is actually approaching the
+  // prize. Reloading or taking damage sends the crew back to manoeuvring.
+  if (!danger && a.supply && target && d2(target,p)<sq(32) &&
+      (a.type===0 || a.patience>.68) && t.cd<1.35 && t.hp>t.cap*.45 &&
+      s.time-t.hurt>2 && d>38 && dist(t,p)>32 && dist(t,p)<130) {
+    a.guard=p
+    a.stop=true
+    pathTo(s,t,target,L.aim)
+  } else if (steal && dist(t,p)>p.r) {
     if (a.raid !== p.id) {
       a.raid = p.id
       s.metrics.raids++
@@ -276,7 +289,7 @@ function sense(s, t) {
 }
 // Probe corridors around the hull. A simple reverse manoeuvre is not
 // sufficient if a new wreck has closed the road behind this tank.
-function escapeHeading(s, t, goal) {
+function escapeHeading(s, t, goal, failed=null) {
   let best = -Infinity,
     heading = t.yaw + PI
   for (let i = 0; i < 24; i++) {
@@ -292,12 +305,56 @@ function escapeHeading(s, t, goal) {
       free = k
     }
     let v = free + cos(a - goal) * min(free * .3, 2) + abs(cos(a - t.yaw)) * .6
+    // On a retry, avoid the failed corridor even if the moving hull
+    // has just cleared the first sample. Favour separation over facing.
+    if(failed!==null && free>0){
+      v-=5*max(0,cos(a-failed))
+      for(const u of s.tanks)if(u!==t&&u.hp>0&&d2(t,u)<sq(6))
+        v-=2*cos(a-bearing(t,u))
+    }
     if (v > best) {
       best = v;
       heading = a
     }
   }
+  // Two hulls less than a centimetre from contact can leave a slot
+  // narrower than our 15 degree scan. Try the bisector pointing out of
+  // the pinch. Check the actual first centimetre, not just the far end.
+  if(best<=.61){
+    const close=s.tanks.filter(u=>u!==t&&u.hp>0&&d2(u,t)<sq(5.36))
+    // A wreck and a tank can pinch the hull in exactly the same way.
+    nearBlocks(s.world,t.x,t.z,6,b=>{
+      if(b.roundHull&&d2(t,b)<sq(b.w+3.06))close.push(b)
+      return false
+    })
+    for(let i=0;i<close.length;i++)for(let j=i+1;j<close.length;j++){
+      const first=bearing(t,close[i]),second=bearing(t,close[j])
+      const out=first+wrap(second-first)*.5+PI
+      for(const a of [out,out+PI]){
+        let free=true
+        for(const k of [.01,.1,.35,.7,1.5,2,3,4,5]){
+          const q=point(t,a,k)
+          if(obstruct(s.world,q.x,q.z,2.7)||s.tanks.some(u=>u!==t&&u.hp>0&&d2(q,u)<25)){
+            free=false;break
+          }
+        }
+        if(free)return a
+      }
+    }
+  }
   return heading
+}
+
+// At point blank range the crew does not have to stay parked after
+// firing. Allow a short reverse only toward a clear, safe patch. This is
+// an ordinary driving order: no extra grip, speed, spotting or free turn.
+function reverseLane(s,t){
+  for(let i=1;i<=10;i++){
+    const p=point(t,t.yaw,-i)
+    if(dist(p,s.zone)>=s.zone.r-6 || obstruct(s.world,p.x,p.z,3.1) ||
+       s.tanks.some(u=>u!==t&&u.hp>0&&d2(p,u)<25))return false
+  }
+  return true
 }
 
 function pilot(s, t, dt) {
@@ -353,6 +410,9 @@ function pilot(s, t, dt) {
   }
   if (a.stuck > (blockedByTank ? .28+.16*a.patience : .68) && a.escape <= 0) {
     a.escape = 2.45;
+    a.exitBlocked=0
+    a.exitDrive=false
+    a.retried=false
     a.exit = escapeHeading(s, t, angle);
     a.origin = {
       x: t.x,
@@ -363,9 +423,20 @@ function pilot(s, t, dt) {
     a.side *= -1
   }
   if (a.escape > 0) {
+    // Only count drive commands that actually failed. A turn in place,
+    // a damaged track and normal acceleration are not a second jam.
+    if(a.exitDrive&&!t.track&&hypot(t.vx,t.vz)<.6)a.exitBlocked+=dt
+    else a.exitBlocked=0
+    if(!a.retried && a.exitBlocked>.2){
+      a.retried=true
+      a.exit=escapeHeading(s,t,angle,a.exit)
+      a.back=abs(wrap(a.exit-t.yaw))>PI/2
+      a.exitBlocked=0
+    }
     let error = wrap(a.exit + (a.back ? PI : 0) - t.yaw)
     drive = abs(error) < .16 ? (a.back ? -.59 : .71) : 0
     turn = clamp(error * 4, -1, 1) * (t.v < -.6 ? -1 : 1)
+    a.exitDrive=drive!==0
     a.escape -= dt;
     a.stuck = 0
     if (dist(a.origin, t) > 7 || a.escape <= 0) {
@@ -373,6 +444,16 @@ function pilot(s, t, dt) {
       a.plan = 0;
       a.replan = 0
     }
+  }
+  // Brake on the near edge of the 11 m service ring. Driving right to
+  // the marker means hitting the solid cargo before the next decision.
+  const cargo=a.supply
+  if(cargo && !cargo.takenAt && !a.escape && !a.reverse && a.goal &&
+     d2(a.goal,cargo)<1 && a.task!==L.toCircle && !a.guard && t.v>=0 &&
+     (s.time-t.hurt>=1.5 || !a.target)){
+    const gap=dist(t,cargo)
+    if(gap<9.7 && closestService(s,t)===cargo)drive=turn=0
+    else if(gap<20 && drive>0)drive=min(drive,Math.sqrt(max(0,32*(gap-6)))/t.top)
   }
   // On the introductory road let the first crew finish its workshop stop.
   if(s.human&&s.seed===3084&&t.id===1&&t.era&&s.time<36&&
@@ -413,7 +494,26 @@ function pilot(s, t, dt) {
     hold=true
     fire=false
   }
+  if(a.pullAway){
+    const move=a.pullAway
+    if(s.time>move.end||t.track||a.escape||t.progress>0||a.task===L.toCircle||
+       dist(t,move)>5||!reverseLane(s,t)){
+      a.pullAway=null
+      a.plan=0
+    }else if(s.time>=move.start){
+      drive=-.5
+      turn=0
+    }
+  }
   if (fire && u) {
+    if(a.stop&&a.task===L.aim&&!t.track&&!a.escape&&t.progress===0&&d2(t,u)<sq(9)){
+      // Let the current shot go first, then reconsider while reloading.
+      a.plan=0
+      if(abs(wrap(bearing(t,u)-t.yaw))<.85 && reverseLane(s,t)){
+        const start=s.time+.12+.22*a.patience
+        a.pullAway={x:t.x,z:t.z,start,end:start+1.1}
+      }
+    }
     a.nextFire = s.time + t.reload + (s.level === 0 ? 1.1 + 1.2 * a.patience : 0)
     let direction = bearing(t, u),
       armor = protection(u, direction, false).thickness

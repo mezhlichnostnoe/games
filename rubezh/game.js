@@ -84,6 +84,7 @@ function nextSeed(){
 }
 
 function newBattle(n, observe = false, south = !profile.matches) {
+  savedResult=null
   seed = n;
   state = battle(seed, !observe, south, profile.level);
   state.south = south;
@@ -114,7 +115,7 @@ function gameEvent(name, detail) {
 
 function record() {
   let t = state.tanks[0]
-  if (state.recorded || state.demo) return
+  if (state.recorded || state.demo || state.drill) return
   state.recorded = true
   rewardCrew(state,t,profile)
   // Account for half of each 15 XP kill, rounding the total once per battle.
@@ -289,6 +290,11 @@ loot.onclick = e => {
   if (b && shownOffer === state.offer) selectLoot(+b.dataset.choice)
 }
 function panel(next) {
+  if(state.drill&&next==='map')return
+  if(state.drill&&next!=='play'){
+    ctx.setTransform(dpr,0,0,dpr,0,0)
+    ctx.clearRect(0,0,W,H)
+  }
   if(next!==mode){rewardFailed=false;cancelTrigger()}
   if(next==='play'&&trialPaint!==null&&!state.demo&&state.time===0)trial(null)
   let moving = inBattle(next) && inBattle(mode)
@@ -305,6 +311,10 @@ function panel(next) {
   actions = {};
   if (!moving) acc = 0
   setPads(next,moving)
+  if(state.drill&&touchMode&&next==='play'){
+    const map=pads.querySelector('[data-pad="map"]')
+    if(map)map.hidden=true
+  }
   if (notifiedLive !== inBattle(next)) {
     notifiedLive = inBattle(next)
     gameEvent('playstate', {
@@ -326,8 +336,13 @@ function panel(next) {
     planner(state, state.tanks[0]);
     return
   }
+  if (mode === 'end' && state.drill){
+    overlay.innerHTML='<main class="end">'+drillResults(state)+'</main>'
+    return
+  }
   if (mode === 'end') record()
   overlay.innerHTML = '<main class="' + mode + '">' + menuPage(mode) + '</main>'
+  if((mode==='end'&&state.tanks[0].drillSetup)||(mode==='pause'&&state.drill))drillPanel()
   if (mode === 'review') {
     drawReview(state)
     overlay.querySelectorAll('[data-entry]').forEach(el => {
@@ -353,6 +368,9 @@ function cycle() {
 function act(action) {
   if(Platform.blocked()||!state)return
   rewardFailed=false
+  if(action==='practice')return openDrill()
+  if(action==='battleResult'||(state.drill&&action==='quit'))return leaveDrill()
+  if(state.drill&&['trial','double','review','export','watch','again','new','home'].includes(action))return
   if(action==='trial'||action==='double')return video(action)
   if (action==='language' && mode==='front') {
     setLanguage(language==='ru'?'en':'ru',true)
@@ -497,7 +515,8 @@ window.addEventListener('keydown', e => {
     return
   }
   if (e.code === 'Escape') {
-    if (mode === 'crew') panel('front')
+    if (mode==='end'&&state.drill)leaveDrill()
+    else if (mode === 'crew') panel('front')
     else if (mode === 'review') panel('end')
     else if (mode === 'help') act('back')
     else if (mode === 'quit') panel('pause')
@@ -708,9 +727,13 @@ function frame(now) {
           tell(state,me,touchMode?L.reverseTouch:L.reverseWreck)
         }
       }
-      samplePlayer(state);
+      if(!state.drill)samplePlayer(state);
       actions = {};
       acc -= rules.step
+      if(state.drill&&drillDone(state)){
+        panel('end')
+        break
+      }
       if (state.finished || inBattle(mode) && state.tanks[0].hp <= 0) {
         let seen = mode !== 'map'
         panel('end');
@@ -743,7 +766,8 @@ function frame(now) {
       let tail=state.tail||0;state.time+=tail
       let v=updateScene(state,shot,a,zoom,pitch,front,after?dt*.62:dt)
       state.time-=tail
-      if (live && mode!=='map') drawHUD(state,t,a,v,zoom,keys.KeyM && mode==='watch',mode==='watch')
+      if(live&&state.drill)drillHUD(state,t,a,v)
+      else if (live && mode!=='map') drawHUD(state,t,a,v,zoom,keys.KeyM && mode==='watch',mode==='watch')
       else if (mode!=='map') ctx.clearRect(0,0,W,H)
     }
     if (live || after) smoothFrame(state,clamp(acc/rules.step,0,1),render)

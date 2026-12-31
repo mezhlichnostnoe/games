@@ -219,7 +219,10 @@ function groundMaterial(){
    float zd=length(p-uZone.xy)-uZone.z;
    if(uSnow>0.){// Первый снег: на пашне лежит в бороздах, в колеях и у воронок грязь, возле огня растаял. Ветер кладёт его полосами
     vec4 w1=texture2D(uNoise,vec2(p.x*.021+p.y*.009,p.y*.083-p.x*.030));
-    float lie=n2.r*.42+n3.g*.26+n1.b*.32+.20-rows*rowK*.62*(1.-edge)*(1.-road)*(1.-verge)-rut*(.34+.2*road)-road*(.13+.10*n2.g)+.17*road*exp(-pow(o*1.15,2.))-hole*.9-ring*(.55+.5*n3.r)-yard*.10-bare*.16,sn=uSnow*smoothstep(.40,.60,lie)*(1.-smoothstep(-24.,-7.,zd+(n3.g-.5)*9.))*(1.-gPool);
+    // Вокруг воронки по снегу лучами разбросана земля, вода внутри замёрзла и припорошена
+    float fling=cy*smoothstep(.70,1.,cd)*(1.-smoothstep(1.02,1.20+1.7*ray*ray*ray*(.4+n3.r),cd)),ice=gPool*hole;
+    float lie=n2.r*.42+n3.g*.26+n1.b*.32+.20-rows*rowK*.62*(1.-edge)*(1.-road)*(1.-verge)-rut*(.34+.2*road)-road*(.13+.10*n2.g)+.17*road*exp(-pow(o*1.15,2.))-hole*(.34+.34*n3.g)-fling*(.34+.5*n3.r)-yard*.10-bare*.16,sn=uSnow*smoothstep(.40,.60,lie)*(1.-smoothstep(-24.,-7.,zd+(n3.g-.5)*9.))*(1.-gPool+ice*smoothstep(.46,.58,n3.r*.6+n2.b*.4));
+    c=mix(c,vec3(.070,.084,.096)*(.7+.6*n3.g),ice);gRough=mix(gRough,.26,ice);gWave*=1.-ice;
     vec3 cold=vec3(.45,.48,.53)*(.74+.30*w1.g+.18*n2.g)*(.88+.24*gG.a);c=mix(c*mix(1.,.72,uSnow),cold,sn);gRough=mix(gRough,.84,sn);gK*=1.-.72*sn;gWave+=(w1.rb-.5)*vec2(.20,.55)*sn;gSnow=sn;
    }
    if(zd>-34.){
@@ -387,7 +390,7 @@ function landscape(scene,w){
  bushes=new Flock('bush',[[['leaf'],leafy]],[[['leaf~'],leafy]],46)
  let kinds={oak:[grove('oak0',leafy),grove('oak1',leafy)],birch:[grove('birch0',leafy),grove('birch1',leafy)],fir:[grove('fir0',needles),grove('fir1',needles)]}
  let bare=[0,1,2].map(i=>new Flock('dead'+i,[[['wood'],artMat]],[[['wood~'],artMat]],70))
- yardSet={};w.decor=[];w.decorCells=Array.from({length:BN*BN},()=>[]);w.falling=[];w.crunch=[]
+ yardSet={};w.decor=[];w.decorCells=Array.from({length:BN*BN},()=>[]);w.falling=[];w.lying=[];w.crunch=[]
  structures(w)
  let clear=yards(w)
  for(let tr of w.trees){
@@ -421,6 +424,14 @@ function tilt(o,h,f,angle){
  treeFall.makeTranslation(o.x,h-f*.2,o.z).multiply(treeLocal.makeRotationAxis(treeAxis,angle)).multiply(treeLocal.makeTranslation(-o.x,-h,-o.z))
  for(let i of o.items){i.cur=new T.Matrix4().multiplyMatrices(treeFall,i.mat);i.flock.dirty=true}
 }
+// Сбитое дерево ложится по склону. Проехали по нему, крона сминается: сжимаем её поперёк ствола, иначе ветки торчат сквозь корпус машины
+function layTree(tr,f,flat){
+ let h=ground(tr.x,tr.z),S=sin(tr.angle),C=-cos(tr.angle),L=tr.h,k=.74*flat
+ tr.rest??=1.5+clamp(Math.atan2(h-ground(tr.x+S*L,tr.z+C*L),L),-.32,.32)
+ treeAxis.set(C,0,-S)
+ treeFall.makeTranslation(tr.x,h-f*.2,tr.z).multiply(treeLocal.makeRotationAxis(treeAxis,f*f*tr.rest)).multiply(treeLocal.set(1-k*S*S,0,-k*S*C,0, 0,1,0,0, -k*S*C,0,1-k*C*C,0, 0,0,0,1)).multiply(treeLocal.makeTranslation(-tr.x,-h,-tr.z))
+ for(let i of tr.items){i.cur=new T.Matrix4().multiplyMatrices(treeFall,i.mat);i.flock.dirty=true}
+}
 // Стог, мешки, телега не падают набок, а плющатся и вдавливаются в грязь
 function squash(o,h,f){
  treeAxis.set(-cos(o.angle),0,-sin(o.angle));let k=f*(2-f)
@@ -443,7 +454,14 @@ function animateNature(s,near=[]){
  for(let i of socks)if(seen(i)){(i.cur=i.own??=new T.Matrix4()).copy(i.mat).multiply(treeLocal.makeRotationY(.42+.13*sin(T0*.8+i.x)+.05*sin(T0*2.3+i.z))).multiply(treeLocal.makeRotationZ(-.05+.05*sin(T0*1.3+i.x)+.02*sin(T0*3.7)));i.flock.dirty=true}
  for(let tr of s.world.trees){
   if(!tr.down||tr.settled||!tr.items)continue
-  let f=clamp((s.time-tr.at)*1.35,0,1);tilt(tr,ground(tr.x,tr.z),f,f*f*1.5);tr.settled=f>=1
+  // Чем быстрее танк, тем резче падает дерево: иначе машина успевает проехать под ним и ветки проходят сквозь башню
+  if(!tr.rate){let v=0;for(let t of near)if(d2(tr,t)<36)v=max(v,abs(t.v));tr.rate=clamp(.75+v*.22,1.35,3.3)}
+  let f=clamp((s.time-tr.at)*tr.rate,0,1);layTree(tr,f,0);tr.settled=f>=1;if(tr.settled)s.world.lying.push(tr)
+ }
+ for(let l=s.world.lying,k=l.length-1;k>=0;k--){
+  let tr=l[k];if(tr.flatAt==null)for(let t of near)if(abs(t.v)>.4){let dx=t.x-tr.x,dz=t.z-tr.z,S=sin(tr.angle),C=-cos(tr.angle),u=dx*S+dz*C;if(u>-1.5&&u<tr.h+2.6&&abs(dx*C-dz*S)<3){tr.flatAt=s.time;break}}
+  if(tr.flatAt==null)continue
+  let f=clamp((s.time-tr.flatAt)*3.4,0,1);layTree(tr,1,f*(2-f));if(f>=1)l.splice(k,1)
  }
 // Заборы и дворовая мелочь ломаются под танком. На бой это не влияет
  let w=s.world
@@ -539,3 +557,98 @@ function addDetail(scene,w){
  m.renderOrder=-1;scene.add(m)
  scene.add(grassMesh??=grassField()) // рельеф у всех карт один, поле травы переживает бой
 }
+// ---------- Вороньё ----------
+// Две стаи сидят на полях впереди и взлетают от машин и выстрелов, третья кружит в небе между машиной и серединой круга. На бой не влияет, ночью птиц нет
+const crows=(()=>{
+ const TRIS=11,FIELD=11,SKY=10,N=FIELD*2+SKY,pos=new Float32Array(N*TRIS*9),geo=new T.BufferGeometry(),attr=new T.BufferAttribute(pos,3).setUsage(T.DynamicDrawUsage)
+ geo.setAttribute('position',attr);const mesh=new T.Mesh(geo,new T.MeshBasicMaterial({color:0x08090b,side:T.DoubleSide}));mesh.frustumCulled=false
+ let list=[],world=null,dice=0,cry=null
+ const r=()=>wob(++dice*1.37+.21),rr=(a,b)=>a+(b-a)*r()
+ // Птица: x вправо, y вверх, z назад. Плечо, локоть и конец крыла задаёт взмах; у сидящей крылья сложены вдоль спины
+ // точки: 0 клюв, 1–2 бока, 3 спина, 4 брюхо, 5 огузок, 6–7 хвост, дальше крылья
+ const w2=new Float32Array(18*3),tri=[[0,1,5],[0,5,2],[0,3,5],[0,5,4],[5,6,7],[8,9,10],[10,9,11],[9,12,11],[13,14,15],[15,14,16],[14,17,16]]
+ function shape(sit,beat,sweep){ // beat: взмах −1…1
+  const p=(i,x,y,z)=>{w2[i*3]=x;w2[i*3+1]=y;w2[i*3+2]=z},f=sit?1.5:1
+  p(0,0,sit?.05:0,-.27);p(1,-.055*f,0,-.03);p(2,.055*f,0,-.03);p(3,0,.055*f,-.04);p(4,0,-.055*f,-.02);p(5,0,0,.15);p(6,sit?-.03:-.075,0,.31);p(7,sit?.03:.075,0,.31)
+  for(const [k,b] of [[-1,8],[1,13]]){
+   if(sit){p(b,k*.07,.07,-.10);p(b+1,k*.105,.01,.03);p(b+2,k*.07,-.05,.04);p(b+3,k*.06,-.02,.16);p(b+4,k*.03,.0,.33);continue}
+   const e=.27*sin(beat*.95),t=e+.36*sin(beat*1.25-.1),c=1-.25*abs(beat)
+   p(b,k*.045,.02,-.12);p(b+1,k*.29*c,e,-.15+sweep*.05);p(b+2,k*.045,.02,.08);p(b+3,k*.28*c,e-.01,.08);p(b+4,k*.64*c,t,.02+sweep*.16)
+  }
+ }
+ let n=0
+ function put(b,s){ // точки птицы в мир
+  const cy=cos(b.yaw),sy=sin(b.yaw),cp=cos(b.pitch),sp=sin(b.pitch),cr=cos(b.roll),sr=sin(b.roll),z=b.size*s
+  for(const f of tri)for(const i of f){
+   let x=w2[i*3]*z,y=w2[i*3+1]*z,q=w2[i*3+2]*z,a=x*cr-y*sr,h=x*sr+y*cr;x=a;y=h*cp-q*sp;q=h*sp+q*cp // крен, потом тангаж
+   pos[n++]=b.x+x*cy-q*sy;pos[n++]=b.y+y;pos[n++]=b.z+x*sy+q*cy
+  }
+ }
+ function flock(sky){return {sky,mode:'none',at:0,cx:0,cz:0,H:sky?rr(17,24):rr(18,27),R:sky?rr(24,32):rr(14,22),spin:r()<.5?1:-1,birds:Array.from({length:sky?SKY:FIELD},()=>({x:0,y:0,z:0,vx:0,vy:0,vz:0,yaw:0,pitch:0,roll:0,size:rr(1.25,1.6),a:r(),b:r(),c:r(),sit:false,wait:0,beat:r()*9,peck:0}))}}
+ const free=(w,x,z,q)=>abs(x)<650&&abs(z)<650&&!nearBlocks(w,x,z,q,()=>true)
+ // Садимся на открытое место впереди игрока, где-нибудь за сотню метров: оттуда птицы ещё чёрные точки, и видно, как к ним подъезжаешь
+ function place(f,s,t,yaw,near,far){
+  for(let k=0;k<14;k++){
+   const a=yaw+rr(-1.15,1.15),d=rr(near,far),x=t.x+sin(a)*d,z=t.z-cos(a)*d
+   if(!free(s.world,x,z,14)||hypot(x-s.zone.x,z-s.zone.z)>s.zone.r-14||s.tanks.some(u=>u.hp>0&&hypot(u.x-x,u.z-z)<60))continue
+   f.cx=x;f.cz=z;return true
+  }
+  return false
+ }
+ const spot=(f,b)=>{const a=b.a*TAU,d=1.5+b.b*7;return [f.cx+cos(a)*d,f.cz+sin(a)*d*.7]}
+ function perch(f){for(const b of f.birds){const [x,z]=spot(f,b);Object.assign(b,{x,z,y:ground(x,z),vx:0,vy:0,vz:0,yaw:b.c*TAU,pitch:0,roll:0,sit:true})}f.mode='sit'}
+ function hang(f){for(const b of f.birds){const a=b.a*TAU,d=f.R*(.55+.9*b.b);Object.assign(b,{x:f.cx+cos(a)*d,z:f.cz+sin(a)*d,vx:-sin(a)*8*f.spin,vz:cos(a)*8*f.spin,vy:0,sit:false,wait:-9,go:0});b.y=ground(f.cx,f.cz)+f.H*(.75+.5*b.c)}f.mode='air';f.until=1e9}
+ function scare(f,from,now){
+  const away=bearing(from,{x:f.cx,z:f.cz});f.mode='air';f.at=now;f.until=now+rr(17,27)
+  for(const b of f.birds){const d=hypot(b.x-from.x,b.z-from.z),a=away+(b.a-.5)*1.7;b.wait=now+.05+b.b*.45+max(0,d-26)*.02;b.go=a}
+  f.cx+=sin(away)*36;f.cz-=cos(away)*36;cry={x:from===f?f.cx:f.birds[0].x,z:f.birds[0].z,at:now}
+ }
+ function threat(f,s){
+  const p={x:f.cx,z:f.cz};for(const u of s.tanks)if(u.hp>0){const d=dist(u,p);if(d<30+min(14,abs(u.v))||d<130&&s.time-u.shot<.15)return u}
+  for(const e of s.fx)if(e.type==='blast'&&s.time-e.at<.2&&dist(e,p)<170)return e
+ }
+ function fly(f,b,now,dt){
+  let tx,ty,tz,hard=1.5
+  if(f.mode==='land'){
+   const [hx,hz]=spot(f,b),dx=hx-b.x,dz=hz-b.z,d=hypot(dx,dz),low=ground(b.x,b.z),k=min(9,1+d*.55)
+   if(d<.9&&b.y-low<.5){Object.assign(b,{y:ground(b.x,b.z),vx:0,vy:0,vz:0,pitch:0,roll:0,sit:true});return}
+   tx=dx/(d||1)*k;tz=dz/(d||1)*k;ty=clamp((low+min(f.H,d*.42)+.1-b.y)*.9,-4.2,2.5);hard=2.4;b.brake=clamp(1-d/9,0,1)
+  }else{
+   const dx=b.x-f.cx,dz=b.z-f.cz,d=hypot(dx,dz)||1,R=f.R*(.55+.9*b.b),pull=clamp((R-d)*.09,-1.1,1.1),k=8.2+1.6*b.c
+   tx=(-dz/d*f.spin+dx/d*pull)*k;tz=(dx/d*f.spin+dz/d*pull)*k
+   const rise=now-b.wait;if(rise<2.2){const m=1-rise/2.2;tx=mix(tx,sin(b.go)*8,m);tz=mix(tz,-cos(b.go)*8,m)}
+   ty=clamp((ground(b.x,b.z)+f.H*(.75+.5*b.c)+2.4*sin(now*.23+b.a*9)-b.y)*.45,-2.2,4.4);b.brake=0
+  }
+  const k=min(1,dt*hard);b.vx+=(tx-b.vx)*k;b.vy+=(ty-b.vy)*k;b.vz+=(tz-b.vz)*k;b.x+=b.vx*dt;b.y=max(ground(b.x,b.z)+.05,b.y+b.vy*dt);b.z+=b.vz*dt
+  const flat=hypot(b.vx,b.vz),yaw=flat>.4?atan2(b.vx,-b.vz):b.yaw,turn=wrap(yaw-b.yaw);b.yaw=yaw;b.roll+=(clamp(turn/max(dt,.004)*.42,-.75,.75)-b.roll)*min(1,dt*4);b.pitch=clamp(Math.atan2(b.vy,flat+2)*.8+b.brake*.7,-.6,1)
+  const work=clamp(.55+b.vy*.22+b.brake,.0,1),glide=b.vy<.8&&!b.brake&&sin(now*.42+b.a*TAU)>.35?0:1;b.lift=(b.lift??1)+(max(work,.35)*glide-(b.lift??1))*min(1,dt*3);b.beat+=dt*(17+15*work+5*b.c)
+ }
+ return {
+  mesh,get cry(){return cry},
+  reset(s){world=s.world;dice=(s.seed||1)%997*31;list=[flock(0),flock(0),flock(1)];mesh.visible=false;cry=null},
+  update(s,t,yaw,menu,dt){
+   if(world!==s.world)return
+   n=0;const now=visualTime;dt=min(dt,.05)
+   if(!Gfx.sky.now.night)for(const f of list){
+    if(f.sky){
+     const a=menu?yaw+.3:bearing(t,s.zone),q=menu?95:min(80,dist(t,s.zone)),x=t.x+sin(a)*q,z=t.z-cos(a)*q,d=hypot(x-f.cx,z-f.cz)
+     if(f.mode==='none'||d>260){f.cx=x;f.cz=z;hang(f)}else if(d>1){const k=min(1,6*dt/d);f.cx+=(x-f.cx)*k;f.cz+=(z-f.cz)*k}
+    }else{
+     const d=hypot(f.cx-t.x,f.cz-t.z)
+     if(f.mode==='none'||d>330){if(!(f.next>now)){f.next=now+1.5;if(place(f,s,t,yaw,f.mode==='none'?70:150,f.mode==='none'?190:240))perch(f)}if(f.mode==='none')continue}
+     if(f.mode==='sit'){const u=threat(f,s);if(u)scare(f,u,now)}
+     else if(f.mode==='air'&&now>f.until){f.until=now+3;const keep=[f.cx,f.cz];if(place(f,s,{x:f.cx,z:f.cz},rr(0,TAU),30,110)){f.mode='land'}else [f.cx,f.cz]=keep}
+     else if(f.mode==='land'){const u=threat(f,s);if(u){for(const b of f.birds)b.sit=false;scare(f,u,now)}else if(f.birds.every(b=>b.sit))f.mode='sit'}
+    }
+    for(const b of f.birds){
+     if(b.sit&&f.mode==='air'&&now>=b.wait){b.sit=false;b.vx=sin(b.go)*2;b.vz=-cos(b.go)*2;b.vy=3.2;b.yaw=b.go;b.lift=1}
+     if(b.sit){ // клюёт, оглядывается, иногда поворачивается
+      const k=sin(now*.7+b.a*40)*sin(now*.31+b.b*17),peck=k>.35?max(0,sin(now*7+b.c*9)):0;b.pitch+=((peck>.2?-.75:.42)-b.pitch)*min(1,dt*9);if(sin(now*.9+b.c*31)>.985)b.yaw+=dt*4
+      shape(true,0,0);const y=b.y;b.y=y+.15*b.size;put(b,1);b.y=y
+     }else{fly(f,b,now,dt);shape(false,sin(b.beat)*(b.lift??1)+.12,1-(b.lift??1));put(b,1)}
+    }
+   }
+   mesh.visible=n>0;geo.setDrawRange(0,n/3);attr.needsUpdate=n>0
+  }
+ }
+})()

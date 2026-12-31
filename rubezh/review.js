@@ -191,3 +191,98 @@ function exportReview(s) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 2500)
 }
+
+// A short, unranked rematch. The original record, reward and journal stay
+// on the suspended match so that returning is safe even after spectating.
+let savedResult=null
+function openDrill(){
+  if(mode!=='end'||state.after>0)return
+  const original=savedResult?.state||state
+  const setup=original.tanks[0].drillSetup
+  if(!setup||!original.recorded||original.demo)return
+  const s=battle(original.seed,true,false,original.level)
+  if(!prepareDrill(s,setup))return
+  savedResult??={state:original,watch,yaw,pitch,cacheMap,waypoint,focus}
+  state=s
+  state.tanks[0].name=L.you
+  state.tanks[0].paint=original.tanks[0].paint
+  watch=focus=pitch=0
+  yaw=state.tanks[0].gun
+  waypoint=autoPath=null
+  initScene(state)
+  resize()
+  panel('play')
+}
+function leaveDrill(){
+  if(!savedResult)return
+  const old=savedResult
+  savedResult=null
+  state=old.state
+  watch=old.watch;yaw=old.yaw;pitch=old.pitch
+  cacheMap=old.cacheMap;waypoint=old.waypoint;focus=old.focus
+  initScene(state)
+  resize()
+  panel('end')
+}
+function drillResults(s){
+  const t=s.tanks[0],d=s.drill,ok=t.penetrations>=d.goal
+  const title=ok?L.drillClear:t.hp<=0?L.knockedOut:L.drillTimeout
+  const note=ok?L.drillWin+(s.time-d.start).toFixed(1).replace('.',language==='ru'?',':'.')+L.seconds:
+    !t.hits?L.drillAim:t.hits>t.penetrations?L.drillTry:L.drillTurn
+  const rows=[[t.penetrations+'/'+d.goal,L.drillGoal],[t.fired,L.drillShots],
+    [d.range,L.drillRange+' '+L.meters.trim()],[t.dealt,L.damageStat]]
+  return plateHead(L.drillTitle,ok?'':'red')+'<h2>'+title+'</h2><div class="stats">'+
+    rows.map(([v,k])=>'<span>'+drumHTML(v)+k+'</span>').join('')+'</div>'+
+    '<p class="lesson">'+note+'</p><p>'+L.drillNoXP+'</p><nav>'+
+    key(L.drillAgain,'practice','big')+key(L.drillBack,'battleResult')+'</nav>'
+}
+function drillPanel(){
+  const nav=overlay.querySelector('nav')
+  if(!nav)return
+  if(state.drill&&mode==='pause'){
+    const leave=nav.querySelector('[data-action="quit"]')
+    if(leave)leave.outerHTML=key(L.drillBack,'battleResult')
+    else nav.insertAdjacentHTML('beforeend',key(L.drillBack,'battleResult'))
+  }else if(mode==='end'&&!state.drill&&!state.demo&&state.tanks[0].drillSetup){
+    const review=nav.querySelector('[data-action="review"]')
+    if(review)review.insertAdjacentHTML('beforebegin',key(L.drillButton,'practice'))
+    else nav.insertAdjacentHTML('beforeend',key(L.drillButton,'practice'))
+  }
+}
+function drillHUD(s,t,angle,view){
+  unit=1
+  ctx.setTransform(dpr,0,0,dpr,0,0)
+  ctx.clearRect(0,0,W,H)
+  sights(s,t,angle,view,zoom)
+  const d=s.drill,x=W/2,small=touchMode||W<920
+  const left=ceil(max(0,d.end-s.time))
+  const ready=ceil(s.openingUntil-s.time)
+  const size=small?13:16
+  Look.plate(8,7,small?165:214,60)
+  textAt(frames[t.era].name,18,28,size,white)
+  textAt(ceil(t.hp)+' / '+t.cap,small?162:210,28,size,white,'right')
+  Look.bar(18,36,small?144:192,14,t.hp/t.cap,t.hp<t.cap*.36?red:mint,10)
+  tag(L.drillTitle+'  ·  '+stamp(left),x,22,left<=5?red:gold,size)
+  tag(L.drillGoal+'  '+t.penetrations+' / '+d.goal,x,small?49:55,white,size)
+  const note=s.notices.find(n=>n.end>s.time)
+  if(note)tag(note.msg,x,touchMode?H-105:H*.64,note.kind==='bad'?red:mint,size)
+  const status=t.cd?L.loading+t.cd.toFixed(1):L.ready
+  const shell=t.useSpecial?L.special+t.special:L.apShort
+  tag(status+(touchMode?'':'   ·   '+shell+'   ·   '+aimZones[t.aimHeight]),x,H-(touchMode?74:34),t.cd?gold:mint,size)
+  if(ready>0&&(!touchMode||!note))tag(L.drillWait+ready+L.seconds,x,H-(touchMode?101:68),white,size)
+  if(touchMode){
+    const cx=stick.id==null?87:stick.x,cy=stick.id==null?H-87:stick.y
+    circle(cx,cy,56,'rgba(12,14,10,.52)',1,true)
+    circle(cx,cy,56,'#afa891',2)
+    const u=cx+stick.turn*38,v=cy-stick.drive*38
+    if(!Look.icon('stick',u-31,v-31,62))circle(u,v,22,'#8a7a58',1,true)
+    touchLabel('shell',shell,t.useSpecial)
+    touchLabel('smoke',L.smokeLeft+(t.smokeCd?ceil(t.smokeCd)+L.sec:t.smokes))
+    touchLabel('kit',L.kitLeft+(t.repairCd?ceil(t.repairCd)+L.sec:t.kits))
+    touchLabel('lock',tracked?L.tracking:L.target,softLock)
+    touchLabel('zoom',L.zoom,zoom)
+    touchLabel('height',aimZones[t.aimHeight])
+  }else{
+    tag('P / Esc  ·  '+bare(L.pauseTitle),W-105,30,white,13)
+  }
+}

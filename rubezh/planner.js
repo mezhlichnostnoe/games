@@ -51,9 +51,28 @@ function departurePath(w,t,line){
   }
   return line
 }
+// A crate is solid. Aim at the usable side of its service ring so the
+// driver can also leave for the workshop without crossing the crate.
+function cargoEntry(s,t,p){
+  if(p.kind!=='drop')return p
+  let best=null,cost=Infinity
+  const start=bearing(p,t)
+  for(const i of [0,1,-1,2,-2,3,-3,4]){
+    const q=point(p,start+i*PI/4,7.5)
+    if(obstruct(s.world,q.x,q.z,3.4))continue
+    const score=dist(t,q)+(direct(s.world,t,q)?0:18)
+    if(score<cost){best=q;cost=score}
+    if(!i&&score<dist(t,q)+1)break
+  }
+  return best||p
+}
+function cargoContested(s,t,p){
+  return p.kind==='drop'&&s.tanks.some(u=>u!==t&&d2(p,u)<sq(34)&&visible(s,t,u))
+}
 function automaticRoute(s,t,p) {
   if (!autoPath || autoPath.p!==p || autoPath.until<=s.time || autoPath.count!==s.count) {
-    let line = direct(s.world,t,p) ? [p] : route(s.world,t,p)
+    const entry=cargoEntry(s,t,p)
+    let line = direct(s.world,t,entry) ? [entry] : route(s.world,t,entry)
     autoPath={p,line:departurePath(s.world,t,line),until:s.time+.95,count:s.count}
   }
   let line=autoPath.line
@@ -82,7 +101,8 @@ function travelSafe(s,p,seconds){
 // Estimate travel through the actual navigation grid, including braking and
 // changing direction after a stop. The planner never writes simulation state.
 function travelLeg(s,t,from,to,heading,elapsed){
-  const line=direct(s.world,from,to)?[to]:route(s.world,from,to)
+  const end=cargoEntry(s,from,to)
+  const line=direct(s.world,from,end)?[end]:route(s.world,from,end)
   if(!line.length)return null
   let last=from,metres=0,turn=0,first=true
   const speed=max(8,t.top*.68)
@@ -98,13 +118,13 @@ function travelLeg(s,t,from,to,heading,elapsed){
     if(!travelSafe(s,q,elapsed+turn+metres/speed))return null
     last=q
   }
-  const time=elapsed+turn+max(0,metres-to.r)/speed+siteDuration(to)
-  return travelSafe(s,to,time)?{time,heading,metres}:null
+  const time=elapsed+turn+max(0,metres-(end===to?to.r:0))/speed+siteDuration(to)
+  return travelSafe(s,end,time)?{time,heading,metres,end}:null
 }
 let supplyPlan=null
 function secondPart(s,t){
   const valid=p=>p&&siteAvailable(t,p,s.time)&&dist(p,s.zone)<=s.zone.r&&
-    (p.kind!=='scrap'||dist(p,t)<=t.spot)
+    (p.kind!=='scrap'||dist(p,t)<=t.spot)&&!cargoContested(s,t,p)
   // Keep the timed first encounter only on the signposted southern start.
   // Skipping that wreck or taking a different starting road uses the normal plan.
   if(s.seed===3084&&s.south!==false&&!s.openingContact&&s.time<40&&
@@ -118,7 +138,7 @@ function secondPart(s,t){
   if(!shops.length)return null
   const options=[]
   for(const site of s.world.sites){
-    if(!['wreck','depot','scrap'].includes(site.kind)||!valid(site))continue
+    if(!['wreck','depot','scrap','drop'].includes(site.kind)||!valid(site))continue
     const d=dist(t,site)
     if(d>440)continue
     if(d<site.r)return site
@@ -136,7 +156,7 @@ function secondPart(s,t){
     if(!legs.has(site))legs.set(site,travelLeg(s,t,t,site,t.yaw,0))
     const leg=legs.get(site)
     if(!leg)continue
-    const finish=travelLeg(s,t,site,shop,leg.heading,leg.time)
+    const finish=travelLeg(s,t,leg.end,shop,leg.heading,leg.time)
     if(!finish)continue
     // Avoid flickering directions and needless U-turns for a marginal gain.
     const keep=prev?.state===s&&prev.site===site?1.5:0
@@ -146,7 +166,7 @@ function secondPart(s,t){
     // Prefer the inward route if it costs only a few more seconds.
     const outward=max(0,dist(site,s.zone.next)-dist(t,s.zone.next))
     const retreat=min(6,.65*outward/max(8,t.top*.68))
-    const cost=finish.time+reverse+retreat-keep-(site.kind==='scrap'?1:0)
+    const cost=finish.time+reverse+retreat-keep-(site.kind==='scrap'?1:site.kind==='drop'?2:0)
     if(cost<score){pair=candidate;score=cost}
   }
   supplyPlan={...pair,state:s,until:s.time+(pair?1.2:.5),count:s.count}
@@ -190,18 +210,18 @@ function recoveryGoal(s,t){
   const z=s.zone
   const prev=recoveryPlan
   if(prev?.state===s&&prev.until>s.time&&prev.count===s.count&&prev.parts===t.parts&&
-      (!prev.site||siteAvailable(t,prev.site,s.time)&&travelSafe(s,prev.site,prev.eta))){
+      (!prev.site||siteAvailable(t,prev.site,s.time)&&!cargoContested(s,t,prev.site)&&travelSafe(s,prev.site,prev.eta))){
     if(prev.site)return siteGoal(s,t,prev.site)
   }else{
     let site=null,eta=Infinity,score=Infinity
     for(const p of s.world.sites){
-      if(p.kind!=='repair'&&p.kind!=='shop'||!siteAvailable(t,p,s.time))continue
+      if(!['repair','shop','drop'].includes(p.kind)||!siteAvailable(t,p,s.time)||cargoContested(s,t,p))continue
       if(dist(t,p)>min(320,z.r+45))continue
       const leg=travelLeg(s,t,t,p,t.yaw,0)
       if(!leg)continue
       // Include the time to drive back into the upcoming safe area.
       const retreat=max(0,dist(p,z.next)-z.next.r+10)
-      const cost=leg.time+retreat/max(8,t.top*.6)+(p.kind==='shop'&&t.era?4:0)
+      const cost=leg.time+retreat/max(8,t.top*.6)+(p.kind==='shop'&&t.era?4:p.kind==='drop'?6:0)
       if(cost>=score||cost>33||!travelSafe(s,p,leg.time+2))continue
       site=p;score=cost;eta=leg.time+2
     }
@@ -259,7 +279,8 @@ function guide(s, t) {
   }
   if (s.time >= routeAge) {
     routeAge = s.time + 1.6
-    routeLine = departurePath(s.world,t,direct(s.world,t,p)?[p]:route(s.world,t,p))
+    const entry=cargoEntry(s,t,p)
+    routeLine = departurePath(s.world,t,direct(s.world,t,entry)?[entry]:route(s.world,t,entry))
   }
   while (routeLine.length > 1 && dist(t, routeLine[0]) < 8 && departureClear(s.world,t,routeLine[1])) routeLine.shift()
   return {

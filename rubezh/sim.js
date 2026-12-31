@@ -632,6 +632,71 @@ function destroy(s, t, by, power = 0) {
   }
 }
 
+// Collision energy is measured along the line of contact. A fast pass
+// alongside another hull, or two machines in convoy, costs no HP.
+function ramMass(t){
+  return [27,37,49][t.era]+1.5*t.m[1]
+}
+function ramLoss(t,other,face,closing){
+  const share=2*ramMass(other)/(ramMass(t)+ramMass(other))
+  const armor=[.60,1,1.12][face]*frames[t.era].armor[face]/t.armor[face]
+  return min(floor(t.cap*.25),max(1,round((closing-6)*1.75*share*armor)))
+}
+function ram(s,t,u){
+  const a=bearing(t,u)
+  const toward=t.v*cos(t.yaw-a),against=-u.v*cos(u.yaw-a)
+  const closing=toward+against
+  if(closing<=6+1e-7 || t.hp<=0 || u.hp<=0)return
+  // A continuous push is one hit. Re-arm only after physical separation.
+  const key=min(t.id,u.id)*32+max(t.id,u.id)
+  const pairs=s.ramPairs??=new Map()
+  if(pairs.has(key))return
+  pairs.set(key,[t,u])
+  const frontT=protection(t,a+PI,false).face,frontU=protection(u,a,false).face
+  let one=ramLoss(t,u,frontT,closing),two=ramLoss(u,t,frontU,closing)
+  // In the last duel only, resolve a mutual knockout by remaining durability
+  // relative to the hit, then momentum. Never finish with zero survivors.
+  if(s.count===2 && t.hp<=one && u.hp<=two){
+    const margin=t.hp*two-u.hp*one
+    if(margin>0 || (margin===0 && toward*ramMass(t)>against*ramMass(u)))one=max(0,floor(t.hp-1))
+    else two=max(0,floor(u.hp-1))
+  }
+  const m=s.metrics.ramming??={hits:0,kills:0,damage:0}
+  m.hits++
+  const mid={x:(t.x+u.x)/2,z:(t.z+u.z)/2}
+  effect(s,'ram',mid,ground(mid.x,mid.z)+1.3,.48,clamp((closing-6)/22,.12,1))
+  function damage(v,by,loss,face,dir){
+    const amount=min(loss,ceil(v.hp))
+    if(!amount)return 0
+    v.hp-=amount
+    v.hurt=s.time
+    v.progress=0
+    v.ai.plan=0
+    v.threat={a:dir,at:s.time,amount,face}
+    v.lastDamage={...v.threat,name:by.name,ram:true}
+    ;(v.contributors??=new Set()).add(by.id)
+    by.dealt+=amount
+    m.damage+=amount
+    if(!s.metrics.first)s.metrics.first=s.time
+    return amount
+  }
+  one=damage(t,u,one,frontT,a)
+  two=damage(u,t,two,frontU,a+PI)
+  for(const [v,by] of [[t,u],[u,t]]){
+    if(v.hp<=0){
+      destroy(s,v,by)
+      v.loss.ram=true
+      s.feed[0].who=v.name+' · '+L.ramHit
+      s.feed[0].ram=true
+      m.kills++
+    }
+  }
+  if(s.human && (t.id===0||u.id===0)){
+    const [own,hit]=t.id===0?[one,two]:[two,one]
+    tell(s,s.tanks[0],L.ramHit+' · '+L.dmg+hit+' / −'+own,own>hit?'bad':'info')
+  }
+}
+
 function drive(s, t, throttle, turn, dt) {
   let oldX = t.x,
     oldZ = t.z,
@@ -649,18 +714,26 @@ function drive(s, t, throttle, turn, dt) {
   let x = t.x + dx * t.v * dt,
     z = t.z + dz * t.v * dt
 
-  function free(x, z) {
+  let contact=null
+  function free(x, z, probe=false) {
     if (obstruct(s.world, x, z, 2.7)) return false
     for (let u of s.tanks)
-      if (u !== t && u.hp > 0 && sq(u.x - x) + sq(u.z - z) < 25) return false
+      if (u !== t && u.hp > 0 && sq(u.x - x) + sq(u.z - z) < 25) {
+        if(probe)contact=u
+        return false
+      }
     return true
   }
-  if (free(x, z)) {
+  if (free(x, z,true)) {
     t.x = x;
     t.z = z
-  } else if (free(x, t.z) && abs(dx) > .15) t.x = x
-  else if (free(t.x, z) && abs(dz) > .15) t.z = z
-  else t.v = 0
+  } else {
+    if(contact)ram(s,t,contact)
+    if(t.hp<=0)return
+    if (free(x, t.z) && abs(dx) > .15) t.x = x
+    else if (free(t.x, z) && abs(dz) > .15) t.z = z
+    else t.v = 0
+  }
   fellTrees(s, t)
   t.vx = (t.x - oldX) / dt;
   t.vz = (t.z - oldZ) / dt
@@ -694,9 +767,78 @@ function trigger(s,t,c,dt){
   clearCharge(t)
   return false
 }
+// A private firing exercise reuses the normal guns, armour and driving.
+// Only relative angles and loadouts survive the transition. The live
+// positions and RNG of the original battle are never passed to the drill.
+function drillSetup(victim,shooter,shot){
+  const pack=(t,dir)=>({era:t.era,m:t.m.slice(),angle:wrap(t.yaw-dir)})
+  return {distance:clamp(round(shot.travel||dist(victim,shooter)),32,150),
+    player:pack(victim,shot.a+PI),opponent:pack(shooter,shot.a)}
+}
+function prepareDrill(s,setup){
+  const [me,enemy]=s.tanks
+  s.tanks=[me,enemy];s.count=2
+  s.time=9 // training skips the opening ceasefire
+  updateZone(s)
+  s.openingContact={id:1,at:s.time}
+  s.openingUntil=s.time+6
+  s.drops=[]
+  s.world.sites=[]
+  for(const [t,p] of [[me,setup.player],[enemy,setup.opponent]]){
+    t.era=p.era;t.m=p.m.slice()
+    stats(t)
+    t.hp=t.cap
+    t.cd=0
+  }
+  enemy.name=L.drillRival
+  // A long shot may have come through a temporary gap in cover. Use
+  // a clear firing lane on a fresh copy of the map at the same range.
+  const R=rng(s.seed*73+11)
+  function place(range){
+    for(let i=0;i<90;i++){
+      const heading=R()*TAU
+      const center=point({x:0,z:0},R()*TAU,40+R()*360)
+      Object.assign(me,point(center,heading,-range/2))
+      Object.assign(enemy,point(center,heading,range/2))
+      if(obstruct(s.world,me.x,me.z,7)||obstruct(s.world,enemy.x,enemy.z,6))continue
+      if(!visible(s,me,enemy)||!visible(s,enemy,me)||!clearRay(s.world,me,enemy,1.4,1.4))continue
+      me.yaw=wrap(heading+setup.player.angle)
+      enemy.yaw=wrap(heading+PI+setup.opponent.angle)
+      me.gun=heading
+      enemy.gun=wrap(heading+PI)
+      // A clear sight line does not guarantee a clear shell trajectory:
+      // hills, low walls and overhanging cover can catch the projectile.
+      if(traceShot(s,me,[enemy],enemy).target!==enemy||
+         traceShot(s,enemy,[me],me).target!==me)continue
+      const charged={...me,charge:1}
+      if(traceShot(s,charged,[enemy],enemy).target!==enemy)continue
+      return true
+    }
+    return false
+  }
+  // Recreate the longest range both crews can see at rest. Firing
+  // flashes and moving targets can be detected farther in a live round.
+  const range=min(setup.distance,me.spot-29,enemy.spot-29)
+  if(!place(range)&&!place(min(range,80))&&!place(40))return false
+  s.drill={start:s.time,end:s.time+25,range:round(dist(me,enemy)),goal:2}
+  return true
+}
+function drillOrder(s,t){
+  const me=s.tanks[0]
+  if(!visible(s,t,me))return {aim:t.gun}
+  const aim=bearing(t,me)
+  return {aim,auto:true,lock:me,aimHeight:0,fire:s.time>=s.openingUntil&&abs(wrap(aim-t.gun))<.04}
+}
+function drillDone(s){
+  return s.finished||s.tanks[0].penetrations>=s.drill.goal||s.time>=s.drill.end-1e-8
+}
+
 function step(s, input = {}) {
   if (s.finished) return
   let dt = rules.step
+  if(s.ramPairs?.size)for(const [key,[t,u]] of s.ramPairs){
+    if(t.hp<=0||u.hp<=0||d2(t,u)>sq(7))s.ramPairs.delete(key)
+  }
   s.time += dt;
   if(s.human&&s.seed===3084&&s.openingUntil==null){
     const me=s.tanks[0]
@@ -726,7 +868,7 @@ function step(s, input = {}) {
         continue
       }
     }
-    let c = t.id === 0 && s.human ? input : pilot(s, t, dt)
+    let c = t.id === 0 && s.human ? input : s.drill ? drillOrder(s,t) : pilot(s, t, dt)
     if (c.height) {
       t.aimHeight = (t.aimHeight + 1) % 3
       tell(s, t, L.aimAt + [L.hullLower, L.turretLower, L.gearLower][t.aimHeight])
@@ -740,6 +882,8 @@ function step(s, input = {}) {
     if (c.kit) repair(s, t)
     if (c.smoke) smoke(s, t)
     drive(s, t, c.brake ? 0 : c.drive || 0, c.turn || 0, dt)
+    if(s.finished)return
+    if(t.hp<=0)continue
     let limit = frames[t.era].slew * dt*(t.charge>0?.6:1)
     t.gun = wrap(t.gun + clamp(wrap((c.aim ?? t.gun) - t.gun), -limit, limit))
     if (discharge) {
@@ -750,7 +894,7 @@ function step(s, input = {}) {
       shoot(s, t, c)
       clearCharge(t)
     }
-    service(s, t, dt)
+    if(!s.drill)service(s, t, dt)
   }
   fly(s, dt)
   airdrop(s)

@@ -126,10 +126,11 @@ function lanterns(P,s,t){
   if(p.kind!=='shop'&&p.kind!=='repair'||p.ready>s.time)continue
   let g=props.get(p);if(!g||!g.visible)continue
   let o=g.position,c=cos(p.yaw||0),n=sin(p.yaw||0),at=(x,y,z)=>[o.x+x*c-z*n,o.y+y,o.z+x*n+z*c],d=dist(t,p),shop=p.kind==='shop',far=hypot(o.x-camera.position.x,o.z-camera.position.z),big=clamp(far/60,1,3),a=visualTime*4.3+p.id*1.7,bx=sin(a),bz=-cos(a)
-  if(shop)for(let i of [-10,10])for(let j of [-10,10]){let q=at(i,3.24,j);P.add(...q,.42*big,26*core(.4),17*core(.36),8*core(.3),night?1:.5,0,1,1,1);if(night)P.add(...q,2.6*big,2.0*core(.5),1.25*core(.5),.5*core(.5),.26,0,1,1,1)}
+  if(shop)for(let i of [-10,10])for(let j of [-10,10]){let q=at(i,3.24,j);P.add(...q,(night?.40:.30)*big,(night?20:6)*core(.4),(night?13.5:4.4)*core(.38),(night?6.4:2.4)*core(.34),night?1:.6,0,1,1,1);if(night)P.add(...q,2.6*big,2.0*core(.5),1.25*core(.5),.5*core(.5),.26,0,1,1,1)}
   else{let q=at(3,3.02,-1.5),x=camera.position.x-q[0],z=camera.position.z-q[2],l=hypot(x,z)||1,f=max(0,(x*bx+z*bz)/l)**14;P.add(...q,.34*big,9*core(.5),3.2*core(.4),.4,night?.8:.5,0,1,1,1);if(f>.02){P.add(...q,(.5+.9*f)*big,34*core(.4),14*core(.3),2*core(.3),f,0,1,1,1);if(night)P.add(...q,(2+5*f)*big,2.2*core(.5),.85*core(.5),.12,.42*f,0,1,1,1)}}
   if(night&&d<near){near=d;let q=shop?at(0,3.24,0):at(3,3.02,-1.5);yard.set([q[0],q[1],q[2],smooth(d,75,50)]);turn.set(shop?[c,n,10,0]:[bx,bz,0,0])}
  }
+ if(night)for(let d of s.drops||[])if(d.site&&d.site.takenAt==null&&s.time-d.land<120){let q=dist(t,d);if(q<near){near=q;yard.set([d.x,ground(d.x,d.z)+2.2,d.z,smooth(q,75,50)*(.8+.2*sin(s.time*43)*sin(s.time*29+1))]);turn.set([1,0,-1,0])}}
 }
 // Фары: светят ночью. Луч из мягких пятен виден в дымке, у встречной машины слепит. Землю и стены освещает только фара своей машины
 const LAMPS=[[1.32,1.84,-2.60],[1.32,1.73,-2.78],[1.32,1.67,-2.78]] // art/tank.py, lamp
@@ -141,7 +142,8 @@ function headlights(P,s,t,menu){
   for(let k of [-1,1]){
    let q=new T.Vector3(k*x,y,z).applyMatrix4(M),cx=camera.position.x-q.x,cy=camera.position.y-q.y,cz=camera.position.z-q.z,l=hypot(cx,cy,cz),face=(cx*dx+cy*dy+cz*dz)/l,glare=smooth(face,-.05,.9)
    for(let i=0,n=quality?16:9,e=16/n;i<n;i++){let j=i*e,g=.25+j*(.30+j*.062);P.add(q.x+dx*g,q.y+dy*g,q.z+dz*g,.42+g*.30,1.,.80,.50,(mine&&!menu?.055:.075)*e/(1+j*.22)*(1-i/n)*(quality?1:.4),0,1,1,1)}
-   if(glare>0){P.add(q.x+dx*.1,q.y,q.z+dz*.1,.34+glare*.5,30*core(.4),24*core(.38),14*core(.34),glare,0,1,1,1);P.add(q.x+dx*.2,q.y,q.z+dz*.2,(1.6+3*glare)*clamp(l/26,.5,2.4),1.,.80,.50,(quality?.34:.13)*glare*glare,0,1,1,1)}
+   // Вблизи светится стекло фары, издали тот же свет слепит и кажется больше самой фары
+   if(glare>0){P.add(q.x+dx*.1,q.y,q.z+dz*.1,.24+glare*.52*clamp(l/38,.06,1.1),15*core(.28),12*core(.27),7*core(.25),glare,0,1,1,1);P.add(q.x+dx*.2,q.y,q.z+dz*.2,(1.6+3*glare)*clamp(l/26,.30,2.4),1.,.80,.50,(quality?.34:.24)*glare*glare,0,1,1,1)}
   }
   if(mine){let q=new T.Vector3(0,y+.1,z-.2).applyMatrix4(M);own.set([q.x,q.y,q.z,menu?.8:1]);Gfx.share.beam.set([dx,dy,dz,0])}
  }
@@ -152,7 +154,7 @@ function disposeScene(){
  sun.shadow.dispose()
  for(let m of [...actors.values(),...props.values()])freeInstances(m.g||m)
  for(let f of flocks)if(f.extra.length)for(let l of f.levels)for(let m of l.ms)m.geometry.dispose()
- scene.remove(skyDome,puffs.mesh,flashLight,rain,serviceRing.mesh,strikes.mesh,blobs.mesh)
+ scene.remove(crows.mesh,skyDome,puffs.mesh,flashLight,rain,serviceRing.mesh,strikes.mesh,blobs.mesh)
  scene.traverse(o=>{if(o.isInstancedMesh)o.dispose()})
 }
 function initScene(s){
@@ -165,7 +167,7 @@ function initScene(s){
  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.05
  Object.assign(sun.shadow.camera,{left:-68,right:68,top:68,bottom:-68,near:4,far:330})
  sun.shadow.camera.updateProjectionMatrix()
- scene.add(skyDome,puffs.mesh,flashLight,rain,serviceRing.mesh,strikes.mesh,blobs.mesh);flashLight.intensity=0;serviceRing.reset();strikes.reset();crash.reset()
+ scene.add(crows.mesh,skyDome,puffs.mesh,flashLight,rain,serviceRing.mesh,strikes.mesh,blobs.mesh);flashLight.intensity=0;serviceRing.reset();strikes.reset();crash.reset();crows.reset(s)
  landscape(scene,s.world);addDetail(scene,s.world);wall=new T.Mesh(zoneGeo[0],zoneMat);wall.frustumCulled=false;wall.renderOrder=2;scene.add(wall)
  actors=new Map();props=new Map()
  tracks=new T.InstancedMesh(shapes.box,trackMat,900)
@@ -225,16 +227,19 @@ const rig={key:null,world:null,x:0,z:0,back:0,base:0,y:0,scope:0,reach:64}
 function spring(k,to,time,dt){ // скорость непрерывна, перелёта нет
  let w=2/time,x=w*dt,e=1/(1+x+.48*x*x+.235*x*x*x),c=rig[k]-to,v=rig['~'+k]||0,q=(v+w*c)*dt;rig['~'+k]=(v-w*q)*e;return rig[k]=to+(c+q)*e
 }
+// Чем ближе камера, тем она ниже: своя машина остаётся в нижней части кадра, а не уходит под него
+const rise=(height,d)=>min(height,3.1+d*.25)
 function boomRoom(w,t,yaw,base,top,back){ // сколько места за машиной до первой преграды, с точностью до сантиметров
- const blocked=d=>{let p=point(t,yaw,-d),h=ground(p.x,p.z)+1.1;nearBlocks(w,p.x,p.z,1,b=>{if(abs(b.x-p.x)<b.w+1&&abs(b.z-p.z)<b.l+1&&(t.hp>0||hypot(b.x-t.x,b.z-t.z)>3.5))h=max(h,b.y+b.h+3.3)});return mix(base+2.8,top,d/back)<h}
+ // Через грузовик и ящики (ниже 3,6 м) камера смотрит сверху: она сама всегда выше их крыши. К дому не приближается
+ const blocked=d=>{let p=point(t,yaw,-d),h=ground(p.x,p.z)+1.1;nearBlocks(w,p.x,p.z,1,b=>{if(abs(b.x-p.x)<b.w+1&&abs(b.z-p.z)<b.l+1&&(t.hp>0||hypot(b.x-t.x,b.z-t.z)>3.5))h=max(h,b.y+b.h+(b.h<3.6?-.9:3.3))});return mix(base+2.8,top,d/back)<h}
  let clear=0;for(let i=1;i<=14;i++){let d=back*i/14;if(blocked(d)){let hi=d;for(let k=0;k<6;k++){let m=(clear+hi)/2;if(blocked(m))hi=m;else clear=m}return max(1.7,clear-.35)}clear=d}
  return back
 }
 // Высота крыши над точкой: конёк идёт вдоль длинной стороны
-const roofTop=(b,p)=>b.y+b.h+(/home|barn/.test(b.kind)?3.5*(1-min(1,b.w>=b.l?abs(p.z-b.z)/b.l:abs(p.x-b.x)/b.w)):b.kind==='hangar'?1.8:.6)
+const roofTop=(b,p)=>b.y+b.h+(/home|barn/.test(b.kind)?3.5*(1-min(1,b.w>=b.l?abs(p.z-b.z)/b.l:abs(p.x-b.x)/b.w)):b.kind==='hangar'?1.8:b.h<3.6?0:.6)
 // Твёрдый предел: на этом расстоянии камера уже внутри стены или крыши. При резком развороте пружина не успевает, и без предела экран чернеет
 function wallRoom(w,t,yaw,base,height,back){
- const inside=d=>{let p=point(t,yaw,-d),y=base+min(height,3.9+d*.38);return nearBlocks(w,p.x,p.z,.5,b=>!b.shape&&abs(b.x-p.x)<b.w+.45&&abs(b.z-p.z)<b.l+.45&&(t.hp>0||hypot(b.x-t.x,b.z-t.z)>3.5)&&y<roofTop(b,p)+.35)}
+ const inside=d=>{let p=point(t,yaw,-d),y=base+rise(height,d);return nearBlocks(w,p.x,p.z,.5,b=>!b.shape&&abs(b.x-p.x)<b.w+.45&&abs(b.z-p.z)<b.l+.45&&(t.hp>0||hypot(b.x-t.x,b.z-t.z)>3.5)&&y<roofTop(b,p)+.35)}
  for(let d=1;d<back;d+=.6)if(inside(d)){let lo=max(0,d-.6),hi=d;for(let k=0;k<4;k++){let m=(lo+hi)/2;if(inside(m))hi=m;else lo=m}return max(1.6,lo)}
  return back
 }
@@ -267,14 +272,16 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  }
  to('back',room,room<rig.back?.17/(1+min(9,abs(rig.turn))*.22):.55)
  if(!menu){let hard=wallRoom(w,t,yaw,rig.base,height,rig.back);if(hard<rig.back){rig.back=hard;rig['~back']=min(0,rig['~back']||0)}}
- let back=rig.back,eye=point(t,yaw,-back),lift=max(rig.base+min(height,3.9+back*.38),ground(eye.x,eye.z)+(scope>.5?1.5:2.4))
+ let back=rig.back,eye=point(t,yaw,-back),lift=max(rig.base+rise(height,back),ground(eye.x,eye.z)+(scope>.5?1.5:2.4))
  to('y',lift,.17);let eyeY=max(rig.y,ground(eye.x,eye.z)+1.1)
  let near=0,since=0;if(!menu)for(let f of s.fx)if(f.type==='blast'){let g=s.time-f.at,d=dist(f,t),q=d<90?max(0,1-g*1.9)*(1-d/90)**1.6:0;if(q>near){near=q;since=g}}
  if(!menu)for(let [p,g] of props)if(g.userData.toss){let q=s.time-p.at-g.userData.toss.T,d=dist(p,t),e=q>0&&q<.5&&d<45?.62*max(0,1-q*2.6)*(1-d/45):0;if(e>near){near=e;since=q}} // сорванная башня рухнула рядом
  if(!menu){let [e,q]=crash.jolt(s,t);if(e>near){near=e;since=q}} // упёрлись с ходу
  let jolt=menu?0:max(0,1-(s.time-t.hurt)*4) // толчок при пробитии: в лёгком режиме красной виньетки нет
- camera.position.set(eye.x+near*near*.30*sin(since*53),eyeY+shake*.2+jolt*jolt*.30*sin((s.time-t.hurt)*48)+near*near*.42*sin(since*41)+rig.strain**3*.022*sin(visualTime*71),eye.z) // тряска начинается с нуля, а не рывком
- clearSightline(w,t,eye,s.time);animateNature(s,[t,...contacts]);updateFlocks(camera,yaw,!!zoom)
+ // Начало боя: камера плавно спускается к машине сверху, и видно, куда попал. Ехать и целиться можно сразу
+ let fall=menu||!s.human||s.time>2.7||t.hp<=0?0:1-s.time/2.7;fall*=fall*(3-2*fall)
+ camera.position.set(eye.x-x*23*fall+near*near*.30*sin(since*53),eyeY+23*fall+shake*.2+jolt*jolt*.30*sin((s.time-t.hurt)*48)+near*near*.42*sin(since*41)+rig.strain**3*.022*sin(visualTime*71),eye.z-z*23*fall) // тряска начинается с нуля, а не рывком
+ clearSightline(w,t,eye,s.time);animateNature(s,[t,...contacts]);crows.update(s,t,yaw,menu,delta);updateFlocks(camera,yaw,!!zoom)
  camera.fov=menu?44:mix(53,23,scope)*(1-.085*rig.strain)+shake
  camera.setViewOffset(innerWidth,innerHeight,menu?-innerWidth*.188:0,0,innerWidth,innerHeight);camera.lookAt(t.x+x*focusDist,targetY,t.z+z*focusDist);camera.updateProjectionMatrix();camera.updateMatrixWorld()
  Gfx.share.now.value=s.time;Gfx.share.px.value=2*Math.tan(camera.fov*PI/360)/max(1,renderer.domElement.height)
@@ -290,7 +297,7 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
  for(let original of s.tanks){
   let u=menu&&original.id===0?t:original
   let m=actors.get(original)
-  let show=menu?u.id===0:u.hp>0&&(u===t?(!zoom&&back>4):contacts.includes(u))
+  let show=menu?u.id===0:u.hp>0&&(u===t?(!zoom&&back>1.5):contacts.includes(u))
   if(!show){if(m)m.g.visible=false;continue}
   if(!m||m.key!==vehicleKey(u)){
    // Новая модель берёт общие детали раньше, чем старая их отпустит
@@ -349,10 +356,10 @@ function updateScene(s,t,yaw,zoom,pitch,menu,delta){
 const wob=n=>{let v=sin(n*91.7+13.3)*4371.13;return v-floor(v)}
 // Пламя: языки стоят на месте и дышат, клочья отрываются и гаснут, выше летят искры
 // В лёгком режиме каждый язык проходит тонмаппинг отдельно, и слои складываются в белую бумагу. Поэтому там они втрое тусклее, а зелёного впятеро меньше: иначе края лимонные
-const flameHeat=()=>quality?1:.36,flameGold=()=>quality?1:.21
+const flameHeat=()=>quality?1:.55,flameGold=()=>quality?1:.55
 function flame(P,x,y,z,s,e,id){
  // Костёр из трёх полотнищ на разной глубине: каждое живёт само, вместе дают объём. В лёгком режиме слои складываются уже после тонмаппинга, поэтому их два и жёлтого меньше
- for(let k=0;k<(quality?3:2);k++){let r=wob(id+k*3),q=wob(id+k*7),w=s*[2.3,1.55,1.3][k]*(.92+.08*sin(visualTime*3.1+k*2)),h=[1.42,1.55,1.3][k];P.add(x+(r-.5)*s*[.1,1.1,1.5][k],y-s*.12+w*h*.5,z+(q-.5)*s*[.1,.9,1.4][k],w,[1.12,.98,.92][k]*(quality?1:.9),quality?1:.40,wob(id+k*11)+k,e,0,1,h,4)}
+ for(let k=0;k<(quality?3:2);k++){let r=wob(id+k*3),q=wob(id+k*7),w=s*[2.3,1.55,1.3][k]*(.92+.08*sin(visualTime*3.1+k*2)),h=[1.42,1.55,1.3][k];P.add(x+(r-.5)*s*[.1,1.1,1.5][k],y-s*.12+w*h*.5,z+(q-.5)*s*[.1,.9,1.4][k],w,[1.12,.98,.92][k]*(quality?1:.9),quality?1:.80,wob(id+k*11)+k,e,0,1,h,4)}
  for(let k=0;k<7;k++){let r=wob(id+k*5),v=(visualTime*(.35+r*.35)+k/7)%1;P.add(x+(r-.5)*s+sin(v*7+k*3)*.35+v*v*2.2,y+s*1.1+v*(3.2+r*3),z+(wob(id+k*11)-.5)*s-v*v*1.0,.085,14,5.5,1.2,(1-v)*e,0,1,1,1)}
 }
 // Искра-штрих: мягкая точка, вытянутая вдоль скорости так, как её видит камера
@@ -369,19 +376,26 @@ function jet(P,x,y,z,vx,vy,vz,len,w,heat,a){
  let sx=vx*viewRight.x+vy*viewRight.y+vz*viewRight.z,sy=vx*viewUp.x+vy*viewUp.y+vz*viewUp.z,l=hypot(sx,sy),m=len*.44
  P.add(x+vx*m,y+vy*m,z+vz*m,w,heat,heat*.44,heat*.10,a,atan2(-sx,sy),1,max(1.05,len*l/w),2)
 }
+// Рваный огонь из точки: языки разной длины расходятся конусом вокруг оси (ax,ay,az), длинных мало. wide: 0 узкий пучок, 1 полусфера
+function burst(P,x,y,z,ax,ay,az,wide,n,len,w,heat,a,id){
+ let l=hypot(ax,ay,az)||1,bx=-az,bz=ax,b=hypot(bx,bz);ax/=l;ay/=l;az/=l;if(b<.01){bx=1;bz=0;b=1}bx/=b;bz/=b
+ let cx=ay*bz,cy=az*bx-ax*bz,cz=-ay*bx
+ for(let i=0;i<n;i++){let r=wob(id+i*3.1),q=wob(id+i*5.3),h=wob(id+i*7.7),f=(i+q*.8)/n*TAU+id,o=wide*PI/2*Math.sqrt(.12+.88*r),c=cos(o),k=sin(o),u=cos(f)*k,v=sin(f)*k;jet(P,x,y,z,ax*c+bx*u+cx*v,ay*c+cy*v,az*c+bz*u+cz*v,len*(.42+h*h*.75),w*(.7+q*.8),heat,a)}
+}
 // Выстрел: раскалённая точка у среза, языки вперёд по стволу и вбок через окна тормоза, рваный клуб газов остывает в дым. Возвращает силу света
 function muzzleBlast(P,f,age,id,dx,dz,own,era){
  let {x,y,z}=f,v=age/f.span,e=1-v,aim=own&&camera.fov<30,hard=f.power||0,size=([1,1.18,1.42][era]||1)*(aim?.42:1)*(1+.55*hard),few=quality?1:.6,go=1-Math.exp(-age*30)
  if(aim)y-=.75 // в прицеле вспышка маленькая и ниже перекрестия, иначе она закрывает цель
  let far=clamp((hypot(x-camera.position.x,z-camera.position.z)-60)/200,0,1)*(aim?0:1),q=1-age/.085
  if(q>0){
-  P.add(x+dx*.5,y,z+dz*.5,(1.15+age*9+far*3.2)*size,24*core(),13*core(),5*core(),q*q,0,1,1,1)
-  for(let i=0,n=quality?7:4;i<n;i++){let r=wob(id+i*3),k=wob(id+i*5),h=wob(id+i*9),b=(r-.5)*.95,c=(k-.38)*.75,g=cos(c);jet(P,x+dx*.1,y,z+dz*.1,(dx*cos(b)-dz*sin(b))*g,sin(c),(dz*cos(b)+dx*sin(b))*g,(1.3+h*3.3)*(.45+.55*go)*size*(1+far),(.75+k*.65)*size*(1+far),(11+7*q)*core(.45),min(1,q*1.7))}
+  P.add(x+dx*.5,y,z+dz*.5,(1.0+age*8+far*3.4)*size,(15+9*far)*core(),(8+5*far)*core(),3*core(),q*q,0,1,1,1)
+  // Со спины огонь виден вдоль ствола, поэтому конус шире: иначе языки сливаются в свечку над башней
+  burst(P,x+dx*.1,y,z+dz*.1,dx,.04,dz,own?.60:.36,quality?8:5,3.9*(.45+.55*go)*size*(1+far),.95*size*(1+far),(5+5*q)*(1+far)*core(.45),min(1,q*1.7),id)
   for(let s of [-1,1])for(let i=0;i<(era||hard>.2?2:1);i++){let r=wob(id+i*13+s),c=.22+r*.35,g=cos(c),b=-.35+i*.45;jet(P,x-dx*.35,y,z-dz*.35,(dx*sin(b)-dz*s*cos(b))*g,sin(c)*.6,(dz*sin(b)+dx*s*cos(b))*g,(1.0+r*1.5+hard*1.3)*(.4+.6*go)*size,(.5+r*.3)*size,(10+6*q)*core(.45),min(1,q*1.5))}
  }
  for(let i=0,n=round(14*few);i<n;i++){ // клуб раскалённых газов: у среза жарче, края темнеют первыми
   let r=wob(id+i),q=wob(id*3+i),h=wob(id+i*17),d=(.25+i/n*4.6)*go*size,side=(r-.5)*(1.2+i/n*2.0)*go*size
-  P.add(x+dx*d-dz*side,y+(q-.40)*(.8+i/n*1.2)*go*size+v*.35,z+dz*d+dx*side,(.50+go*(.65+r*.85)+v*.75)*size,clamp(1.10-v*(1.05+q*.75)-i/n*.30-h*.12,0,1),.17+.05*h,0,.96*min(1,e*3.2),r*6+age*(q-.5)*9,0,.75+h*.6,3)
+  P.add(x+dx*d-dz*side,y+(q-.40)*(.8+i/n*1.2)*go*size+v*.35,z+dz*d+dx*side,(.50+go*(.65+r*.85)+v*.75)*size,clamp(1.10-v*(1.05+q*.75)-i/n*.30-h*.12,0,1),.095+.045*h,0,.96*min(1,e*3.2),r*6+age*(q-.5)*9,0,.75+h*.6,3)
  }
  if(hard>.2&&!aim)for(let side of [-1,1])for(let i=0;i<5;i++){ // сильный выстрел: газы бьют и через окна дульного тормоза
   let r=wob(id+i*13+side),d=(.5+i*.75)*go*hard*size;P.add(x-dx*.5-dz*side*d,y+(r-.4)*.6*go,z-dz*.5+dx*side*d,(.55+go*(.6+r*.6)+v*.5)*size,clamp(1.05-v*(1.1+r*.6)-i*.09,0,1),.18,0,.9*min(1,e*2.6),r*6,0,1,3)}
@@ -403,9 +417,9 @@ function muzzleSmoke(P,u,y,since,own){
 // Гибель машины: вспышка, рваный огненный клуб остывает в чёрный дым, по земле бежит пыль, обломки тянут за собой хвосты. Возвращает силу света
 function boom(P,f,age,id,far,toss){ // toss: рванула боеукладка, столб выше и горит дольше, копоти меньше, чтобы было видно летящую башню
  let {x,y,z}=f,few=quality?1:.6,big=1+clamp((far-70)/180,0,1)*.5,go=1-Math.exp(-age*5.5)
- if(age<.13){ // вспышка: белое ядро и лучи
-  let e=1-age/.13,ex=camera.position.x-x,ez=camera.position.z-z,l=max(1,hypot(ex,ez)),near=min(3.6,l*.3)/l;P.add(x+ex*near,y+1.4,z+ez*near,(7+age*60)*big,44*core(),30*core(),15*core(),e*e,0,1,1,1) // ближе к глазу, чем броня: иначе внутри вспышки торчит тёмный корпус
-  for(let i=0;i<9;i++){let r=wob(id+i*3),q=wob(id+i*5);P.add(x+(r-.5)*2,y+1.5+q*1.2,z+(q-.5)*2,(1.0+r*.9)*big,34*core(.3),17*core(.3),5*core(.3),e,(i/9+r*.05)*TAU,1,4.5+q*4+age*30,1)}
+ if(age<.13){ // вспышка: ядро и рваные языки, а не звезда из лучей
+  let e=1-age/.13,ex=camera.position.x-x,ez=camera.position.z-z,l=max(1,hypot(ex,ez)),near=min(3.6,l*.3)/l;P.add(x+ex*near,y+1.4,z+ez*near,(4.4+age*44)*big,22*core(),13*core(),5.4*core(),e*e,0,1,1,1) // ближе к глазу, чем броня: иначе внутри вспышки торчит тёмный корпус
+  burst(P,x,y+1.1,z,0,1,0,.96,quality?12:7,(6.4+age*44)*big,2.3*big,(4+5*e)*core(.45),min(1,e*1.7),id)
  }
  // Пыль, сорванная ударом с земли
  for(let i=0,n=round(20*few);i<n;i++){
@@ -426,7 +440,7 @@ function boom(P,f,age,id,far,toss){ // toss: рванула боеукладка
   if(i%2)for(let k=1;k<6;k++){let b=age-k*.055;if(b<0)break;let [u,h,g]=at(b);P.add(u,h+k*.05,g,.38+k*.17,clamp(.75-age*.8-k*.06,0,1),.07,0,.62-k*.10,k+r*6,0,1,3)}
  }
  for(let i=0;i<24;i++){let r=wob(id+i*5+2),q=wob(id+i*9+4),a=r*TAU,v=5+q*13,e=clamp(1.15-age*.85,0,1),b=y+1+(5+q*10)*age-9.8*age*age*.5;if(b>y-1.2)streak(P,x+cos(a)*v*age,b,z+sin(a)*v*age,cos(a)*v,5+q*10-9.8*age,sin(a)*v,.35+q*.55,(.09+q*.08)*big,18,8,2,e)}
- return age<.13?2.2-age*6:max(0,1.45-age*1.35)*(1+.12*sin(age*61))
+ return age<.13?1.8-age*4:max(0,1.45-age*1.35)*(1+.12*sin(age*61))
 }
 // Башню сорвало: из погона бьёт факел, за башней тянется горящий хвост, там, куда она упала, летит земля. Возвращает силу света
 const flew=new T.Vector3()
@@ -434,7 +448,7 @@ function tossFire(P,age,o,x,y,z,id){
  let few=quality?1:.55,e=clamp(1.10-age/3.4,0,1),hot=flameHeat(),gold=flameGold()
  if(e>0){ // порох горит струёй и свистит, потом огонь садится
   let beat=.84+.16*sin(visualTime*23)*sin(visualTime*37+1)
-  for(let k=0;k<(quality?3:2);k++){let w=(1.7+1.9*e)*[1,.74,.62][k],h=(1.75+1.15*e)*beat;P.add(x+(k&1?.5:-.35)*(k?1:0),y+1.5+w*h*.5,z+(k>1?-.5:k*.3),w,(1.5-.18*k)*(quality?1:.9),quality?1.15:.45,wob(id+k*5)+k*1.7,min(1,e*1.5),0,1,h,4)} // столб огня из погона
+  for(let k=0;k<(quality?3:2);k++){let w=(1.7+1.9*e)*[1,.74,.62][k],h=(1.75+1.15*e)*beat;P.add(x+(k&1?.5:-.35)*(k?1:0),y+1.5+w*h*.5,z+(k>1?-.5:k*.3),w,(1.5-.18*k)*(quality?1:.9),quality?1.15:.85,wob(id+k*5)+k*1.7,min(1,e*1.5),0,1,h,4)} // столб огня из погона
   for(let i=0,n=round(5*few);i<n;i++){let w=visualTime*(2.5+wob(i)*.9)+i/n,v=w%1,r=wob(floor(w)*3.7+i),q=wob(floor(w)*5.1+i*7);P.add(x+(r-.5)*.8+v*v*1.1,y+1.9+v*(1.6+6.6*e)*beat,z+(q-.5)*.8-v*v*.5,(.8+v*1.1)*(.55+.5*e),(7-3*v)*hot,(2.2-1.2*v)*gold,.4*gold,(1-v)*e*min(1,v*8+.35)*.8,(r-.5)*.36,1,2.0+e*.9,2)}
   for(let i=0,n=round(9*few);i<n;i++){let w=visualTime*.62+i/n,v=w%1,r=wob(floor(w)*3.3+i*5);P.add(x+(r-.5)*1.2+v*v*6,y+4+e*4+v*9,z+(wob(i*9+floor(w))-.5)*1.2-v*v*3,1.6+v*4.6,clamp(.62-v*1.5,0,1)*e,.045,0,.86*min(1,e*2)*(1-v)*min(1,v*7),k2(i,v),0,1,3)}
   for(let i=0,n=round(12*few);i<n;i++){let w=visualTime*(1.1+wob(i*3)*.6)+i/n,v=w%1,r=wob(floor(w)*7.1+i),q=wob(floor(w)*2.9+i),a=r*TAU,b=v*1.1,s=1+q*3.4,u=8+q*7;streak(P,x+cos(a)*s*b,y+2+u*b-4.9*b*b,z+sin(a)*s*b,cos(a)*s,u-9.8*b,sin(a)*s,.3+q*.3,.05,12,5,1,e*(1-v))}
@@ -462,7 +476,8 @@ function effects(s,t,contacts,menu){
   }else if(f.type==='blast'){
    if(age<.3)shatter(s,f.x,f.z,6.5,t)
    let e=boom(P,f,age,id,dist(f,t),f.toss??=s.world.sites.some(p=>p.toss&&p.at===f.at&&d2(p,f)<60));if(e>light){light=e;lp=[f.x,f.y+2.6+age*4,f.z,900]}
-  }else if(f.type==='hit'||f.type==='spark'||f.type==='dust'||f.type==='upgrade')strikes.take(s,f,t) // рисует strikes, дольше самого события
+  }else if(f.type==='hit'||f.type==='spark'||f.type==='dust'||f.type==='upgrade'||f.type==='tree')strikes.take(s,f,t) // рисует strikes, дольше самого события
+  else if(f.type==='ram'){let e=max(0,1-age/.13);if(e*e*(.4+f.power)*.55>light){light=e*e*(.4+f.power)*.55;lp=[f.x,f.y+1.6,f.z,420]}} // искры рисует crash
   else for(let i=0;i<6;i++){let r=wob(id+i),a=r*TAU;P.add(f.x+cos(a)*k*1.7,f.y+k*(1.5+r*2),f.z+sin(a)*k*1.7,.9+k*3.2,.40,.31,.20,(1-k)*.62,r*6+k)}
  }
  crash.draw(s,t,P);airlift.draw(P,s);flares.draw(P);headlights(P,s,t,menu);lanterns(P,s,t)
@@ -528,7 +543,7 @@ function effects(s,t,contacts,menu){
  }
  flashLight.intensity=lp?light*lp[3]:0;if(lp)flashLight.position.set(lp[0],lp[1],lp[2]);flashLight.color.setHex(lp&&lp[4]?0x9cc2ff:0xffa049);puffs.mesh.material.uniforms.uTint.value.set(...(lp&&lp[4]?[.62,.82,1.2]:[1,.36,.08])) // дуга сварки голубая, огонь рыжий
  puffs.mesh.material.uniforms.uLamp.value.set(flashLight.position.x,flashLight.position.y,flashLight.position.z,flashLight.intensity*.12)
- P.end(camera)
+ P.end(camera,!quality)
 }
 
 // У кромки пожара искры поднимаются и уходят по ветру, снаружи они вокруг всей машины. Возвращает свет ближнего участка огня
@@ -654,7 +669,7 @@ const serviceRing=(()=>{
 // Попадания: броня пробита, броня выдержала, камень и стена, земля. У каждого свой вид, у земли ещё тёмный след на 14 с.
 // Все следы в одной сетке: 24 места по 9 вершин, новый след занимает самое старое. Гаснут в шейдере, без работы каждый кадр.
 const strikes=(()=>{
- const MARKS=24,HOLD=14,SPAN={hit:1.5,spark:.9,metal:.8,stone:1.6,soil:1.8,upgrade:2.3}
+ const MARKS=24,HOLD=14,SPAN={hit:1.5,spark:.9,metal:.8,stone:1.6,soil:1.8,upgrade:2.3,tree:2.6}
  let g=new T.BufferGeometry(),n=MARKS*9,P=new Float32Array(n*3),V=new Float32Array(n*3),U=new Float32Array(n*2),B=new Float32Array(n).fill(-1e3),I=[]
  for(let k=0;k<MARKS;k++){
   for(let i=0;i<9;i++)U.set([i%3-1,floor(i/3)-1],(k*9+i)*2)
@@ -708,6 +723,7 @@ const strikes=(()=>{
   if(seen.has(f))return
   seen.add(f)
   if(f.type==='hit'||f.type==='spark')scar(s,f)
+  if(f.type==='tree'){if(dist(f,t)<170)list.push({kind:'tree',x:f.x,z:f.z,at:f.at,id:f.x*7.3+f.z*3.1,tree:s.world.trees.find(o=>o.at===f.at&&d2(o,f)<1)});return}
   if(dist(f,t)>360)return // чужой бой на другом краю карты не вытесняет ближние попадания
   // Точную поверхность (soil, stone, metal) и направление сообщает физика. Без них определяем по месту и по снарядам прошлого кадра
   let kind=f.type==='dust'?f.material??surface(s,f):f.type;if(!kind)return // кончилась дальность: в воздухе рвать нечего
@@ -718,6 +734,18 @@ const strikes=(()=>{
   if(list.length>12)list.shift()
   if(kind==='soil')burn(f.x,f.z,1.25+wob(f.x+f.z)*.55,f.at)
   shatter(s,x,z,kind==='soil'?3:2.4,t)
+ }
+ // Дерево рухнуло: с кроны сыплются листья и хвоя, зимой слетает снег, вдоль ствола по земле бежит пыль
+ function timber(P,o,age){
+  let tr=o.tree;if(!tr)return
+  let H=tr.h*1.12,S=sin(tr.angle),C=-cos(tr.angle),id=o.id,few=quality?1:.5,R=tr.rate||1.35,T=1/R,g=ground(tr.x,tr.z),winter=Gfx.share.snow.value>0,fir=tr.kind<.34,bare=!fir&&(tr.bare??(tr.id*7)%10<4),c=bare?[.055,.045,.035]:fir?[.040,.054,.034]:tr.kind<.52?[.27,.20,.055]:[.150,.088,.040]
+  let at=(u,side,b)=>{let f=clamp(b*R,0,1),q=f*f*(tr.rest||1.5);return [tr.x+S*sin(q)*H*u+C*side,g+cos(q)*H*u,tr.z+C*sin(q)*H*u-S*side]} // где эта ветка была через b секунд после удара
+  if(winter)for(let i=0,n=round(24*few);i<n;i++){let r=wob(id+i),q=wob(id+i*5),h=wob(id+i*11),b=(.10+h*.95)*T,v=(age-b)/1.5;if(v<0||v>1)continue
+   let u=.28+.72*r,[x,y,z]=at(u,(q-.5)*H*.42*(1.25-u),b),t=age-b;P.add(x+t*1.3,max(ground(x,z)+.5,y-t*2.2-t*t*2.4),z-t*.6,1.0+r*.9+t*2.6,.33,.35,.385,.46*(1-v)*(1-v)*min(1,t*14),r*6+t*.5,0,.8+h*.4)}
+  for(let i=0,n=round((bare?12:30)*few);i<n;i++){let r=wob(id+i*3),q=wob(id+i*7),h=wob(id+i*13),b=(.05+h*1.1)*T,t=age-b,life=.8+q*.9;if(t<0||t>life)continue
+   let u=.3+.7*r,[x,y,z]=at(u,(q-.5)*H*.40*(1.2-u),b),w=y-t*(1.6+r*1.3)-t*t*.7;x+=t*.9+sin(t*7+i)*.25;z+=-t*.4+cos(t*6+i*2)*.25;if(w<ground(x,z)+.06)w=ground(x,z)+.06
+   P.add(x,w,z,.12+r*.12,c[0]*(.7+h*.6),c[1]*(.7+h*.6),c[2]*(.7+h*.6),min(1,(life-t)*4),t*(5+q*9)+i,0,1.7,1)}
+  let f=age-T*.94;if(f>0&&f<1.4)for(let i=0,n=round(15*few);i<n;i++){let r=wob(id+i*9),u=.12+(i+r)/n*.95,go=1-Math.exp(-f*4.5),side=(i%2?1:-1)*(.4+go*(1.0+r*1.7)),v=f/1.4,x=tr.x+S*H*u+C*side,z=tr.z+C*H*u-S*side;P.add(x,ground(x,z)+.4+f*.5*r,z,1.0+go*1.7+r*.7,.150,.130,.106,.62*(1-v)*(1-v)*min(1,f*20),r*6+f*.5)}
  }
  // Новая машина: по швам корпуса бьёт сварка, из-под днища выходит пыль, мотор схватывает и бросает чёрный выхлоп.
  // Сварка, искры и выхлоп едут вместе с машиной. Возвращает свет дуги
@@ -758,10 +786,11 @@ const strikes=(()=>{
    let d=dist(o,t);if(d>360)continue
    let {kind,x,y,z,id}=o,age=max(0,s.time-o.at),v=age/SPAN[kind],k=min(1,age/.42),e=1-k,far=1+clamp((d-60)/140,0,1)*.8
    if(kind==='upgrade'){arc=refit(P,o,age,v)??arc;continue}
+   if(kind==='tree'){timber(P,o,age);continue}
    let armor=kind==='hit'||kind==='spark'||kind==='metal',few=quality?1:.5
    if(armor&&e>0){
     let hit=kind==='hit',n=round((hit?26:20)*few),w0=hit?1:.72
-    if(age<.12){let q=1-age/.12;P.add(x,y,z,(2.1+age*22)*w0*far,36*core(),22*core(),9*core(),q*q,0,1,1,1);for(let i=0;i<8;i++){let r=wob(id+i*3),p=wob(id+i*5);P.add(x,y,z,(.26+r*.2)*w0*far,34*core(.3),17*core(.3),6*core(.3),q,(i/8+r*.1)*TAU,1,5+p*7,1)}}
+    if(age<.12){let q=1-age/.12;P.add(x,y,z,(1.35+age*17)*w0*far,18*core(),10*core(),3.8*core(),q*q,0,1,1,1);burst(P,x,y,z,-o.dx,.30,-o.dz,.98,quality?11:6,2.7*(.5+age*6)*w0*far,.72*w0*far,(5+6*q)*core(.45),min(1,q*1.6),id)}
     if(hit)for(let i=0;i<8;i++){let r=wob(id+i*3+1),q=wob(id+i*7+1),a=r*TAU,go=1-Math.exp(-age*9),b=go*(.5+q*1.1);P.add(x+cos(a)*b-o.dx*go*1.2,y+(q-.3)*1.5*go+age,z+sin(a)*b-o.dz*go*1.2,(.7+go*(1.1+r*.8))*far,clamp(1.05-age*(2.6+q*1.6),0,1),.075,0,.92*min(1,e*2),r*6+age*2,0,1,3)}
     for(let i=0;i<n;i++){ // сноп раскалённой стружки назад, навстречу снаряду, и в стороны
      let r=wob(id+i*3),q=wob(id+i*7),p=wob(id+i),a=r*TAU,w=6+q*q*22,vx=cos(a)*w*.75-o.dx*(6+p*9),vy=(p-.22)*13-13*age,vz=sin(a)*w*.75-o.dz*(6+p*9),h=y+((p-.22)*13-6.5*age)*age
@@ -793,7 +822,7 @@ const strikes=(()=>{
 // и узнаём удар и трение: торможение, подъём и упавшее дерево так не выглядят.
 // Звук берёт audio.js, отметку на приборе рисует hud.js. На бой не влияет
 const crash=(()=>{
- let list=[],rubs=[],was=new WeakMap()
+ let list=[],rubs=[],was=new WeakMap(),taken=new WeakSet()
  // Докуда от середины машины достаёт её корпус в сторону a
  const reach=(u,a)=>min(3.2/max(.01,abs(cos(a-u.yaw))),2/max(.01,abs(sin(a-u.yaw))))
  // Во что упёрлась машина u, если ехала в сторону a: живая машина, остов или стена. Точка касания лежит между ними
@@ -822,9 +851,23 @@ const crash=(()=>{
    }
    m.v=v;m.t=s.time;if(v>.4)m.a=atan2(u.vx,-u.vz)
   }
+  // Таран с уроном: о нём сообщают правила. Дополняет уже замеченный упор или заводит новый, на обеих машинах остаются борозды
+  for(let f of s.fx)if(f.type==='ram'&&!taken.has(f)){
+   taken.add(f);if(d2(f,t)>8100)continue
+   let [u,w]=s.tanks.filter(q=>d2(q,f)<36).sort((p,q)=>d2(p,f)-d2(q,f));if(!w)continue
+   let a=bearing(u,w),o=list.find(o=>s.time-o.at<.3&&(o.u===u&&o.who===w||o.u===w&&o.who===u))
+   if(!o)list.push(o={x:f.x,z:f.z,kind:'metal',who:w,u,a,at:f.at,power:0,id:u.id*7.1+f.at*3.3})
+   o.ram=f.power;o.power=max(o.power,7+f.power*18);scuff(u,a,f.at,o.id);scuff(w,a+PI,f.at,o.id+5)
+  }
+ }
+ // Борозды и вмятина на том борту, которым машина u встретила соседа в стороне a
+ function scuff(u,a,at,id){
+  let l=scarsOf(u),q=a-u.yaw,x=sin(q),z=-cos(q)
+  for(let i=0;i<3;i++){let r=wob(id+i*3)-.5,g=wob(id+i*7);l.hull.push({p:new T.Vector4(x*reach(u,a)-z*r*1.7,.80+g*.7,z*reach(u,a)+x*r*1.7,at),d:new T.Vector4(-x,-.05,-z,i?1:2)});if(l.hull.length>8)l.hull.shift()}
+  wearScars(l)
  }
  // Толчок камеры от своих ударов: [сила, сколько прошло]
- function jolt(s,t){let k=0,since=0;for(let o of list)if(o.u===t||o.who===t){let q=s.time-o.at,e=min(1,o.power/12)*.62*max(0,1-q*3);if(e>k){k=e;since=q}}return [k,since]}
+ function jolt(s,t){let k=0,since=0;for(let o of list)if(o.u===t||o.who===t){let q=s.time-o.at,e=min(1,o.power/12)*(.62+.5*(o.ram||0))*max(0,1-q*3);if(e>k){k=e;since=q}}return [k,since]}
  // Качка корпуса после удара: обе машины клюют в сторону касания и успокаиваются. Наклон вперёд и вбок
  function rock(s,u){
   let x=0,z=0;for(let o of list)if(o.u===u||o.who===u){let q=s.time-o.at,a=bearing(u,o)-u.yaw,k=.075*min(1,o.power/13)*Math.exp(-3.4*q)*sin(12.5*q);x-=k*cos(a);z-=k*sin(a)*.8}
@@ -841,6 +884,17 @@ const crash=(()=>{
   for(let o of list){
    let age=s.time-o.at,d=dist(o,t),far=1+clamp((d-60)/140,0,1)*.8,k=clamp(o.power/11,.25,1),g=ground(o.x,o.z),dx=sin(o.a),dz=-cos(o.a);if(d>90)continue
    if(o.kind==='metal'){
+    if(o.ram){ // удар с уроном: короткая белая вспышка в щели, веер искр и куски, отлетевшие от экранов
+     if(age<.10){let e=1-age/.10,w=(.7+1.5*o.ram)*far,h=g+1.35;P.add(o.x,h,o.z,(1.3+age*16)*w,34*core(),21*core(),9*core(),e*e,0,1,1,1);burst(P,o.x,h,o.z,0,1,0,.95,quality?11:6,2.5*w,.66*w,(5+6*e)*core(.45),min(1,e*1.6),o.id)}
+     if(age<1.1)for(let i=0,n=round((34+46*o.ram)*few);i<n;i++){
+      let r=wob(o.id+i*3+1),q=wob(o.id+i*7+1),p=wob(o.id+i*11+1),life=.40+q*.70;if(age>life)continue
+      let A=r*TAU,w=2.5+q*q*13,vx=cos(A)*w,vz=sin(A)*w,up=3.2+p*9,h=g+1.3+up*age-4.9*age*age,e=1-age/life
+      if(h>g)streak(P,o.x+vx*age,h,o.z+vz*age,vx,up-9.8*age,vz,.16+p*.75*e,(.030+q*.030)*far,21*e*e+.9,10*e*e*e+.16,2.6*e*e*e*e,min(1,e*2))
+     }
+     for(let i=0,n=quality?16:9;i<n;i++){ // грязь и пыль выбило из-под обеих машин
+      let r=wob(o.id+i*7+3),q=wob(o.id+i*5+3),A=(i+r*.8)/n*TAU,v=age/1.5,w=1.8+(1-Math.exp(-age*3.6))*(3.2+q*2.6),px=o.x+cos(A)*w,pz=o.z+sin(A)*w;P.add(px,ground(px,pz)+.5+age*(.5+r*.9),pz,(1.2+age*2.4+q)*far,.150,.132,.106,(.34+.36*o.ram)*(1-v)*(1-v)*min(1,age*16),r*6+age*.5)}
+     if(age<1.3)for(let i=0;i<7;i++){let r=wob(o.id+i*3+2),q=wob(o.id+i*7+2),A=r*TAU,w=2+q*4,up=3+r*4.5,h=g+1.5+up*age-4.9*age*age;if(h>g+.05)P.add(o.x+cos(A)*w*age,h,o.z+sin(A)*w*age,(.16+q*.20)*far,.055,.050,.044,1,age*(5+q*9),0,1.7,1)}
+    }
     if(age<.8)for(let i=0,n=round((10+26*k)*few);i<n;i++){ // сноп из щели между бортами: в стороны и вверх
      let r=wob(o.id+i*3),q=wob(o.id+i*7),p=wob(o.id+i*11),life=.22+q*.55;if(age>life)continue
      let side=(r<.5?-1:1)*(2.5+q*10*k),back=-(1+p*3),up=1.2+p*6*(.5+.5*k),vx=-dz*side+dx*back,vz=dx*side+dz*back,h=g+1+r*.7+up*age-4.9*age*age,e=1-age/life
@@ -869,7 +923,7 @@ const crash=(()=>{
    else P.add(o.x-dx*k*2+(r-.5),g+.5+q*1.2+k*.5,o.z-dz*k*2+(q-.5),.5+k*1.3,.165,.150,.128,.30*(1-k)*min(1,k*8)*min(1,o.v/6),r*6)
   }
  }
- return {update,draw,jolt,rock,marks,list:()=>list,rubs:()=>rubs,reset(){list=[];rubs=[];was=new WeakMap()}}
+ return {update,draw,jolt,rock,marks,list:()=>list,rubs:()=>rubs,reset(){list=[];rubs=[];was=new WeakMap();taken=new WeakSet()}}
 })()
 // Temporarily suppress foliage crossing the third-person camera arm.
 // This affects only rendering. Concealment uses the simulation's tree state.
@@ -879,7 +933,7 @@ function clearSightline(w,t,eye,now){
   for(let i=bucket(t.x-30);i<=bucket(t.x+30);i++)
    for(let tr of w.plantCells[j*BN+i]){
     // Скрытое дерево, которое танк только что сбил, не выскакивает перед камерой: появляется, когда уже почти легло
-    if(tr.down){if(!tr.settled&&hiddenCrowns.has(tr)&&now-tr.at<.62)next.add(tr);continue}
+    if(tr.down){if(!tr.settled&&hiddenCrowns.has(tr)&&now-tr.at<.84/(tr.rate||1.35))next.add(tr);continue}
     let u=clamp(((tr.x-t.x)*dx+(tr.z-t.z)*dz)/dd,-.25,1)
     if(sq(t.x+u*dx-tr.x)+sq(t.z+u*dz-tr.z)<sq(1.55+tr.h*.43))next.add(tr)
    }

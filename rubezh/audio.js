@@ -160,6 +160,7 @@ const Sound=(()=>{
   for(const o of crash.list()){
    if(heard.has(o))continue;heard.add(o);const own=o.u===t||o.who===t,k=clamp(o.power/11,.2,1)**.8,p=own?{g:1.5,pan:sin(bearing(t,o)-look)*.6}:place(o,13)
    play(o.kind==='metal'?'ram':'bump',min(.85,.42*p.g*k),{...p,rate:1.14-.2*k});if(own&&k>.45)dip(.55,.2)
+   if(o.ram){play('slam',p.g*(.34+.4*o.ram),{...p,rate:1.22-.2*o.ram,wild:.05});if(own){play('block',.42+.4*o.ram,{pan:p.pan,rate:.82});dip(.22,.45);stun(.22+.5*o.ram)}} // таран с уроном
   }
   let rub=null;for(const o of crash.rubs()){const own=o.u===t||o.who===t,p=own?{g:1,d:0,lp:7000,pan:sin(bearing(t,o)-look)*.6}:place(o,10),g=p.g*(o.kind==='metal'?.24:.16)*min(1,o.v/7);if(!rub||g>rub[0])rub=[g,p,o]}
   if(rub)ring('rub','scrape',bed,rub[0],.82+.03*min(10,rub[2].v)-(rub[2].kind==='metal'?0:.18),rub[2].kind==='metal'?rub[1].lp:min(2400,rub[1].lp),rub[1].pan)
@@ -203,6 +204,8 @@ const Sound=(()=>{
   fires.sort((a,b)=>a[0]-b[0]);fires.length=min(fires.length,2)
   for(const [d,u] of fires){const p=place(u,13);ring('f'+u.id,'fire',world,p.g*.34*(1-(s.time-u.loss.at)/30),1,p.lp,p.pan)}
   if(clock>next.creak){next.creak=clock+any(9,24);const w=s.world.sites.find(p=>(p.kind==='scrap'||p.kind==='wreck')&&d2(p,t)<2200);if(w){const p=place(w,12);play('creak',p.g*.16,p)}}
+  // Стая ворон сорвалась с поля: там кто-то едет или стреляет
+  const c=crows.cry;if(c&&c!==next.cry){next.cry=c;const p=place(c,34);if(p.d<190)play('flock',min(.42,p.g*.46),{...p,bus:air})}
   // Кромка пожара: издали глухой гул с той стороны, вблизи рёв и треск, за кромкой или в последнем круге огонь со всех сторон
   const z=s.zone,gap=z.r-dist(t,z),far=max(0,gap),near=soft(170,0,far),lp=420+7600*soft(105,2,far),to=gap>0?sin(bearing(z,t)-look)*.7:0,wide=max(.2+.5*soft(50,0,far),.8*soft(90,30,z.r)),loud=.24*near*near
   ring('zoneL','zone',world,loud,1,lp,clamp(to-wide,-1,1));ring('zoneR','zone',world,loud,.93,lp,clamp(to+wide,-1,1))
